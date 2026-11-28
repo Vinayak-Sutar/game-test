@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
+import { newStatus, canAct, moveMul } from '../logic/elements.js';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
 
@@ -39,20 +40,23 @@ export function createEnemies(G) {
 
   function spawn(type, x, z) {
     const M = type === 'mite' ? miteModel() : ashlingModel();
-    const e = { type, M, x, z, y: world.heightAt(x, z), yaw: Math.random() * 6.28, hp: type === 'mite' ? 22 : 46, max: type === 'mite' ? 22 : 46, r: type === 'mite' ? 0.45 : 0.55,
+    const e = { es: newStatus(), type, M, x, z, y: world.heightAt(x, z), yaw: Math.random() * 6.28, hp: type === 'mite' ? 22 : 46, max: type === 'mite' ? 22 : 46, r: type === 'mite' ? 0.45 : 0.55,
       st: 'idle', t: 0, vx: 0, vz: 0, flash: 0, home: [x, z], tele: null, dir: 0, dead: false, deathT: 0, cd: 1 + Math.random(), bob: Math.random() * 6.28, hitT: 0 };
     M.g.position.set(x, e.y, z); scene.add(M.g); list.push(e);
     particles.puff(x, e.y, z, 10, '#6a6470'); return e;
   }
   function clear() { for (const e of list) scene.remove(e.M.g); list.length = 0; for (const o of orbs) scene.remove(o.m); orbs.length = 0; }
 
-  function hit(e, dmg, dx, dz, knock) {
+  function hit(e, dmg, dx, dz, knock, meta) {
+    if (e.dead) return;
+    if (meta && meta.dot) { e.hp -= dmg; e.flash = Math.max(e.flash, 0.35); G.num(e.x, e.y + 1.6, e.z, dmg, false, e.es.burn > 0 ? '#ff9a4a' : '#9be36b'); if (e.hp <= 0) die(e); return; }   // burn/poison ticks: no stagger
     if (e.dead) return;
     e.hp -= dmg; e.flash = 1; e.pop = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
     if (e.st === 'windup' && knock >= 6 && e.tele) { e.tele.kill = true; e.tele = null; e.st = 'stagger'; e.t = 0.5; }   // heavy hits interrupt wind-ups
     else if (e.st !== 'lunge' && e.st !== 'windup') { e.st = 'stagger'; e.t = 0.22 + knock * 0.02; }
     G.num(e.x, e.y + 1.8, e.z, dmg, knock >= 6, '#fff4e0');
     particles.burst(e.x, e.y + 1, e.z, 10, ['#ffffff', '#ffd9b0'], { s1: 5, size: 0.08 });
+    if (e.hp > 0 && meta && G.elemental) G.elemental.onEnemyHit(e, meta);
     if (e.hp <= 0) die(e);
   }
   function die(e) {
@@ -76,15 +80,16 @@ export function createEnemies(G) {
       const dx = P.x - e.x, dz = P.z - e.z, dist = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), aggro = !passive && P.hp > 0 && !P.ghost && dist < 16;
       e.t -= dt; e.cd -= dt; e.flash = Math.max(0, e.flash - dt * 6);
       e.vx = damp(e.vx, 0, 6, dt); e.vz = damp(e.vz, 0, 6, dt);
-      let mvx = e.vx, mvz = e.vz;
-      if (e.type === 'ashling') {
+      const act = canAct(e.es), mm = moveMul(e.es); let mvx = 0, mvz = 0;
+      if (!act) { if (e.tele) { e.tele.kill = true; e.tele = null; } if (e.st === 'windup' || e.st === 'lunge' || e.st === 'charge') { e.st = 'stagger'; e.t = 0.3; } }
+      else if (e.type === 'ashling') {
         if (e.st === 'idle' || e.st === 'chase') {
           if (aggro) { e.st = 'chase'; e.yaw += angDiff(toP, e.yaw) * (1 - Math.exp(-8 * dt)); if (dist > 2.3) { mvx += Math.sin(e.yaw) * 2.8; mvz += Math.cos(e.yaw) * 2.8; } else if (e.cd <= 0) { e.st = 'windup'; e.t = 0.55; e.dir = toP; e.yaw = toP; e.tele = G.tele.add(e.x, e.y, e.z, e.dir, 3.2, 1.3, 0.55); sfx('draw'); } }
           else { e.st = 'idle'; const hx = e.home[0] - e.x, hz = e.home[1] - e.z; if (Math.hypot(hx, hz) > 1.5) { e.yaw += angDiff(Math.atan2(hx, hz), e.yaw) * (1 - Math.exp(-4 * dt)); mvx += Math.sin(e.yaw) * 1.2; mvz += Math.cos(e.yaw) * 1.2; } }
         } else if (e.st === 'windup') { if (e.tele) e.tele.m.position.set(e.x, e.y + 0.06, e.z); if (e.t <= 0) { e.st = 'lunge'; e.t = 0.2; e.hitDone = false; e.tele = null; sfx('whoosh'); } }
         else if (e.st === 'lunge') {
           mvx += Math.sin(e.dir) * 10; mvz += Math.cos(e.dir) * 10;
-          if (!e.hitDone && dist < 1.5 && Math.abs(angDiff(toP, e.dir)) < 1.1) { e.hitDone = true; G.hurtPlayer(20, e.x, e.z); }
+          if (!e.hitDone && dist < 1.5 && Math.abs(angDiff(toP, e.dir)) < 1.1) { e.hitDone = true; G.hurtPlayer(20, e.x, e.z, 'ground'); }
           if (e.t <= 0) { e.st = 'recover'; e.t = 0.75; e.cd = 1.2 + Math.random() * 0.6; }
         } else if (e.st === 'recover' || e.st === 'stagger') { if (e.t <= 0) e.st = 'chase'; }
         // pose
@@ -112,12 +117,17 @@ export function createEnemies(G) {
         M.eye.emissiveIntensity = 3 + ch * 14 + Math.sin(e.bob * 2) * 0.6; M.core.scale.setScalar(1 + ch * 0.6);
         M.body.position.y = 1.5 + Math.sin(e.bob) * 0.15; for (const [k, w] of M.wings.entries()) w.rotation.z = (k ? -1 : 1) * Math.sin(performance.now() * 0.05) * 0.6;
       }
-      move(e, e.x + mvx * dt, e.z + mvz * dt);
+      move(e, e.x + (e.vx + mvx * mm) * dt, e.z + (e.vz + mvz * mm) * dt);
       e.y = damp(e.y, world.heightAt(e.x, e.z), 20, dt);
       M.g.position.set(e.x, e.y, e.z); M.g.rotation.y = e.yaw;
       e.pop = Math.max(0, (e.pop || 0) - dt * 7); const p = e.pop; M.g.scale.set(1 + p * 0.2, 1 - p * 0.16, 1 + p * 0.2);   // hit squash
       if (e.type === 'mite') M.body.rotation.x = e.st === 'stagger' ? -0.6 : 0;
-      for (const mt of M.mats) mt.emissive.setRGB(e.flash, e.flash, e.flash);
+      // status tints: frozen ice-blue, chilled cool, burning orange, lit gold; frozen enemies get an ice shell
+      const es = e.es, fr = es.frozen > 0 ? 1 : 0, ch = es.chill / 3, bu = es.burn > 0 ? 0.5 + Math.sin(performance.now() * 0.02) * 0.15 : 0, li = es.lit > 0 ? 0.35 : 0;
+      for (const mt of M.mats) mt.emissive.setRGB(e.flash + fr * 0.2 + bu * 0.6 + li, e.flash + fr * 0.4 + ch * 0.12 + bu * 0.2 + li * 0.85, e.flash + fr * 0.6 + ch * 0.25 + li * 0.3);
+      if (fr && !e.ice) { e.ice = new THREE.Mesh(new THREE.IcosahedronGeometry(e.type === 'mite' ? 0.6 : 0.85, 0), new THREE.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: 0.55, roughness: 0.1, flatShading: true, emissive: '#3a7aa8', emissiveIntensity: 0.3 })); e.ice.scale.y = 1.35; M.g.add(e.ice); }
+      if (e.ice) { e.ice.visible = !!fr; e.ice.position.y = e.type === 'mite' ? M.body.position.y : 0.95; }
+      if (fr && e.type === 'mite') M.body.position.y = Math.max(0.6, M.body.position.y - dt * 4);   // frozen mites drop
     }
     // orbs
     for (let i = orbs.length - 1; i >= 0; i--) {

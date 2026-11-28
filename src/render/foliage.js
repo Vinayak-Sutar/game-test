@@ -74,7 +74,7 @@ export function buildGrass(world, density, avoid) {
       im.setColorAt(i / 2, col.setHSL(0.16 + (r() - 0.5) * 0.08, 0.25, 0.78 + r() * 0.2));
     }
     im.receiveShadow = true; im.castShadow = false;
-    im.computeBoundingSphere(); im.userData.c = [cx + CH / 2, cz + CH / 2];
+    im.computeBoundingSphere(); im.userData.c = [cx + CH / 2, cz + CH / 2]; im.userData.o = [cx, cz]; im.userData.pts = pts;
     group.add(im);
   }
   group.userData.mat = mat;

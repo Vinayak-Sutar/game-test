@@ -71,13 +71,17 @@ export function createWorld({ N, island, zones, paths, ponds }) {
     splat.set([g / n, dd / n, r / n, sa / n], k * 4);
   }
 
-  const heightAt = (x, z) => {
+  // Ice discs (from Frost on water) are walkable at the water level.
+  const ice = [];
+  const onIce = (x, z) => { for (const d of ice) if ((x - d.x) ** 2 + (z - d.z) ** 2 < d.r * d.r) return d; return null; };
+  const baseHeight = (x, z) => {
     const fx = clamp(x, 0, N - 0.001), fz = clamp(z, 0, N - 0.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const a = h[j * V + i], b = h[j * V + i + 1], c = h[(j + 1) * V + i], d = h[(j + 1) * V + i + 1];
     return lerp(lerp(a, b, u), lerp(c, d, u), v);
   };
+  const heightAt = (x, z) => { const hh = baseHeight(x, z); if (!ice.length) return hh; const d = onIce(x, z); return d ? Math.max(hh, d.level) : hh; };
   const splatAt = (x, z) => { const i = clamp(Math.round(x), 0, N), j = clamp(Math.round(z), 0, N), k = (j * V + i) * 4; return [splat[k], splat[k + 1], splat[k + 2], splat[k + 3]]; };
-  const waterAt = (x, z) => { for (const w of W) { const dd = Math.hypot(x - w.x, z - w.z); if (dd < w.r) { const depth = w.level - heightAt(x, z); if (depth > 0) return { level: w.level, depth }; } } return null; };
+  const waterAt = (x, z) => { if (ice.length && onIce(x, z)) return null; for (const w of W) { const dd = Math.hypot(x - w.x, z - w.z); if (dd < w.r) { const depth = w.level - baseHeight(x, z); if (depth > 0) return { level: w.level, depth, pond: w }; } } return null; };
   const isVoid = (x, z) => x < 0 || z < 0 || x > N || z > N || heightAt(x, z) < 0.2;
   // Can the knight step from a to b? Blocks climbing cliffs, the void and deep water.
   const canStep = (ax, az, bx, bz) => {
@@ -87,5 +91,5 @@ export function createWorld({ N, island, zones, paths, ponds }) {
     const w = waterAt(bx, bz); if (w && w.depth > 0.55) return false;
     return true;
   };
-  return { N, V, h, splat, inside, ponds: W, zones, heightAt, splatAt, waterAt, isVoid, canStep, sample };
+  return { N, V, h, splat, inside, ponds: W, zones, ice, onIce, baseHeight, heightAt, splatAt, waterAt, isVoid, canStep, sample };
 }

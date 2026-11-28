@@ -20,6 +20,7 @@ import { createPlayer } from './actors/player.js';
 import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
 import { createEnemies } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
+import { createElemental } from './actors/elemental.js';
 import { buildDevPanel } from './ui/devpanel.js';
 import { buildMap } from './ui/map.js';
 import './ui/fullscreen.js';
@@ -94,7 +95,7 @@ const treeSpots = [], rockSpots = [], fernSpots = [];
 }
 const grassAvoid = (x, z) => G.colliders.some(c => !c.tree && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.25) ** 2);
 
-const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh, knight.trailMesh, knight.ghostGroup);
+const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh, knight.trailMesh, knight.ghostGroup, knight.shadow);
 const player = createPlayer(Object.assign(G, {
   knight,
   hitstop: t => { hitstopT = Math.max(hitstopT, t); },
@@ -105,7 +106,8 @@ const player = createPlayer(Object.assign(G, {
 }));
 const P = player.P;
 G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
-G.onArrowLand = (x, z, el) => G.bosses.arrowLand(x, z, el);
+G.elemental = createElemental(G);
+G.onArrowLand = (x, z, el) => { G.bosses.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
 G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
@@ -122,7 +124,7 @@ function spawnWave(kind) {
 let terrain = null, grass = null, flora = null, artPal = null;
 const ready = (async () => {
   await new Promise(r => setTimeout(r, 0));   // let the module finish initialising (and the menu paint) first
-  terrain = buildFacetTerrain(world); scene.add(terrain);
+  terrain = buildFacetTerrain(world); scene.add(terrain); G.terrain = terrain; G.elemental.hookRecolor();
   flora = buildFacetFlora(world, treeSpots, rockSpots); scene.add(flora);
   applyTier(true); applyLook();
 })();
@@ -139,6 +141,7 @@ function updLights(dt, t) {
     f.sprite.scale.set(f.base.x * (0.9 + fl * 0.15), f.base.y * fl * 1.1, 1);
     if (Math.random() < dt * 8) particles.add.spawn({ x: f.x + (Math.random() - 0.5) * 0.3, y: f.y + 0.2, z: f.z + (Math.random() - 0.5) * 0.3, vy: 1.5 + Math.random(), vx: G.wind.x * 0.6, vz: G.wind.y * 0.6, g: -0.4, drag: 0.6, life: 1 + Math.random(), size: 0.06, col: new THREE.Color('#ffb050') });
   }
+  for (const l of G.elemental.lights) src.push(l);
   for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t -= dt; if (f.t <= 0) { flashes.splice(i, 1); continue; } src.push({ x: f.x, y: f.y, z: f.z, col: f.col, i: f.i * 4 * (f.t / f.max), d: 12 }); }
   const kx = P.x, kz = P.z; src.sort((a, b2) => ((a.x - kx) ** 2 + (a.z - kz) ** 2) - ((b2.x - kx) ** 2 + (b2.z - kz) ** 2));
   POOL.forEach((l, i) => { const s = src[i]; if (!s || (s.x - kx) ** 2 + (s.z - kz) ** 2 > 40 * 40) { l.intensity = 0; return; } l.position.set(s.x, s.y, s.z); l.color.set(s.col); l.intensity = s.i; l.distance = s.d; });
@@ -168,7 +171,7 @@ function applyTier(rebuildGrass) {
   resize();
   if (rebuildGrass || !grass || grass.userData.density !== T.grass) {
     if (grass) { scene.remove(grass); grass.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); }
-    grass = buildGrass(world, T.grass, grassAvoid); grass.userData.density = T.grass; scene.add(grass); applyLook();
+    grass = buildGrass(world, T.grass, grassAvoid); grass.userData.density = T.grass; scene.add(grass); G.grass = grass; applyLook();
   }
   $('#qOut') && ($('#qOut').textContent = want);
 }
@@ -279,7 +282,7 @@ $('#mapB').addEventListener('click', () => ($('#map').hidden ? openMap() : close
 // Spawn quick menu (button / B key): enemies spawn in front of the Knight, bosses take you to the arena.
 function spawnAction(a) {
   if (a === 'ashling' || a === 'mite' || a === 'wave') spawnWave(a);
-  else if (a === 'clear') G.enemies.clear();
+  else if (a === 'clear') { G.enemies.clear(); G.elemental.reset(); }
   else if (a === 'thorn' || a === 'golem' || a === 'moth') startBoss(a);
   else if (a === 'phase') G.bosses.nextPhase();
   else if (a === 'endboss') G.bosses.end();
@@ -307,10 +310,10 @@ function readIntent() {
   if (input.down('w') || input.down('arrowup')) my += 1; if (input.down('s') || input.down('arrowdown')) my -= 1;
   if (input.down('d') || input.down('arrowright')) mx += 1; if (input.down('a') || input.down('arrowleft')) mx -= 1;
   mx += input.move.x; my -= input.move.y;
-  const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false;
-  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gDash = gp.buttons[0] && gp.buttons[0].pressed; gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
+  const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false, gJump = false;
+  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed; gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
-  const out = { mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit(' ') || input.hit('shift') || input.dashPress || gDash, elem: null, walk: input.down('control') };
+  const out = { mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
   const atkNow = (!input.touch && input.mouse.l) || input.down('j') || input.atkHeld || gAtk;
   out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow;
@@ -370,7 +373,7 @@ function frame(now) {
   if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
   if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
-  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); G.fx.update(dt); G.tele.update(dt);
+  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') G.elemental.update(dt, P); G.fx.update(dt); G.tele.update(dt);
   applyDark();
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);

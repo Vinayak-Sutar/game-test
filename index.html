@@ -81,6 +81,7 @@ body.touch .el kbd{display:none}
 #aim{right:calc(22px + var(--sr));bottom:calc(22px + var(--sb));width:132px;height:132px;pointer-events:auto}
 #aim i{background:#c9a25a}
 #dashB{position:absolute;right:calc(168px + var(--sr));bottom:calc(26px + var(--sb));width:62px;height:62px;border-radius:50%;pointer-events:auto;font:600 12px Cinzel,serif}
+#jumpB{position:absolute;right:calc(244px + var(--sr));bottom:calc(84px + var(--sb));width:58px;height:58px;border-radius:50%;pointer-events:auto;font:600 12px Cinzel,serif}
 #atkB{position:absolute;right:calc(160px + var(--sr));bottom:calc(104px + var(--sb));width:74px;height:74px;border-radius:50%;pointer-events:auto;font:700 13px Cinzel,serif;border-color:var(--bronze)}
 #charges{display:flex;gap:5px;margin-top:6px}#charges i{width:12px;height:12px;transform:rotate(45deg);background:#2a1c14;border:1px solid #6a4a2a}#charges i.on{background:linear-gradient(135deg,#ffd27a,#ff7a2a);border-color:#ffb050;box-shadow:0 0 8px #ff8a3d}
 #charges.deny{animation:deny .3s}@keyframes deny{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
@@ -129,6 +130,7 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
     <div id="aim" class="stick"><i></i></div>
     <button id="dashB" class="frame">Dash</button>
     <button id="atkB" class="frame">Strike</button>
+    <button id="jumpB" class="frame">Jump</button>
   </div>
   <div id="map" hidden><h3>The island — pick a place to go</h3><div class="wrap"><canvas></canvas><div class="pins"></div></div></div>
   <div id="dev" class="frame" hidden></div>
@@ -140,7 +142,7 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
       <div class="row" style="margin-top:10px"><button class="btn bFull">Fullscreen</button><button class="btn" id="bSound">Sound: on</button></div>
       <p id="loading">Loading the island…</p>
       <small id="fsMsg"></small>
-      <small>WASD move · left click strike (hold = heavy) · right click hold bow, release on the white flash · Space dash · 1–4 elements · <b>B / Spawn button: enemies &amp; bosses</b> · M map · G ghost · ` dev panel · wheel zoom</small>
+      <small>WASD move · left click strike (hold = heavy) · right click hold bow, release on the white flash · Space jump (tap attack in air = air slash, hold = plunge) · Shift dash (works once in the air) · 1–4 elements · <b>B / Spawn button: enemies &amp; bosses</b> · M map · G ghost · ` dev panel · wheel zoom</small>
     </div>
   </div>
 </div>

@@ -4,12 +4,20 @@ A 3D (Three.js) top-down action-adventure sandbox for discovering the game's mec
 Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-test/`
 
 ## Controls (PC)
-WASD move · **left click** strike (3-hit combo; hold to charge a heavy spin; steer swings mid-attack with WASD / left stick) · **right click** hold to charge the bow; release when the ring at your feet flashes white for a **perfect shot** (more damage, pierces 2 enemies) · Space/Shift **dash** (invulnerable burst) · 1–4 elements · **M** map · **G** ghost · **`** dev panel (spawn Ashlings / Lantern Mites, toggles) · wheel zoom · Esc menu.
-**Spawn enemies and bosses:** press **B** or the **Spawn** button (top right): Ashling, Lantern Mite, Wave, Clear all, and Thornback / Cinder Golem / Gloom Moth (takes you to the arena), plus Next phase, End boss and God mode.
-Arrows are unlimited. (Dev panel → *Limited arrows* turns on the experimental melee-refills-arrows loop.) Swing into an enemy orb to deflect it.
-Touch: left thumb moves, **Strike** button (hold = heavy), right stick aims the bow (tap = auto-aim), **Roll**, pinch zoom. Gamepad: sticks, X strike, RT bow, A roll.
+- **Move** WASD · **Strike** left click (3-hit combo, hold = charged spin; steer swings mid-attack with WASD)
+- **Bow** hold right click, release when the ring at your feet flashes white = perfect shot (×1.7, pierces 2) · **Elements** 1–4
+- **Jump** Space — in the air: click = air slash (hangs you), hold click = **plunge** (shockwave), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
+- **Dash** Shift · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
+- Touch: left thumb moves, **Strike**, **Jump**, **Dash** buttons, right stick aims the bow (tap = auto-aim). Gamepad: sticks, X strike, A jump, B dash, RT bow.
 
-Design direction and combat notes: `docs/DESIGN.md`. Art direction candidates: **Style Lab** (menu).
+## Elements (arrows)
+| | On enemies | In the world |
+|---|---|---|
+| **Ember (1)** | burns (damage over time) | sets grass on fire — it spreads downwind, scorches the ground, burning enemies spread it further |
+| **Frost (2)** | chills; 3 hits = **frozen** (sword or arrow then **shatters** it) | freezes water into a walkable ice floe; puts out fire |
+| **Spore (3)** | poison stacks | leaves a poison cloud |
+| **Glow (4)** | marks ("lit") | plants a light orb that lights the dark |
+Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: fire into a spore cloud) · Ember + Glow = **Flare** (stuns) · hit a frozen foe = **Shatter**.
 
 ## Phone fullscreen
 iPhone/iPad: Safari → Share → *Add to Home Screen*, then launch from the Home Screen. Android: tap Fullscreen or install the app.

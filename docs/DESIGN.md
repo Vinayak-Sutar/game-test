@@ -24,10 +24,15 @@ Current direction: *inspired by* Death's Door's combat and presentation — not 
 | Sword combo (steerable mid-swing with the move stick) | LMB tap ×3 | 3-hit chain, last hit is heavier. Each hit that connects refills **1 Ember charge**. |
 | Heavy swing | hold LMB, release | Wide arc, more damage and knockback. |
 | Bow | hold RMB, release | Unlimited. Charge ring at the feet fills; release while it flashes white (0.2 s window) = perfect: ×1.7 damage, pierces 2 enemies. Element by 1–4. Optional experiment: *Limited arrows* (melee hits refill 4 Ember charges). |
-| Dash | Space / Shift | Short invulnerable burst (0.2 s) with ember afterimages; cancels attack recovery. |
+| Jump | Space | Air slash (tap, hangs), plunge (hold, shockwave 30 dmg), one air dash, bow hover. Ground attacks miss while airborne. |
+| Dash | Shift | Short invulnerable burst (0.2 s) with ember afterimages; cancels attack recovery. |
 | Deflect | swing into a projectile | Sends it back. |
 
 The *melee fuels ranged* loop is kept as an optional experiment (dev panel → Limited arrows); default is free arrows.
+
+## Elements v1 (logic in `src/logic/elements.js`, world in `src/actors/elemental.js`)
+Statuses: burn (DoT), chill → frozen at 3 stacks, poison stacks (DoT), lit. Reactions: Steam (fire+frost), Toxic Blast (fire+spore), Flare (fire+glow, stuns), Shatter (hit a frozen target).
+World: fire spreads through grass cells (wind-biased), scorches terrain and removes grass; frost freezes ponds into walkable floes (puzzle: build a path across water), spore clouds detonate when fire touches them, glow orbs light the dark.
 
 ## Enemy prototypes
 - **Ashling** — melee grunt. Approaches, telegraphs (eye flare + ground arc), lunges. Punishable after the lunge.

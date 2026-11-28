@@ -1,6 +1,7 @@
 // The Knight: procedural armoured model, procedural animation, bow, and a verlet cloth cape.
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/util.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const ELEM = [
   { k: 'fire', name: 'Ember', col: '#ff8a3d' }, { k: 'frost', name: 'Frost', col: '#8fd8ff' },
@@ -43,9 +44,21 @@ const POSES = {
     hit: P_({ ty: 0.25, tp: 0.12, hy: -0.16, lf: -0.5, lfk: 0.55, lb: 0.5, lbk: 0.4, ax: -1.52, ay: 0.4, ae: -0.04, ox: -1.45, oy: -0.9, oz: 0.6 }),
     follow: P_({ ty: 0.5, tp: 0.1, hy: -0.14, lf: -0.45, lfk: 0.5, lb: 0.45, lbk: 0.35, ax: -1.45, ay: 0.9, ae: -0.3, ox: -1.2, oy: -0.9, oz: 0.6 }) },
 };
+POSES.air = POSES[1];
+POSES.plunge = { coil: P_({ tp: -0.2, ax: -2.9, ay: 0.1, ae: -0.9, ox: -2.5, oy: -0.2, oz: 0.2, lf: -1.0, lfk: 1.4, lb: -0.6, lbk: 1.5 }),
+  hit: P_({ tp: 0.75, ax: -0.15, ay: 0.05, ae: -0.02, ox: -0.5, oy: -0.2, oz: 0.3, lf: -0.6, lfk: 1.2, lb: -0.2, lbk: 1.3 }),
+  follow: P_({ tp: 0.6, hy: -0.25, ax: -0.2, ae: -0.1, ox: -0.6, lf: -1.0, lfk: 1.0, lb: 0.6, lbk: 0.6 }) };
 const mixPose = (a, b, t) => { const o = {}; for (const k in POSE0) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// Sabaton: rounded box, toe tapered and lowered, instep raised: reads as an armoured boot, not a brick.
+function sabaton() {
+  const g = new RoundedBoxGeometry(0.15, 0.085, 0.3, 2, 0.03), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i), t = Math.max(0, z / 0.15);
+    p.setX(i, p.getX(i) * (1 - 0.38 * t)); p.setY(i, y < 0 ? y : y * (1 - 0.55 * t) + (z < -0.02 ? 0.012 : 0)); }
+  g.computeVertexNormals(); return g;
+}
 
 export function buildKnight() {
   const mats = {
@@ -85,8 +98,10 @@ export function buildKnight() {
     const knee = grp(hip, 0, -0.44, 0);
     mesh(new THREE.SphereGeometry(0.085, 10, 8), mats.iron, knee, 0, 0, 0.03);
     mesh(new THREE.CapsuleGeometry(0.085, 0.24, 4, 10), mats.iron, knee, 0, -0.2, 0);
-    mesh(new THREE.BoxGeometry(0.15, 0.08, 0.27), mats.dark, knee, 0, -0.43, 0.05);
-    return { hip, knee };
+    const ankle = grp(knee, 0, -0.4, 0);
+    mesh(sabaton(), mats.dark, ankle, 0, -0.035, 0.05);
+    mesh(new THREE.SphereGeometry(0.06, 8, 6), mats.iron, ankle, 0, 0.0, -0.01).scale.set(1.15, 0.8, 1.1);
+    return { hip, knee, ankle };
   });
   // torso
   const torso = grp(hips, 0, 0, 0);
@@ -145,6 +160,10 @@ export function buildKnight() {
   const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false;
   all.push(capeMat);
 
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uA: { value: 0.45 } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz / 0.55; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uA; varying vec2 vP; void main(){ float d = length(vP); gl_FragColor = vec4(0.06, 0.04, 0.08, uA * (1.0 - smoothstep(0.35, 1.0, d))); }' }));
+  shadow.renderOrder = 1; shadow.frustumCulled = false;
   const S = { phase: 0, aimBlend: 0, flash: 0, ghost: false, emberPulse: 0, hop: 0, draw: 0, rel: 0, relK: 0, rollHide: false };
   // Blade trail: a ribbon between the mid-blade and the tip, sampled every frame while striking.
   const TN = 18, TLIFE = 0.13, trail = [], trailGeo = new THREE.BufferGeometry();
@@ -242,16 +261,36 @@ export function buildKnight() {
   // st: { move, speed, aim(bool), aimYaw, yaw, draw(0..1), perfect(bool), dashT, elemCol, dt, wind, whip, hurt }
   function update(st) {
     const dt = st.dt;
-    S.phase += dt * (3 + st.speed * 1.9) * (st.move > 0.05 ? 1 : 0);
+    // ---- locomotion ----
+    const m = clamp(st.move, 0, 1.3), run = clamp((st.speed - 2.5) / 3, 0, 1);
+    const stride = lerp(0.62, 0.95, run);                               // metres per step
+    if (!st.air) S.phase += (st.speed * dt / stride) * Math.PI;          // distance-driven: feet plant, no sliding
     S.aimBlend = lerp(S.aimBlend, st.aim ? 1 : 0, 1 - Math.exp(-14 * dt));
+    const turn = Math.atan2(Math.sin(st.yaw - (S.prevYaw ?? st.yaw)), Math.cos(st.yaw - (S.prevYaw ?? st.yaw))) / Math.max(dt, 1e-3); S.prevYaw = st.yaw;
+    S.bank = lerp(S.bank || 0, clamp(turn * 0.04, -0.25, 0.25) * m, 1 - Math.exp(-8 * dt));
     root.rotation.y = st.yaw;
-    const sw = Math.sin(S.phase) * st.move, dash = st.dashT > 0 ? 1 : 0;
-    hips.position.y = 0.95 - Math.abs(Math.cos(S.phase)) * 0.045 * st.move - dash * 0.1;
-    legs[0].hip.rotation.x = sw * 0.65 - dash * 0.5; legs[1].hip.rotation.x = -sw * 0.65 + dash * 0.6;
-    legs[0].knee.rotation.x = Math.max(0, -Math.sin(S.phase)) * 0.9 * st.move + dash * 0.7; legs[1].knee.rotation.x = Math.max(0, Math.sin(S.phase)) * 0.9 * st.move + dash * 0.3;
+    const ph = S.phase, sw = Math.sin(ph) * m, swing = Math.cos(ph);   // sin: leg fore/aft, cos>0: right leg swinging forward
+    const legPose = (L, sgn) => {
+      const f = Math.sin(ph) * sgn, v = Math.cos(ph) * sgn, inSwing = Math.max(0, v);
+      const amp = lerp(0.42, 0.7, run) * m;
+      L.hip.rotation.x = -f * amp - run * 0.12 * m;
+      L.knee.rotation.x = (0.08 + Math.pow(inSwing, 1.4) * lerp(0.75, 1.35, run) + Math.max(0, -f) * 0.12) * m + 0.06;
+      L.ankle.rotation.x = (f > 0 ? -0.3 * f * (1 - inSwing) : 0.5 * -f * inSwing) * m - L.knee.rotation.x * 0.25 * (1 - m);
+    };
+    legPose(legs[0], 1); legPose(legs[1], -1);
+    const breathe = Math.sin(performance.now() * 0.0021) * (1 - Math.min(1, m)) ;
+    hips.position.y = 0.95 - 0.035 * m + 0.04 * m * Math.cos(2 * ph) - run * 0.04 * m + breathe * 0.006;
+    hips.position.x = -0.035 * m * Math.sin(ph); hips.rotation.y = 0.14 * m * Math.sin(ph); hips.rotation.z = 0.05 * m * Math.cos(ph);
     const twist = clamp(Math.atan2(Math.sin(st.aimYaw - st.yaw), Math.cos(st.aimYaw - st.yaw)), -1.2, 1.2) * S.aimBlend;
-    torso.rotation.set(0.12 * st.move + dash * 0.35, twist, -sw * 0.04);
-    head.rotation.set(-0.05 * S.aimBlend, 0, 0);
+    torso.rotation.set(lerp(0.06, 0.2, run) * m + breathe * 0.015, twist - 0.2 * m * Math.sin(ph), -S.bank - 0.03 * m * Math.cos(ph));
+    head.rotation.set(-0.05 * S.aimBlend - torso.rotation.x * 0.5, -torso.rotation.y * 0.35 * (1 - S.aimBlend), 0);
+    // airborne: tuck knees on the way up, reach for the ground on the way down
+    if (st.air) {
+      const up = clamp(st.air.vy / 8, -1, 1), tuck = Math.max(0, up), reach = Math.max(0, -up);
+      legs[1].hip.rotation.x = lerp(-0.9, -0.35, reach); legs[1].knee.rotation.x = lerp(1.5, 0.35, reach); legs[1].ankle.rotation.x = 0.35;
+      legs[0].hip.rotation.x = lerp(-0.25, 0.1, reach) - tuck * 0.2; legs[0].knee.rotation.x = lerp(1.1, 0.45, reach); legs[0].ankle.rotation.x = 0.45;
+      hips.position.y = 0.95; torso.rotation.x += 0.12 * tuck - 0.05 * reach;
+    }
     const a = S.aimBlend, d = st.draw;
     // --- bow: archer stance. Torso opens sideways (left shoulder to the target), head stays on target,
     // bow arm locks out toward the aim, draw hand travels from the string to the cheek. On release the
@@ -261,10 +300,12 @@ export function buildKnight() {
     torso.rotation.y += lerp(0, -0.55, a); torso.rotation.x += a * 0.06 - relK * 0.05; head.rotation.y = a * 0.55;
     legs[1].hip.rotation.x = lerp(legs[1].hip.rotation.x, -0.32, a * still); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.2, a * still);
     legs[0].hip.rotation.x = lerp(legs[0].hip.rotation.x, 0.3, a * still); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.15, a * still);
-    arms[1].sh.rotation.set(lerp(-sw * 0.5, -1.52 + relK * 0.12 + strain, a), lerp(0, 0.5, a), lerp(0.08, 0, a)); arms[1].el.rotation.set(lerp(-0.2, 0.02, a), 0, 0);
+    const armSw = -sw * lerp(0.45, 0.75, run), airArms = st.air ? 1 : 0;
+    arms[1].sh.rotation.set(lerp(armSw - airArms * 0.9, -1.52 + relK * 0.12 + strain, a), lerp(0, 0.5, a), lerp(0.08 + airArms * 0.5, 0, a)); arms[1].el.rotation.set(lerp(-0.25 - run * 0.55 * m + Math.min(0, armSw) * 0.3, 0.02, a), 0, 0);
     const dk = easeOut(Math.min(1, d));
-    arms[0].sh.rotation.set(lerp(sw * 0.5, -1.52 - dk * 0.28 + strain, a), lerp(0, 0.6 + dk * 0.55 + relK * 0.55, a), 0);
-    arms[0].el.rotation.set(lerp(-0.25, -0.3 - dk * 2.15 + relK * 1.3, a), 0, 0);
+    arms[0].sh.rotation.set(lerp(-armSw - airArms * 0.9, -1.52 - dk * 0.28 + strain, a), lerp(0, 0.6 + dk * 0.55 + relK * 0.55, a), 0);
+    arms[0].sh.rotation.z = lerp(-airArms * 0.5, 0, a);
+    arms[0].el.rotation.set(lerp(-0.3 - run * 0.55 * m + Math.min(0, -armSw) * 0.3, -0.3 - dk * 2.15 + relK * 1.3, a), 0, 0);
     S.draw = d; S.rel = rel; S.relK = relK;
     mats.tip.emissive.set(st.elemCol); mats.tip.emissiveIntensity = 1.5 + d * 3 + (st.perfect ? 6 : 0);
     // ember cracks flare on full draw, flash on hit
@@ -325,6 +366,7 @@ export function buildKnight() {
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
     { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; body.scale.set(1 + sq - dkz * 0.4, 1 - sq - dkz * 0.3, 1 + sq + dkz); }
     placeBow(st);
+    if (st.ground != null) { const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
     updTrail(dt, trailOn, st.trailCol); updGhosts(dt);
   }
@@ -341,5 +383,5 @@ export function buildKnight() {
     G2.g.visible = true; G2.t = 0.26;
   }
   function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.28 * Math.max(0, G2.t / 0.26); } }
-  return { root, capeMesh, trailMesh, ghostGroup, afterimage, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
+  return { root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
 }

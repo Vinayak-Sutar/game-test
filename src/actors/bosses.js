@@ -199,7 +199,7 @@ export function createBosses(G) {
       case 'charge': {
         const sp = b.phase === 2 ? 14 : 12, nx = b.x + Math.sin(b.dir) * sp * dt, nz = b.z + Math.cos(b.dir) * sp * dt; legK = 2.5;
         if (Math.random() < 0.8) particles.puff(b.x, b.y, b.z, 1, '#8a8478', { s: 1.2 });
-        if (!b.hitP && d < b.r + 0.6) { b.hitP = true; G.hurtPlayer(22, b.x, b.z); }
+        if (!b.hitP && d < b.r + 0.6 && G.hurtPlayer(22, b.x, b.z, 'ground')) b.hitP = true;
         // pillar ahead? crash into it: pillar shatters, boss is dazed
         const hx = b.x + Math.sin(b.dir) * (b.r + 0.3), hz = b.z + Math.cos(b.dir) * (b.r + 0.3);
         const pil = G.arenaPillars.find(p => !p.broken && Math.hypot(p.col.x - hx, p.col.z - hz) < p.col.r + 0.4);
@@ -209,11 +209,11 @@ export function createBosses(G) {
         } else { b.x = nx; b.z = nz; }
         break;
       }
-      case 'stompw': if ((b.t -= dt) <= 0) { b.tele = null; G.shake(0.55); sfx('hit', true); if (d < 3.2) G.hurtPlayer(14, b.x, b.z); b.sa = Math.random() * 6.3; radial(b, b.phase === 2 ? 12 : 9, 0, 5, '#c8b8a0', 10, b.y + 0.6); particles.puff(b.x, b.y, b.z, 16, '#8a8478', { s: 3 }); b.st = 'walk'; b.t = 1.6; } break;
+      case 'stompw': if ((b.t -= dt) <= 0) { b.tele = null; G.shake(0.55); sfx('hit', true); if (d < 3.2) G.hurtPlayer(14, b.x, b.z, 'ground'); b.sa = Math.random() * 6.3; radial(b, b.phase === 2 ? 12 : 9, 0, 5, '#c8b8a0', 10, b.y + 0.6); particles.puff(b.x, b.y, b.z, 16, '#8a8478', { s: 3 }); b.st = 'walk'; b.t = 1.6; } break;
       case 'dazed': legK = 0; if (Math.random() < dt * 8) particles.add.spawn({ x: b.x + Math.sin(performance.now() * 0.006) * 0.9, y: b.y + 3.6, z: b.z + Math.cos(performance.now() * 0.006) * 0.9, life: 0.5, size: 0.14, col: new THREE.Color('#ffd36b') }); if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 1; } break;
     }
     if (mv) { b.x += Math.sin(b.yaw) * mv * dt; b.z += Math.cos(b.yaw) * mv * dt; }
-    if (b.st === 'walk' && d < b.r + 0.5) G.hurtPlayer(10, b.x, b.z);
+    if (b.st === 'walk' && d < b.r + 0.5) G.hurtPlayer(10, b.x, b.z, 'ground');
     // pose
     const tt = performance.now() * 0.001 * (legK ? 6 * legK : 0);
     M.legs.forEach((L, i) => { L.rotation.x = legK ? Math.sin(tt + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.5 : 0; });
@@ -239,7 +239,7 @@ export function createBosses(G) {
         if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 0) { b.st = 'erupt'; b.t = 1.0; b.tele = G.tele.add(b.x, b.y, b.z, 0, 5, 6.3, 1.0, '#ff7a2a'); } else if (d < 4) { b.st = 'slamw'; b.t = cool ? 1.3 : 0.95; b.tele = G.tele.add(b.x + Math.sin(b.yaw) * 1.6, b.y, b.z + Math.cos(b.yaw) * 1.6, 0, 3, 6.3, b.t); } else { b.st = 'lobw'; b.t = 0.6; } } break;
       case 'slamw': arm = 1 - b.t / (cool ? 1.3 : 0.95); if ((b.t -= dt) <= 0) {
         b.tele = null; const sx = b.x + Math.sin(b.yaw) * 1.6, sz = b.z + Math.cos(b.yaw) * 1.6; G.shake(0.6); sfx('hit', true); particles.puff(sx, groundY(sx, sz), sz, 18, '#5a4a40', { s: 3 });
-        if (Math.hypot(P.x - sx, P.z - sz) < 3) G.hurtPlayer(18, sx, sz);
+        if (Math.hypot(P.x - sx, P.z - sz) < 3) G.hurtPlayer(18, sx, sz, 'ground');
         if (!cool) for (let k = 0; k < 3; k++) { const a = b.yaw + (k - 1) * 0.9; pool(sx + Math.sin(a) * 2, sz + Math.cos(a) * 2, 1.2); }
         b.st = 'rest'; b.t = 0.9; } break;
       case 'lobw': arm = 0.5; if ((b.t -= dt) <= 0) { for (let k = 0; k < 3; k++) { const lead = 0.7, px = P.x + P.vx * lead + (k ? (Math.random() - 0.5) * 4 : 0), pz = P.z + P.vz * lead + (k ? (Math.random() - 0.5) * 4 : 0); lob(b, px, pz, k * 0.15); } sfx('whoosh'); b.st = 'walk'; b.t = 1.8; } break;
@@ -272,7 +272,7 @@ export function createBosses(G) {
       case 'rest': wantH = 0.7; if ((b.t -= dt) <= 0) { b.st = 'idle'; b.t = idleT; } break;
       case 'spiral': b.sa += dt * 2.6; if ((b.sT -= dt) <= 0) { b.sT = b.phase === 3 ? 0.08 : 0.1; for (let k = 0; k < 2; k++) orb(b.x, b.y + b.hy - 0.3, b.z, b.sa + k * Math.PI, 4.5, '#c95b7c', 10); } if ((b.t -= dt) <= 0) { b.st = 'idle'; b.t = idleT; } break;
       case 'linesw': if ((b.t -= dt) <= 0) { b.st = 'lines'; b.t = 0.4; G.shake(0.3); sfx('dash'); for (const L of lines) { L.on = true; for (let s = 0; s < 10; s++) { const u = s / 9; particles.burst(L.x + Math.sin(L.a) * L.len * u, groundY(L.x, L.z) + 0.2, L.z + Math.cos(L.a) * L.len * u, 2, ['#c95b7c', '#f3e2c7'], { up: 4, s1: 1, size: 0.1 }); } } } break;
-      case 'lines': for (const L of lines) if (L.on && !L.hit) { const ex = Math.sin(L.a), ez = Math.cos(L.a), rx = P.x - L.x, rz = P.z - L.z, along = rx * ex + rz * ez, perp = Math.abs(rx * ez - rz * ex); if (along > 0 && along < L.len && perp < 0.55 && G.hurtPlayer(16, P.x - ez, P.z + ex)) L.hit = true; }
+      case 'lines': for (const L of lines) if (L.on && !L.hit) { const ex = Math.sin(L.a), ez = Math.cos(L.a), rx = P.x - L.x, rz = P.z - L.z, along = rx * ex + rz * ez, perp = Math.abs(rx * ez - rz * ex); if (along > 0 && along < L.len && perp < 0.55 && G.hurtPlayer(16, P.x - ez, P.z + ex, 'ground')) L.hit = true; }
         if ((b.t -= dt) <= 0) { lines.length = 0; b.st = 'idle'; b.t = idleT; } break;
       case 'summon': if ((b.t -= dt) <= 0) { const alive = G.enemies.list.filter(e => e.summoned && !e.dead).length; for (let k = 0; k < Math.min(3, 4 - alive); k++) { const a = k / 3 * 6.28; const e = G.enemies.spawn('mite', b.x + Math.cos(a) * 2, b.z + Math.sin(a) * 2); e.summoned = true; } b.st = 'idle'; b.t = idleT; } break;
     }
@@ -301,7 +301,7 @@ export function createBosses(G) {
     // lava pools: hurt unless crusted over by frost
     for (let i = pools.length - 1; i >= 0; i--) { const p = pools[i]; p.t -= dt; p.tick -= dt; if (p.t <= 0) { scene.remove(p.m); pools.splice(i, 1); continue; }
       p.m.material.opacity = Math.min(0.95, p.t); if (!p.cooled) p.m.material.emissiveIntensity = 1.8 + Math.sin(performance.now() * 0.004 + p.x) * 0.6; if (!p.cooled && Math.random() < dt * 3) particles.add.spawn({ x: p.x + (Math.random() - 0.5) * p.r, y: p.m.position.y, z: p.z + (Math.random() - 0.5) * p.r, vy: 1, life: 0.6, size: 0.07, col: new THREE.Color('#ffb04a') });
-      if (!p.cooled && p.tick <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < p.r && P.dashT <= 0) { p.tick = 0.5; G.hurtPlayer(7, p.x, p.z); } }
+      if (!p.cooled && p.tick <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < p.r && P.dashT <= 0) { p.tick = 0.5; G.hurtPlayer(7, p.x, p.z, 'ground'); } }
     if (!B) return;
     const b = B, M = b.M;
     if (b.dead) { b.deathT -= dt; M.g.scale.setScalar(Math.max(0.01, b.deathT / 2.6)); M.g.rotation.y += dt * 2; if (b.deathT <= 0) { scene.remove(M.g); B = null; bar().hidden = true; } return; }
