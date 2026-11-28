@@ -310,6 +310,12 @@ for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu'), $('#spawnMenu')])
 
 /* ---------- input → player intent ---------- */
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hitP = new THREE.Vector3(), hv = new THREE.Vector3();
+// gamepad: standard mapping. A 0 jump · B 1 dash · X 2 strike · Y 3 next element · LB 4 prev element ·
+// RB 5 hold = set the bow's trajectory with the right stick · RT 7 bow · Back 8 map · Start 9 menu ·
+// D-pad up/down 12/13 raise/lower the bow · D-pad left/right 14/15 element
+const gpPrev = [];
+function gpHit(i) { const gp = input.gp, on = !!(gp && gp.buttons[i] && gp.buttons[i].pressed), was = gpPrev[i]; gpPrev[i] = on; return on && !was; }
+function gpDown(i) { const gp = input.gp; return !!(gp && gp.buttons[i] && gp.buttons[i].pressed); }
 function readIntent() {
   const yaw = S.yaw * Math.PI / 180, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
   let mx = 0, my = 0;
@@ -327,7 +333,9 @@ function readIntent() {
   out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow;
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
-  if (input.touch) {
+  if (gp) { const step = (gpHit(3) || gpHit(15) ? 1 : 0) - (gpHit(4) || gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
+  const padActive = gp && (gAim || gDraw || gpDown(5));
+  if (input.touch && !padActive) {
     if (input.aimStick.on && input.aimStick.drag) { const ax = input.aimStick.x, ay = input.aimStick.y; out.aim = { x: P.x + (rx * ax - fx * ay) * 10, z: P.z + (rz * ax - fz * ay) * 10 }; out.aimHold = true; }
     out.drawHeld = input.aimStick.on && input.aimStick.drag;
     // holding the aim button still (no drag) also draws, auto-aimed like a tap
@@ -339,7 +347,23 @@ function readIntent() {
     }
     if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) out.aim = { x: best.x, z: best.z }; else { const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; out.aim = { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; } out.fire = true; }
     if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
-  } else if (gAim) { readIntent.padAim = true; out.aim = { x: P.x + (rx * gAim[0] - fx * gAim[1]) * 10, z: P.z + (rz * gAim[0] - fz * gAim[1]) * 10 }; out.drawHeld = gDraw; out.aimHold = true; }
+  } else if (gp && (gAim || gDraw || gpDown(5))) {
+    readIntent.padAim = true; out.drawHeld = gDraw; out.aimHold = true;
+    if (gpDown(5)) {   // RB held: the right stick sets the trajectory (up = raise the bow); direction stays where it was
+      const up = -(gp.axes[3] || 0); out.elev = clamp((up - 0.12) / 0.8, 0, 1) * ELEV_MAX;
+      if (!readIntent.gAimV) readIntent.gAimV = [Math.sin(P.aimYaw), Math.cos(P.aimYaw)];
+      out.aim = { x: P.x + readIntent.gAimV[0] * 10, z: P.z + readIntent.gAimV[1] * 10 };
+    } else if (gAim) {
+      const wx = rx * gAim[0] - fx * gAim[1], wz = rz * gAim[0] - fz * gAim[1], wl = Math.hypot(wx, wz) || 1;
+      readIntent.gAimV = [wx / wl, wz / wl]; out.aim = { x: P.x + wx / wl * 10, z: P.z + wz / wl * 10 };
+    } else {   // RT with the stick centred: along the move direction, else the nearest target, else straight ahead
+      const ml = Math.hypot(out.mx, out.mz);
+      if (ml > 0.3) out.aim = { x: P.x + out.mx / ml * 8, z: P.z + out.mz / ml * 8 };
+      else { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } }
+        out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 8, z: P.z + Math.cos(P.yaw) * 8 }; }
+      if (!P.drawing) readIntent.gAimV = null;
+    }
+  }
   else {
     ndc.set(input.mouse.x / W * 2 - 1, -(input.mouse.y / H) * 2 + 1); ray.setFromCamera(ndc, camera); plane.constant = -(P.y + 1.3);
     if (ray.ray.intersectPlane(plane, hitP)) out.aim = { x: hitP.x, z: hitP.z };
@@ -351,12 +375,13 @@ function readIntent() {
     for (const d of G.dummies) consider(d.x, d.y, d.z, d.target ? 0.8 : 0.4, 2.1);
     if (best) out.aim = best;
     out.drawHeld = input.mouse.r; if (input.mouse.rTap && !input.mouse.r) out.fire = true;
-    if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // 5 degrees per notch   // clicked and released within one frame: still a shot
+    if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }
   if (input.hit('g')) setGhost(!P.ghost);
-  if (input.hit('m')) ($('#map').hidden ? openMap() : closeMap());
+  if (input.hit('m') || gpHit(8)) ($('#map').hidden ? openMap() : closeMap());
   if (input.hit('b')) { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; }
   if (input.hit('`') || input.hit('f1')) { $('#dev').hidden = !$('#dev').hidden; dev.sync(); }
+  if (gpHit(9)) { if (!$('#map').hidden) closeMap(); else openMenu(); }
   if (input.hit('escape')) { if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
   const zw = P.drawing ? 0 : input.wheel; if (zw || input.pinch) { S.dist = clamp(S.dist + (zw + input.pinch) * 1.4, 8, 40); dev.sync(); }
   return out;
@@ -394,6 +419,7 @@ function frame(now) {
   if (slowT > 0) { slowT -= rdt; if (slowT <= 0) slowK = 1; }
   let dt = rdt * S.timeScale * (slowT > 0 ? slowK : 1);
   if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
+  if (state === 'menu' && input.gp && (gpHit(9) || gpHit(0)) && !$('#bPlay').disabled) startSandbox();
   if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
   G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') G.elemental.update(dt, P); G.fx.update(dt); G.tele.update(dt);
