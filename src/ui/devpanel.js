@@ -26,6 +26,9 @@ export function buildDevPanel(el, S, onChange) {
     ['check', 'chargeLoop', 'Melee refills arrows'],
     ['check', 'passive', 'Enemies passive'],
     ['btns', [['ashling', 'Ashling'], ['mite', 'Lantern Mite'], ['wave', 'Wave'], ['clear', 'Clear']]],
+    ['h', 'Bosses'],
+    ['btns', [['thorn', 'Thornback'], ['golem', 'Cinder Golem'], ['moth', 'Gloom Moth']]],
+    ['btns', [['phase', 'Next phase'], ['endboss', 'End boss']]],
     ['h', 'Performance'],
     ['select', 'quality', 'Quality', [['auto', 'Auto'], ['high', 'High'], ['med', 'Medium'], ['low', 'Low']]],
   ];

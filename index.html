@@ -62,6 +62,9 @@ body.touch .el kbd{display:none}
 #toast.show{animation:toast 3s ease forwards}
 @keyframes toast{0%{opacity:0;transform:translateY(8px)}12%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0}}
 #nums{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+#bossbar{position:absolute;left:50%;top:calc(14px + var(--stp));transform:translateX(-50%);width:min(560px,52vw);text-align:center}
+#bossbar .bn{font:700 16px Cinzel,serif;letter-spacing:.08em;text-shadow:0 2px 6px #000;margin-bottom:5px}#bossbar em{font:500 12px Inter,sans-serif;font-style:normal;color:#d8c8a8;margin-left:10px;letter-spacing:.04em}
+#bossbar .bbar{position:relative;height:12px;background:#140c0e;border:1px solid #6a4a2a;border-radius:2px;overflow:hidden}#bossbar .fill{position:absolute;inset:0;background:linear-gradient(#c84a4a,#7a1e1e);transform-origin:left}#bossbar .pips{position:absolute;inset:0}
 .num{position:absolute;left:0;top:0;font:700 18px Cinzel,serif;text-shadow:0 2px 0 #000,0 0 8px rgba(0,0,0,.8);will-change:transform}
 .num.crit{font-size:26px}
 /* touch */
@@ -106,6 +109,7 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
     <div id="tr"><button class="ib frame" id="mapB" title="Map (M)">Map</button><button class="ib frame" id="ghostB" title="Ghost (G)">Gh</button><button class="ib frame" id="devB" title="Dev panel (`)">Dev</button><button class="ib frame" id="menuB" title="Menu (Esc)">☰</button></div>
     <div id="elems" class="frame"></div>
     <div id="toast"><b></b><span></span></div>
+    <div id="bossbar" hidden><div class="bn"><b>Boss</b><em></em></div><div class="bbar"><i class="fill"></i><i class="pips"></i></div></div>
   </div>
   <div id="touch" hidden>
     <div id="lzone"></div><div id="lstick" class="stick"><i></i></div>

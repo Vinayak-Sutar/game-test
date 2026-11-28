@@ -34,5 +34,12 @@ The *melee fuels ranged* loop is the core idea we're testing (toggle it in the d
 - **Lantern Mite** — ranged pest. Keeps distance, glows, spits a slow orb that can be deflected back.
 - Next ideas: Kindlehog (fire trail, freeze it to bowl it), Mirror Beetle (reflects glow arrows), Mudling (hides in water; freeze the pond).
 
+## Bosses (3D prototypes, dev panel → Bosses)
+| Boss | Core read | Ways to win |
+|---|---|---|
+| **Thornback** | Armoured face takes 20% damage. Telegraphs a charge lane, stomps (ring + rock spray). Phase 2 chains charges. | Bait the charge into a pillar → dazed (×2.4 damage), the pillar shatters (finite!). Frost arrow also dazes. Hit its flanks/back. |
+| **Cinder Golem** | Fire heals it, heat aura hurts. Slams leave lava, lobs magma (landing circles), phase 2 erupts fire rings. | 3 Frost hits → cooled (×2 damage, slower). Ember on a cooled golem = Steam (60). Frost arrows crust lava pools over. |
+| **Gloom Moth** | Bark shell (12% damage), flies high: arrows reach, sword only when it rests after a dive. P2 summons Lantern Mites + ground lines. P3 snuffs the braziers → darkness. | Break the shell with Frost→Ember (Steam) or a charged heavy swing. In the dark it only takes full damage near a lit brazier (relight with Ember arrows) or after a Glow arrow. Deflect its orbs back. |
+
 ## Sandbox tools
 Map (M) teleport · Ghost (G) · Dev panel (`): biome/look sliders, camera, time scale, god mode, quality, **combat spawns**.

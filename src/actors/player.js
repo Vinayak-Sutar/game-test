@@ -25,6 +25,7 @@ export function createPlayer(G) {
   const targets = () => {
     const out = [];
     for (const d of G.dummies) out.push({ ref: d, x: d.x, z: d.z, y: d.y, r: d.target ? 0.8 : 0.4, h: 2.1, hit: (dmg, dx, dz, k, a) => hitDummy(d, dmg, a) });
+    if (G.bosses) for (const t of G.bosses.targets()) out.push(t);
     if (G.enemies) for (const e of G.enemies.list) if (!e.dead) out.push({ ref: e, x: e.x, z: e.z, y: e.y + (e.type === 'mite' ? 1 : 0), r: e.r, h: e.type === 'mite' ? 1.2 : 1.8, hit: (dmg, dx, dz, k) => G.enemies.hit(e, dmg, dx, dz, k), enemy: true });
     return out;
   };
@@ -56,6 +57,7 @@ export function createPlayer(G) {
       a.vy -= 5 * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt;
       a.g.position.set(a.x, a.y, a.z); a.g.lookAt(a.x + a.vx, a.y + a.vy, a.z + a.vz);
       if (Math.random() < 0.6) particles.add.spawn({ x: a.x, y: a.y, z: a.z, life: 0.25, size: a.perfect ? 0.14 : 0.08, col: new THREE.Color(ELEM[a.el].col), a: 0.8, drag: 4 });
+      if (G.bosses && G.bosses.arrowNear(a.x, a.y, a.z, a.el)) { scene.remove(a.g); arrows.splice(i, 1); continue; }
       let hit = null;
       for (const t of targets()) { const dx = a.x - t.x, dz = a.z - t.z; if (dx * dx + dz * dz < t.r * t.r && a.y > t.y - 0.2 && a.y < t.y + t.h + 0.3) { hit = t; break; } }
       if (hit) {
@@ -65,6 +67,7 @@ export function createPlayer(G) {
       }
       let block = a.y < world.heightAt(a.x, a.z);
       if (!block) for (const c of G.colliders) { const dx = a.x - c.x, dz = a.z - c.z; if (dx * dx + dz * dz < c.r * c.r && a.y < world.heightAt(c.x, c.z) + (c.h || 2.5)) { block = true; break; } }
+      if (block && G.onArrowLand) G.onArrowLand(a.x, a.z, a.el);
       if (block || a.life <= 0) { if (block) { a.x = ox; a.z = oz; particles.puff(a.x, a.y - 0.1, a.z, 3, '#8a8478', { s: 0.6 }); sfx('thunk'); a.stuck = 4; } else { scene.remove(a.g); arrows.splice(i, 1); } }
     }
   }
@@ -86,9 +89,10 @@ export function createPlayer(G) {
     for (const t of targets()) {
       if (A.hit.has(t.ref)) continue;
       const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz);
+      if (t.meleeOk === false) continue;
       if (d - t.r > S.range || (S.arc < 6 && Math.abs(angDiff(Math.atan2(dx, dz), P.yaw)) > S.arc / 2 + Math.atan2(t.r, Math.max(d, 0.1)))) continue;
       A.hit.add(t.ref);
-      t.hit(S.dmg, dx || fx, dz || fz, S.knock);
+      t.hit(S.dmg, dx || fx, dz || fz, S.knock, { melee: true, heavy: A.kind === 'heavy', finisher: A.kind === 3 });
       landed++;
       particles.burst(t.x - dx / (d || 1) * t.r, P.y + 1.1, t.z - dz / (d || 1) * t.r, 10, ['#fff', '#ffe2b8'], { s1: 6, size: 0.07, l1: 0.3 });
     }

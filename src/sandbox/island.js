@@ -38,8 +38,8 @@ export const PROPS = [
   ...['iron', 'gold', 'cloth', 'stone', 'wood', 'ember'].map((m, i) => ({ k: 'sphere', mat: m, x: 119 + (i % 3) * 5, z: 117 + Math.floor(i / 3) * 6 })),
   { k: 'torch', x: 116, z: 112 }, { k: 'torch', x: 132, z: 112 }, { k: 'torch', x: 116, z: 128 }, { k: 'torch', x: 132, z: 128 },
   // arena ring of columns
-  ...Array.from({ length: 12 }, (_, i) => { const a = i / 12 * Math.PI * 2; return { k: 'pillar', x: 86 + Math.cos(a) * 16, z: 32 + Math.sin(a) * 16, broken: i % 4 === 2, tall: true }; }),
-  { k: 'brazier', x: 80, z: 46 }, { k: 'brazier', x: 92, z: 46 },
+  ...Array.from({ length: 12 }, (_, i) => { const a = i / 12 * Math.PI * 2; return { k: 'pillar', x: 86 + Math.cos(a) * 12.5, z: 32 + Math.sin(a) * 12.5, tall: true }; }),
+  { k: 'brazier', x: 80, z: 46 }, { k: 'brazier', x: 92, z: 46 }, { k: 'brazier', x: 73, z: 27 }, { k: 'brazier', x: 99, z: 27 },
   // pens: fence ring
   ...Array.from({ length: 22 }, (_, i) => { const a = i / 22 * Math.PI * 2; return { k: 'fence', x: 124 + Math.cos(a) * 12, z: 80 + Math.sin(a) * 12, ry: -a }; }),
   // signposts at each zone entrance

@@ -59,8 +59,17 @@ export function createTelegraphs(scene) {
         float fill = r < uFill ? 0.32 : 0.08; float edge = smoothstep(0.86, 0.98, r);
         gl_FragColor = vec4(uCol, fill + edge * 0.7); }` });
   const geo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), list = [];
+  const laneGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   return {
     add(x, y, z, yaw, radius, arc, dur, col = '#ff5a3a') { const m = new THREE.Mesh(geo, mat()); m.position.set(x, y + 0.06, z); m.rotation.y = yaw; m.scale.setScalar(radius); m.material.uniforms.uArc.value = arc; m.material.uniforms.uCol.value.set(col); m.renderOrder = 3; scene.add(m); const t = { m, t: 0, dur }; list.push(t); return t; },
+    // A straight lane from (x,z) along yaw: length × width. Fills from the start toward the end.
+    lane(x, y, z, yaw, len, width, dur, col = '#ff5a3a') {
+      const m = new THREE.Mesh(laneGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFill: { value: 0 }, uCol: { value: new THREE.Color(col) } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uFill; uniform vec3 uCol; varying vec2 vUv; void main(){ float edge = smoothstep(0.38, 0.5, abs(vUv.x - 0.5)); float a = (vUv.y < uFill ? 0.32 : 0.08) + edge * 0.6; gl_FragColor = vec4(uCol, a); }' }));
+      m.position.set(x, y + 0.07, z); m.rotation.y = yaw; m.scale.set(width, 1, len); m.renderOrder = 3; scene.add(m);
+      const t = { m, t: 0, dur }; list.push(t); return t;
+    },
     update(dt) { for (let i = list.length - 1; i >= 0; i--) { const t = list[i]; t.t += dt; t.m.material.uniforms.uFill.value = Math.min(1, t.t / t.dur); if (t.t >= t.dur || t.kill) { scene.remove(t.m); t.m.material.dispose(); list.splice(i, 1); } } },
   };
 }

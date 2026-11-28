@@ -19,6 +19,7 @@ import { buildKnight, ELEM } from './actors/knight.js';
 import { createPlayer } from './actors/player.js';
 import { createFX, createTelegraphs } from './actors/fx.js';
 import { createEnemies } from './actors/enemies.js';
+import { createBosses } from './actors/bosses.js';
 import { buildDevPanel } from './ui/devpanel.js';
 import { buildMap } from './ui/map.js';
 import './ui/fullscreen.js';
@@ -54,14 +55,14 @@ const post = buildPost(renderer, scene, camera);
 
 /* ---------- world ---------- */
 const world = createWorld({ N: WORLD_N, island: ISLAND, zones: ZONES, paths: PATHS, ponds: PONDS });
-const G = { world, scene, colliders: [], dummies: [], fires: [], wind: new THREE.Vector2(0.8, 0.35) };
+const G = { world, scene, colliders: [], dummies: [], fires: [], arenaPillars: [], dark: 0, wind: new THREE.Vector2(0.8, 0.35), now: () => performance.now() / 1000 };
 const particles = buildParticles(); scene.add(particles.group); G.particles = particles;
 const sky = buildSky(); scene.add(sky);
 const water = buildWater(world); scene.add(water);
 for (const p of PROPS) {
   const o = makeProp(p, world); scene.add(o.obj);
-  if (o.collider) G.colliders.push({ ...o.collider, h: p.k === 'pillar' ? 6 : p.k === 'tent' ? 3 : 2.4 });
-  if (o.fire) G.fires.push(o.fire);
+  if (o.collider) { const col = { ...o.collider, h: p.k === 'pillar' ? 6 : p.k === 'tent' ? 3 : 2.4 }; G.colliders.push(col); if (p.k === 'pillar' && p.tall) G.arenaPillars.push({ obj: o.obj, col, broken: false }); }
+  if (o.fire) { o.fire.lit = true; G.fires.push(o.fire); }
   if (o.dummy) G.dummies.push(o.dummy);
 }
 // Tree, rock and fern placement (deterministic).
@@ -102,11 +103,13 @@ const player = createPlayer(Object.assign(G, {
   trail: () => {},
 }));
 const P = player.P;
-G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.enemies = createEnemies(G);
+G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
+G.onArrowLand = (x, z, el) => G.bosses.arrowLand(x, z, el);
+function startBoss(kind) { G.enemies.clear(); player.teleport(86, 44.5); P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
 G.chargeLoop = () => S.chargeLoop !== false; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
-G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
+G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
 function spawnWave(kind) {
   const ahead = (d, s) => [P.x + Math.sin(P.yaw) * d + Math.cos(P.yaw) * s, P.z + Math.cos(P.yaw) * d - Math.sin(P.yaw) * s];
   const put = (t, d, s) => { const [x, z] = ahead(d, s); if (!world.isVoid(x, z) && !world.waterAt(x, z)) G.enemies.spawn(t, x, z); };
@@ -129,6 +132,7 @@ const flashes = [];
 function updLights(dt, t) {
   const b = BIOMES[S.biome], src = [];
   for (const f of G.fires) {
+    f.sprite.visible = f.lit !== false; if (f.lit === false) continue;
     const fl = 0.82 + Math.sin(t * 11 + f.seed) * 0.08 + Math.sin(t * 23.7 + f.seed * 3) * 0.06 + Math.random() * 0.06;
     src.push({ x: f.x, y: f.y, z: f.z, col: '#ff8a3a', i: 18 * f.power * b.torch * fl, d: 14 });
     f.sprite.scale.set(f.base.x * (0.9 + fl * 0.15), f.base.y * fl * 1.1, 1);
@@ -168,15 +172,24 @@ function applyTier(rebuildGrass) {
   $('#qOut') && ($('#qOut').textContent = want);
 }
 
+/* ---------- boss darkness ---------- */
+const knightLight = new THREE.PointLight('#ffb070', 0, 7, 2); scene.add(knightLight);
+function applyDark() {
+  const b = BIOMES[S.biome], k = G.dark || 0;
+  sun.intensity = b.sun.intensity * (1 - 0.92 * k); hemi.intensity = b.hemi.intensity * (1 - 0.85 * k);
+  scene.fog.color.set(b.fog.color).lerp(new THREE.Color('#0a0810'), k); scene.environmentIntensity = (0.15 + b.hemi.intensity * 0.25) * (1 - 0.8 * k);
+  knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
+}
 /* ---------- camera ---------- */
 let trauma = 0, hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 function updCamera(dt) {
   const yaw = S.yaw * Math.PI / 180, pitch = S.pitch * Math.PI / 180;
   let tx = P.x, tz = P.z, ty = P.y + 0.8;
   if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
+  else if (G.bosses.active && !G.bosses.active.dead) { const b = G.bosses.active; tx = lerp(P.x, b.x, 0.32); tz = lerp(P.z, b.z, 0.32); }   // frame the duel
   else if (P.drawing || P.fireCd > 0) { tx += (P.ax - P.x) * 0.22; tz += (P.az - P.z) * 0.22; }
   camT.x = damp(camT.x, tx, 6, dt); camT.y = damp(camT.y, ty, 6, dt); camT.z = damp(camT.z, tz, 6, dt);
-  const d = state === 'menu' ? 44 : S.dist * (G.combatT > 0 ? 0.92 : 1);
+  const d = state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1);
   camera.fov = S.fov; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
@@ -216,6 +229,7 @@ function updNums(dt) {
   }
 }
 let toastT = 0, curZone = null;
+G.toast = (a, b) => toast(a, b);
 function toast(name, sub) { const t = $('#toast'); t.querySelector('b').textContent = name; t.querySelector('span').textContent = sub || ''; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); }
 function zoneCheck() { const z = ZONES.find(zn => Math.hypot(P.x - zn.x, P.z - zn.z) < zn.r); const id = z ? z.id : null; if (id !== curZone) { curZone = id; if (z) toast(z.name, z.desc); } }
 
@@ -235,6 +249,9 @@ const dev = buildDevPanel($('#dev'), S, k => {
   if (k === '@close') { $('#dev').hidden = true; return; }
   if (k === '@ashling' || k === '@mite' || k === '@wave') { spawnWave(k.slice(1)); return; }
   if (k === '@clear') { G.enemies.clear(); return; }
+  if (k === '@thorn' || k === '@golem' || k === '@moth') { startBoss(k.slice(1)); $('#dev').hidden = true; return; }
+  if (k === '@phase') { G.bosses.nextPhase(); return; }
+  if (k === '@endboss') { G.bosses.end(); return; }
   if (k === '@reset') { Object.assign(S, { exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1 }); dev.sync(); }
   if (k === 'quality') { if (S.quality !== 'auto') tierName = S.quality; tierUps = 0; applyTier(); }
   if (k === 'ghost') setGhost(S.ghost);
@@ -335,7 +352,8 @@ function frame(now) {
   if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
   if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
-  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.fx.update(dt); G.tele.update(dt);
+  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); G.fx.update(dt); G.tele.update(dt);
+  applyDark();
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);
   water.userData.tick(T); sky.userData.tick(T, camera);
@@ -353,4 +371,4 @@ player.teleport(80, 118); camT.set(80, 3, 108);
 applyLook(); setGhost(!!S.ghost);
 ready.then(() => { $('#loading').hidden = true; $('#bPlay').disabled = false; }).catch(e => { console.error(e); $('#loading').textContent = 'Could not load assets: ' + e.message; });
 requestAnimationFrame(frame);
-window.__S = { get P() { return P; }, S, world, ZONES, G, spawn: k => spawnWave(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };
+window.__S = { get P() { return P; }, S, world, ZONES, G, spawn: k => spawnWave(k), boss: k => startBoss(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };

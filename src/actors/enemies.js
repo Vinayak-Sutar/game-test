@@ -124,7 +124,8 @@ export function createEnemies(G) {
       const o = orbs[i]; o.life -= dt; o.x += o.vx * dt; o.z += o.vz * dt; o.m.position.set(o.x, o.y + Math.sin(o.life * 10) * 0.04, o.z); o.m.rotation.y += dt * 6;
       if (Math.random() < 0.5) particles.add.spawn({ x: o.x, y: o.y, z: o.z, life: 0.3, size: 0.12, col: new THREE.Color(o.owner === 'enemy' ? '#7fe6c8' : '#ffd27a'), a: 0.7, drag: 4 });
       let pop = o.life <= 0 || o.y < world.heightAt(o.x, o.z) + 0.2 || G.colliders.some(c => !c.dummy && (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < c.r * c.r);
-      if (!pop && o.owner === 'enemy' && Math.hypot(P.x - o.x, P.z - o.z) < 0.6 && Math.abs(P.y + 1.1 - o.y) < 1.2) { G.hurtPlayer(15, o.x - o.vx, o.z - o.vz); pop = true; }
+      if (!pop && o.owner === 'enemy' && Math.hypot(P.x - o.x, P.z - o.z) < 0.6 + (o.r || 0) && Math.abs(P.y + 1.1 - o.y) < 1.2 + (o.r || 0)) { G.hurtPlayer(o.dmg || 15, o.x - o.vx, o.z - o.vz); pop = true; }
+      if (!pop && o.owner === 'player' && G.bosses && G.bosses.orbHit(o)) pop = true;
       if (!pop && o.owner === 'player') for (const e of list) if (!e.dead && Math.hypot(e.x - o.x, e.z - o.z) < e.r + 0.4) { hit(e, 30, o.vx, o.vz, 7); pop = true; break; }
       if (pop) { particles.burst(o.x, o.y, o.z, 12, o.owner === 'enemy' ? ['#7fe6c8', '#dffff6'] : ['#ffd27a', '#fff4d0'], { s1: 4, size: 0.08 }); scene.remove(o.m); orbs.splice(i, 1); }
     }
@@ -137,5 +138,11 @@ export function createEnemies(G) {
     if (n) { G.hitstop(0.06); G.shake(0.2); sfx('perfect'); }
     return n;
   }
-  return { list, orbs, spawn, clear, hit, update, deflect };
+  const orbMats = new Map();
+  function makeOrb(x, y, z, vx, vz, col = '#7fe6c8', o = {}) {
+    if (!orbMats.has(col)) orbMats.set(col, new THREE.MeshStandardMaterial({ color: '#000', emissive: col, emissiveIntensity: 5 }));
+    const m = new THREE.Mesh(orbGeo, orbMats.get(col)); m.position.set(x, y, z); if (o.r) m.scale.setScalar(1 + o.r * 3); scene.add(m);
+    orbs.push({ m, x, y, z, vx, vz, life: o.life || 4, owner: 'enemy', dmg: o.dmg || 12, r: o.r || 0 }); return orbs[orbs.length - 1];
+  }
+  return { list, orbs, spawn, clear, hit, update, deflect, makeOrb };
 }
