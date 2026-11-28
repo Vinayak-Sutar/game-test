@@ -27,7 +27,7 @@ Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: f
 
 ## Camera and visibility
 - While you draw, the lens eases in a little (Dev panel *Draw zoom*) and the camera slides toward and, if needed, pulls back to keep **where the arrow will land** on screen (flat line end or lob landing). It eases back after the shot.
-- **Behind trees, rocks, props or cliffs** the Knight shows as an ember-gold **silhouette** through them (Torchlight-style occlusion ghosting). Dev panel *Knight behind objects*: silhouette (default), silhouette + see-through circle, or see-through only.
+- **Behind trees, rocks, props or cliffs** the Knight shows **through them as a cool, ghosted version of himself** (his own armour colours, dimmed, with a soft pale rim; Torchlight-style occlusion ghosting). Dev panel *Knight behind objects*: ghost (default), ghost + see-through circle, or see-through only.
 
 ## Phone fullscreen
 iPhone/iPad: Safari → Share → *Add to Home Screen*, then launch from the Home Screen. Android: tap Fullscreen or install the app.

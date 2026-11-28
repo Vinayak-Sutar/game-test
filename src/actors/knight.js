@@ -318,22 +318,41 @@ export function buildKnight() {
     }
     sp.needsUpdate = true; updStrands(sp);
   }
-  // ---- silhouette through occluders (Torchlight-2-style ghosting) ----
-  // Every Knight mesh gets a twin drawn with an inverted depth test (GreaterDepth): it only shows where
-  // something is already in front of him. The twins draw after the world but before the Knight himself
-  // (renderOrder 1 vs 2), so his own body never triggers it. Look: solid ember-gold rim + checkered fill.
-  const silMat = new THREE.ShaderMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: false,
-    uniforms: { uFill: { value: new THREE.Color('#d9822b') }, uRim: { value: new THREE.Color('#ffe0a0') }, uFeet: { value: -1e5 }, uOn: { value: 0 } },
-    vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vY = wp.y; vec4 mv = viewMatrix * wp; vV = -mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `uniform vec3 uFill, uRim; uniform float uFeet, uOn; varying vec3 vN; varying vec3 vV; varying float vY;
-      void main(){ if (uOn < 0.5 || vY < uFeet) discard;
-        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4);
-        vec2 q = mod(floor(gl_FragCoord.xy), 2.0);
-        if (f < 0.42 && mod(q.x + q.y, 2.0) < 0.5) discard;           // checkered fill, solid rim
-        gl_FragColor = vec4(mix(uFill, uRim, smoothstep(0.35, 0.75, f)), 1.0); }` });
-  root.traverse(o => { if (!o.isMesh || o.userData.sil) return; o.renderOrder = 2; const sm = new THREE.Mesh(o.geometry, silMat); sm.userData.sil = true; sm.renderOrder = 1; sm.castShadow = sm.receiveShadow = false; sm.frustumCulled = false; o.add(sm); });
+  // ---- seen through occluders (Torchlight-2-style ghosting) ----
+  // Every Knight mesh gets a twin drawn with an inverted depth test (GreaterDepth), so it only shows where
+  // something is in front of him. Twins draw after the world but before the Knight (renderOrder 1 vs 2), so
+  // his own body never triggers it. Look: the Knight's own colours (steel, leather, glowing embers) with
+  // simple shading, dimmed and cooled, at partial opacity, plus a soft pale rim. A stencil mark makes each
+  // pixel draw once, so overlapping limbs don't stack darker.
+  const ghostU = { uFeet: { value: -1e5 }, uOn: { value: 0 } }, ghostMats = new Map();
+  const ghostFor = src => {
+    if (ghostMats.has(src)) return ghostMats.get(src);
+    const base = (src.color ? src.color.clone() : new THREE.Color('#9aa4b0')), em = src.emissive ? src.emissive.clone().multiplyScalar(Math.min(2, src.emissiveIntensity || 1)) : new THREE.Color(0);
+    const m = new THREE.ShaderMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+      uniforms: { uBase: { value: base }, uEm: { value: em }, uFeet: ghostU.uFeet, uOn: ghostU.uOn },
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vY = wp.y; vec4 mv = viewMatrix * wp; vV = -mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform vec3 uBase, uEm; uniform float uFeet, uOn; varying vec3 vN; varying vec3 vV; varying float vY;
+        void main(){ if (uOn < 0.5 || vY < uFeet) discard;
+          vec3 n = normalize(vN), v = normalize(vV);
+          float lit = 0.5 + 0.5 * max(0.0, dot(n, normalize(vec3(0.35, 0.8, 0.5))));
+          float rim = pow(1.0 - abs(dot(n, v)), 2.4);
+          vec3 body = mix(uBase * lit, vec3(0.3, 0.38, 0.52) * lit, 0.45) * 0.42 + uEm * 0.35;   // own colours, cooled and dimmed
+          vec3 c = mix(body, vec3(0.62, 0.74, 0.92), rim * 0.75);
+          gl_FragColor = vec4(c, 0.62 + rim * 0.3);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` });
+    ghostMats.set(src, m); return m;
+  };
+  root.traverse(o => {
+    if (!o.isMesh || o.userData.sil) return; o.renderOrder = 2;
+    const src = Array.isArray(o.material) ? o.material[0] : o.material;
+    const sm = new THREE.Mesh(o.geometry, ghostFor(src)); sm.userData.sil = true; sm.renderOrder = 1; sm.castShadow = sm.receiveShadow = false; sm.frustumCulled = false; o.add(sm);
+  });
   for (const m of strands) m.renderOrder = 2;
-  function setSilhouette(on) { silMat.uniforms.uOn.value = on ? 1 : 0; silMat.uniforms.uFeet.value = (S.groundY ?? -1e5) + 0.55; }
+  function setSilhouette(on) { ghostU.uOn.value = on ? 1 : 0; ghostU.uFeet.value = (S.groundY ?? -1e5) + 0.55; }
   function setGhost(on) { S.ghost = on; for (const m of all) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
 
   // st: { move, speed, aim(bool), aimYaw, yaw, draw(0..1), perfect(bool), dashT, elemCol, dt, wind, whip, hurt }

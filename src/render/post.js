@@ -22,7 +22,8 @@ const GradeShader = {
 };
 
 export function buildPost(renderer, scene, camera) {
-  const composer = new EffectComposer(renderer);
+  // stencil buffer: the Knight's see-through ghost marks pixels so overlapping parts draw once
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true, stencilBuffer: true }));
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 0.85);
   composer.addPass(bloom);

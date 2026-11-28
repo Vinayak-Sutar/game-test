@@ -63,7 +63,7 @@ camera.layers.enable(NO_INK);
 const world = new THREE.Group(); scene.add(world);
 const particles = buildParticles(); scene.add(particles.group); particles.group.traverse(o => o.layers.set(NO_INK));
 const knight = buildKnight(); scene.add(knight.root, knight.capeMesh);
-const kOrig = []; knight.root.traverse(o => { if (o.isMesh) kOrig.push([o, o.material]); }); kOrig.push([knight.capeMesh, knight.capeMesh.material]);
+const kOrig = []; knight.root.traverse(o => { if (o.isMesh && !o.userData.sil) kOrig.push([o, o.material]); });   // skip the see-through ghost twins kOrig.push([knight.capeMesh, knight.capeMesh.material]);
 const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTexture(), blending: THREE.AdditiveBlending, depthWrite: false })); flame.layers.set(NO_INK); scene.add(flame);
 const fire = new THREE.PointLight('#ff9a4a', 20, 12, 2); scene.add(fire);
 let heightAt = () => 0, style = STYLES[0];
