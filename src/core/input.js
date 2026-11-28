@@ -10,10 +10,12 @@ export function createInput(app) {
   addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'tab'].includes(k)) e.preventDefault(); if (!I.keys[k]) I.pressed.add(k); I.keys[k] = true; if (I.touch && 'wasd'.includes(k)) setTouch(false); });
   addEventListener('keyup', e => { I.keys[e.key.toLowerCase()] = false; });
   addEventListener('blur', () => { I.keys = {}; I.mouse.l = I.mouse.r = false; });
-  addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); I.mouse.in = true; });
+  // buttons come from the bitmask: pressing a second button while one is held fires pointermove, not pointerdown
+  const btns = e => { const l = !!(e.buttons & 1), r = !!(e.buttons & 2); if (l && !I.mouse.l) I.mouse.lTap = true; if (r && !I.mouse.r) I.mouse.rTap = true; I.mouse.l = l; I.mouse.r = r; };
+  addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); I.mouse.in = true; if (I.mouse.l || I.mouse.r) btns(e); });
   const cv = app.querySelector('canvas');
-  cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; setTouch(false); [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); if (e.button === 0) I.mouse.l = true; if (e.button === 2) I.mouse.r = true; });
-  addEventListener('pointerup', e => { if (e.pointerType === 'touch') return; if (e.button === 0) I.mouse.l = false; if (e.button === 2) I.mouse.r = false; });
+  cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; setTouch(false); [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); btns(e); });
+  addEventListener('pointerup', e => { if (e.pointerType === 'touch') return; I.mouse.l = !!(e.buttons & 1); I.mouse.r = !!(e.buttons & 2); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('wheel', e => { I.wheel += Math.sign(e.deltaY); }, { passive: true });
   addEventListener('touchstart', () => setTouch(true), { passive: true });
@@ -55,7 +57,7 @@ export function createInput(app) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
   };
-  I.endFrame = () => { I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
+  I.endFrame = () => { I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
   I.down = k => !!I.keys[k];
   I.hit = k => I.pressed.has(k);
   I.setTouch = setTouch;

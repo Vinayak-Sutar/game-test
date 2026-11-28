@@ -241,12 +241,13 @@ export function buildKnight() {
     arms[1].el.localToWorld(hL.set(0, -0.34, 0.02)); arms[0].el.localToWorld(hR.set(0, -0.3, 0));
     root.worldToLocal(hL);
     const sc = easeOut(Math.min(1, a * 1.6)) * (S.rel > 0 && a < 0.2 ? 1 - S.rel : 1);   // summon: grows out of the hand
-    bow.position.copy(hL); bow.rotation.set(0, Math.atan2(Math.sin(st.aimYaw - st.yaw), Math.cos(st.aimYaw - st.yaw)), 0.12); bow.scale.setScalar(Math.max(0.001, sc));
+    bow.position.copy(hL); bow.rotation.set(0, Math.atan2(Math.sin(st.aimYaw - st.yaw), Math.cos(st.aimYaw - st.yaw)), 0.12); const rk = S.rel > 0 ? Math.min(1, S.rel) : 0, bend = S.rel > 0 ? -Math.sin(rk * 34) * 0.35 * (1 - rk) * (1 - rk) : easeOut(Math.min(1, st.draw || 0));   // limbs bend with the draw, spring back on release
+    const s0 = Math.max(0.001, sc); bow.scale.set(s0, s0 * (1 - bend * 0.06), s0 * (1 + bend * 0.75));
     bow.updateMatrixWorld(true);
     const nock = bow.worldToLocal(hR.clone());
     const sp = strGeo.attributes.position;
     if (S.rel > 0) {   // string snaps forward past rest and quivers
-      const k = 1 - Math.min(1, S.rel); sp.setXYZ(1, 0, 0, -0.12 + Math.sin(S.rel * 46) * 0.07 * k);
+      const k = 1 - Math.min(1, S.rel); sp.setXYZ(1, 0, 0, -0.12 + Math.sin(S.rel * 58) * 0.09 * k * k);
       arrow.visible = false;
     } else {
       const holding = a > 0.6 && st.canFire, t = holding ? 1 : 0;
