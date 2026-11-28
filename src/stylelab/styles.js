@@ -24,16 +24,20 @@ function toneRamp(steps) { const d = new Uint8Array(steps.length * 4); steps.for
 
 /* ---------- material models ---------- */
 let BRUSH = null;
-function painterlyMat(extra = {}) {
+// brush: scale = world-space stroke size (smaller = bigger strokes), k = value contrast, hue = warm/cool shift per stroke
+function painterlyMat(extra = {}, brush = { scale: 0.33, k: 0.62, hue: 0 }) {
   BRUSH = BRUSH || brushTex();
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, ...extra });
   m.onBeforeCompile = sh => {
-    sh.uniforms.tBrush = { value: BRUSH };
+    sh.uniforms.tBrush = { value: BRUSH }; sh.uniforms.uBS = { value: brush.scale }; sh.uniforms.uBK = { value: brush.k }; sh.uniforms.uBH = { value: brush.hue };
     sh.vertexShader = 'varying vec3 vWPb; varying vec3 vWNb;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWPb = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNb = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = 'uniform sampler2D tBrush; varying vec3 vWPb; varying vec3 vWNb;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform sampler2D tBrush; uniform float uBS, uBK, uBH; varying vec3 vWPb; varying vec3 vWNb;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 bw = pow(abs(normalize(vWNb)), vec3(3.0)); bw /= bw.x + bw.y + bw.z;
-        float b = texture2D(tBrush, vWPb.zy * 0.33).r * bw.x + texture2D(tBrush, vWPb.xz * 0.33).r * bw.y + texture2D(tBrush, vWPb.xy * 0.33).r * bw.z;
-        diffuseColor.rgb *= 0.72 + b * 0.62; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.9), b); }`)
+        float b = texture2D(tBrush, vWPb.zy * uBS).r * bw.x + texture2D(tBrush, vWPb.xz * uBS).r * bw.y + texture2D(tBrush, vWPb.xy * uBS).r * bw.z;
+        b = clamp((b - 0.5) * (1.0 + uBH * 2.0) + 0.5, 0.0, 1.0);
+        diffuseColor.rgb *= (1.0 - uBK * 0.45) + b * uBK;
+        diffuseColor.rgb *= mix(vec3(1.0) - uBH * vec3(0.08, 0.03, -0.12), vec3(1.0) + uBH * vec3(0.1, 0.03, -0.1), b);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.9), b); }`)
       // warm light / cool shadow: tint the ambient part toward blue-violet
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= vec3(0.82, 0.9, 1.18);');
   };
@@ -42,6 +46,7 @@ function painterlyMat(extra = {}) {
 }
 const MODELS = {
   painterly: () => painterlyMat(),
+  paintedFacets: () => painterlyMat({ flatShading: true, roughness: 0.95 }, { scale: 0.2, k: 0.85, hue: 1 }),
   faceted: () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 }),
   clay: () => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color('#fff4ea'), clearcoat: 0.18, clearcoatRoughness: 0.55 }),
   ink: (() => { let ramp = null; return () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: (ramp = ramp || toneRamp([70, 150, 255])) }); })(),
@@ -84,6 +89,15 @@ export const STYLES = [
     light: { sun: '#ffffff', sunI: 3.0, az: 0.8, el: 0.85, hemiSky: '#ffffff', hemiGround: '#b0a090', hemiI: 0.9, exposure: 1.0 },
     post: { ao: 0, godrays: 0, kuwahara: 0, outline: 1, bloom: [0.15, 0.95, 0.4], grade: { sat: 1.12, con: 1.06, lift: [0.0, 0.0, 0.0], gain: [1.0, 1.0, 1.0], vig: 0.15, paper: 0.35 } },
     knight: 'ink', cape: '#c0302c',
+  },
+  {
+    id: 'paintfacet', name: 'Painted facets (1 + 2)', desc: 'Low-poly facets hand-painted with brush strokes, light paint filter, golden fog and light shafts.',
+    P: { flat: true, smooth: false }, model: 'paintedFacets',
+    C: { grass: '#6a9a4e', grassLight: '#cdd47a', dirt: '#c49262', cliff: '#7c6a7c', cliffDark: '#2e2840', rock: '#908898', moss: '#7aa055', bark: '#6a4634', leaf: '#3f8050', leafLight: '#b0d482', stone: '#ddd2be', metal: '#463e48', water: '#4aa8b8' },
+    sky: ['#34457a', '#e0a888', '#ffd8a4'], fog: ['#e6b898', 0.016],
+    light: { sun: '#ffcc94', sunI: 3.6, az: 2.5, el: 0.42, hemiSky: '#a4a8d8', hemiGround: '#5a4048', hemiI: 0.85, exposure: 1.02 },
+    post: { ao: 0.8, godrays: 0.45, kuwahara: 2, outline: 0, bloom: [0.45, 0.78, 0.6], grade: { sat: 1.12, con: 1.08, lift: [0.04, 0.02, 0.06], gain: [1.06, 0.99, 0.92], vig: 0.36, paper: 0.0 } },
+    knight: 'painterly', cape: '#a82a2e',
   },
 ];
 export const material = (style, extra) => { const m = MODELS[style.model](); if (extra) Object.assign(m, extra); return m; };

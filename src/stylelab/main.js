@@ -129,7 +129,7 @@ function applyStyle(i) {
 
 /* knight: walk with WASD, Space dash, hold F to draw */
 const K = { x: -1, z: 2, yaw: 0.6, vx: 0, vz: 0, dashT: 0, draw: 0, whip: 0 }, keys = {};
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); keys[k] = true; if ('1234'.includes(k)) applyStyle(+k - 1); if (k === ' ' && K.dashT <= 0) { K.dashT = 0.2; K.whip = 1; particles.puff(K.x, heightAt(K.x, K.z), K.z, 8); } if (k === 'r') controls.autoRotate = !controls.autoRotate; });
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); keys[k] = true; if ('12345'.includes(k) && +k <= STYLES.length) applyStyle(+k - 1); if (k === ' ' && K.dashT <= 0) { K.dashT = 0.2; K.whip = 1; particles.puff(K.x, heightAt(K.x, K.z), K.z, 8); } if (k === 'r') controls.autoRotate = !controls.autoRotate; });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 function updKnight(dt, t) {
   const az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z), fx = -Math.sin(az), fz = -Math.cos(az), rx = -fz, rz = fx;
@@ -181,7 +181,7 @@ function frame(now) {
 }
 
 resize();
-let start = 0; try { start = clamp(+(localStorage.getItem('tg_style') || 0), 0, 3); } catch (_) {}
+let start = 0; try { start = clamp(+(localStorage.getItem('tg_style') || 0), 0, STYLES.length - 1); } catch (_) {}
 applyStyle(start);
 requestAnimationFrame(frame);
 window.__L = { applyStyle, STYLES, renderer, camera, controls, K, get style() { return style.id; } };
