@@ -2,12 +2,13 @@
 // Terrain is coloured per face from the biome palette; trees and rocks come from the Style Lab kit.
 import * as THREE from 'three';
 import { painterlyMat } from '../stylelab/styles.js';
+import { xray } from './xray.js';
 import { treeGeo, rockGeo, fbm3 } from '../stylelab/kit.js';
 import { rng, clamp, sstep } from '../core/util.js';
 
 const FACET = { flat: true, smooth: false };
 let MAT = null;
-export const worldMaterial = () => (MAT = MAT || painterlyMat({ flatShading: true, roughness: 0.95 }, { scale: 0.2, k: 0.85, hue: 1 }));
+export const worldMaterial = () => (MAT = MAT || xray(painterlyMat({ flatShading: true, roughness: 0.95 }, { scale: 0.2, k: 0.85, hue: 1 })));   // trees, rocks, cliffs go see-through around the Knight
 const kitColors = p => ({ grass: p.grass, grassLight: p.grassLight, dirt: p.dirt, cliff: p.rock, cliffDark: p.rockDark, rock: p.rock, moss: p.moss, bark: p.bark, leaf: p.leaf, leafLight: p.leafLight, stone: p.stone, metal: '#3e3840' });
 
 export function buildFacetTerrain(world) {

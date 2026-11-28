@@ -1,6 +1,7 @@
 // Procedural placeholder props (dummies, targets, braziers, pillars, fences, signs, tents, look-dev spheres).
 // Each returns { obj, collider?, fire?, dummy? } so gameplay and lighting can hook in.
 import * as THREE from 'three';
+import { xray } from './xray.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../core/util.js';
 
@@ -17,6 +18,7 @@ const M = {
   ember: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff6a1a', emissiveIntensity: 3 }),
   coal: new THREE.MeshStandardMaterial({ color: '#1c1410', roughness: 1, emissive: '#ff4a10', emissiveIntensity: 0.6 }),
 };
+for (const k in M) if (k !== 'ember' && k !== 'coal') xray(M[k]);   // props go see-through around the Knight
 export const PROP_MATS = M;
 
 function targetTexture() {

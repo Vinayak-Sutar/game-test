@@ -88,7 +88,7 @@ export function createArchery(G, opts) {
   // o: { x, y, z, yaw, power 0..1, perfect, el, dmg, quick }
   function spawn(o) {
     const { g, spin } = arrowModel(o.el); scene.add(g);
-    const pitch = o.pitch || 0, lob = pitch > 0.03, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
+    const pitch = o.pitch || 0, lob = Math.abs(pitch) > 0.03, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
     const sp = lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob ? Math.cos(pitch) : 1;
     const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
       dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };

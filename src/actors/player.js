@@ -33,7 +33,7 @@ export function createPlayer(G) {
   // draw, nothing that stops or yanks the camera. Perfect shots get a flash and a tiny pause only.
   function shoot(power, perfect) {
     const dmg = Math.round(lerp(8, 26, power) * (perfect ? 1.7 : 1)), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
-    const pitch = P.elev > 0.03 ? P.elev : 0; P.shotElev = pitch;
+    const pitch = Math.abs(P.elev || 0) > 0.03 ? P.elev : 0; P.shotElev = pitch;
     archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, pitch, ground: world.heightAt(P.x, P.z) });
     if (perfect) { G.hitstop(0.03); G.flash(P.x + dx * 1.8, P.y + 1.4, P.z + dz * 1.8, '#fff2c8', 2.5, 0.25); G.num(P.x, P.y + 2.7, P.z, 'Perfect', true, '#fff3c4'); }
     if (G.chargeLoop()) P.charges--;
@@ -72,6 +72,20 @@ export function createPlayer(G) {
       const ox = Math.cos(th) * r, oy = ph * r * 0.6, oz = Math.sin(th) * r;
       particles.add.spawn({ x: tp.x + ox, y: tp.y + oy, z: tp.z + oz, vx: -ox / life, vy: -oy / life, vz: -oz / life, drag: 0, life, size: 0.05 + P.draw * 0.04, a: 1, col: c });
     }
+  }
+
+  // heavy-attack charge: embers drawn into the blade (more and faster as it fills), a rising hum, and when full
+  // a steady shimmer plus dust curling around the feet
+  const bt = new THREE.Vector3();
+  function chargeFx(dt, A) {
+    if (knight.bladeTip) knight.bladeTip.getWorldPosition(bt); else bt.set(P.x, P.y + 1, P.z);
+    const c = A.charge, n = Math.random() < dt * (12 + c * 40) ? 1 : 0;
+    for (let i = 0; i < n; i++) {
+      const th = Math.random() * 6.283, r = 0.9 + Math.random() * 0.6, life = 0.28 + Math.random() * 0.12, ox = Math.cos(th) * r, oz = Math.sin(th) * r, oy = (Math.random() - 0.3) * 0.8;
+      particles.add.spawn({ x: bt.x + ox, y: bt.y + oy, z: bt.z + oz, vx: -ox / life - oz * 1.5, vy: -oy / life, vz: -oz / life + ox * 1.5, drag: 0, life, size: 0.05 + c * 0.04, a: 1, col: new THREE.Color(c >= 1 ? '#fff4d8' : '#ffb050') });
+    }
+    if ((A.humT = (A.humT || 0) - dt) <= 0) { A.humT = 0.12; sfx('creak', 0.3 + c * 0.7); }
+    if (A.full && Math.random() < dt * 14) { const th = Math.random() * 6.283; particles.puff(P.x + Math.cos(th) * 0.9, P.y, P.z + Math.sin(th) * 0.9, 1, '#9a8a70', { s: 0.6 }); }
   }
 
   /* ---------- sword ---------- */
@@ -133,7 +147,8 @@ export function createPlayer(G) {
     const A = P.atk; if (!A) return;
     if (A.charging) {
       A.charge = Math.min(1, A.charge + dt / 0.55); A.ph = A.charge; P.yaw += angDiff(Math.atan2(P.ax - P.x, P.az - P.z), P.yaw) * (1 - Math.exp(-12 * dt));
-      if (A.charge >= 1 && !A.full) { A.full = true; sfx('perfect'); particles.burst(P.x, P.y + 1.2, P.z, 10, ['#ffd27a', '#ff8a3d'], { s1: 2, up: 1, size: 0.07 }); }
+      if (A.charge >= 1 && !A.full) { A.full = true; sfx('perfect'); particles.burst(P.x, P.y + 1.2, P.z, 10, ['#ffd27a', '#ff8a3d'], { s1: 2, up: 1, size: 0.07 }); particles.puff(P.x, P.y, P.z, 10, '#9a8a70', { s: 2.2 }); }
+      chargeFx(dt, A);
       if (!inp.attackHeld) { if (A.charge >= 0.45) { A.charging = false; A.t = 0; A.ph = 1; } else { P.atk = null; startSwing(1); } }
       return;
     }
@@ -268,7 +283,7 @@ export function createPlayer(G) {
     }
     if (P.drawing && (P.atk || P.dashT > 0)) { P.drawing = false; P.draw = 0; P.autoRel = false; }
     if (P.drawing) {
-      if (inp.elev != null) P.elev = inp.elev; if (inp.elevDelta) P.elev = clamp((P.elev || 0) + inp.elevDelta, 0, 1.52);
+      if (inp.elev != null) P.elev = inp.elev; if (inp.elevDelta) P.elev = clamp((P.elev || 0) + inp.elevDelta, -1.25, 1.52);
       if (!inp.drawHeld && P.draw < QUICK_POW) P.autoRel = true;   // let go early: finish the quick draw first
       const was = P.draw; P.draw = Math.min(1, P.draw + dt * (P.autoRel ? QUICK_RATE : 1 / DRAW_T)); P.aimYaw = want;
       if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; }
@@ -329,7 +344,7 @@ export function createPlayer(G) {
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
-    const lobbing = P.drawing && P.elev > 0.03;
+    const lobbing = P.drawing && Math.abs(P.elev || 0) > 0.03;
     archery.updArc(dt, { active: lobbing, x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, pitch: P.elev || 0, power: Math.max(QUICK_POW, P.draw), el: P.elem, mode: G.arcMode ? G.arcMode() : 'full' });
     archery.updGuide(dt, { x: P.x, z: P.z, yaw: P.aimYaw, active: !lobbing && (P.drawing || (inp.aimHold && !P.atk)), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
     if (G.chargeRing && G.showChargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);

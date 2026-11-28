@@ -9,6 +9,7 @@ import { WORLD_N, ISLAND, ZONES, PATHS, PONDS, PROPS } from './sandbox/island.js
 import { BIOMES } from './render/biomes.js';
 import { setAniso } from './assets/registry.js';
 import { buildFacetTerrain, buildFacetFlora } from './render/doorart.js';
+import { updXray } from './render/xray.js';
 import { buildWater } from './render/water.js';
 import { buildGrass, FOLIAGE_U } from './render/foliage.js';
 import { buildSky } from './render/sky.js';
@@ -28,8 +29,9 @@ import './ui/update.js';
 
 const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
-const ELEV_MAX = 1.52;   // ~87 degrees: steep lobs land a few metres ahead
-const DEFAULTS = { arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
+const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
+const DEFAULTS = { drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original) if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
 const TIERS = {
@@ -187,7 +189,7 @@ function applyDark() {
   knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
 }
 /* ---------- camera ---------- */
-let trauma = 0, look = new THREE.Vector2(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
+let trauma = 0, look = new THREE.Vector2(), viewK = 1, hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 function updCamera(dt) {
   const yaw = S.yaw * Math.PI / 180, pitch = S.pitch * Math.PI / 180;
   let tx = P.x, tz = P.z, ty = P.y + 0.8;
@@ -200,7 +202,12 @@ function updCamera(dt) {
     if (!(G.bosses.active && !G.bosses.active.dead)) { tx += look.x; tz += look.y; } }
   camT.x = damp(camT.x, tx, 6, dt); camT.y = damp(camT.y, ty, 6, dt); camT.z = damp(camT.z, tz, 6, dt);
   const d = (state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1));
-  camera.fov = S.fov; camera.aspect = W / H; camera.updateProjectionMatrix();
+  // the view follows the bow: it eases in as the draw builds (focus; Dev 'Draw zoom'), opens up for lobs so the
+  // landing is on screen, and tightens a little when aiming at your feet. Smooth both ways, never per shot.
+  { const dr = state === 'play' && P.drawing, ev = dr ? P.elev || 0 : 0;
+    const want = dr ? 1 + (S.drawZoom ?? -0.12) * Math.min(1, P.draw * 1.2) + 0.32 * Math.min(1, Math.max(0, ev) / 0.9) - 0.06 * Math.min(1, Math.max(0, -ev) / 0.8) : 1;
+    viewK = damp(viewK, want, dr ? 3.2 : 2.6, dt); }
+  camera.fov = S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
   camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; camera.position.z += (Math.random() - 0.5) * sh;
@@ -343,14 +350,14 @@ function readIntent() {
     if (input.aimStick.on && !input.aimStick.drag && (input.aimStick.held || performance.now() - input.aimStick.t0 > 140)) {
       input.aimStick.held = true; out.drawHeld = true; out.aimHold = true;
       const ml = Math.hypot(out.mx, out.mz); out.aim = ml > 0.3 ? { x: P.x + out.mx / ml * 8, z: P.z + out.mz / ml * 8 } : autoAim();   // left stick steers the held shot
-      out.elev = clamp(((input.aimStick.ey || 0) - 0.12) / 0.8, 0, 1) * ELEV_MAX;   // slide up = raise the bow (lob)
+      out.elev = clamp(elevFromStick(input.aimStick.ey || 0), ELEV_MIN, ELEV_MAX);   // slide up = raise the bow (lob), down = aim at the ground near you
     }
     if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) out.aim = { x: best.x, z: best.z }; else { const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; out.aim = { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; } out.fire = true; }
     if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
   } else if (gp && (gAim || gDraw || gpDown(5))) {
     readIntent.padAim = true; out.drawHeld = gDraw; out.aimHold = true;
     if (gpDown(5)) {   // RB held: the right stick sets the trajectory (up = raise the bow); direction stays where it was
-      const up = -(gp.axes[3] || 0); out.elev = clamp((up - 0.12) / 0.8, 0, 1) * ELEV_MAX;
+      const up = -(gp.axes[3] || 0); out.elev = clamp(elevFromStick(up), ELEV_MIN, ELEV_MAX);
       if (!readIntent.gAimV) readIntent.gAimV = [Math.sin(P.aimYaw), Math.cos(P.aimYaw)];
       out.aim = { x: P.x + readIntent.gAimV[0] * 10, z: P.z + readIntent.gAimV[1] * 10 };
     } else if (gAim) {
@@ -431,6 +438,7 @@ function frame(now) {
   updAmbient(rdt); particles.update(dt || rdt * 0.05); updLights(rdt, T); updCamera(rdt); updNums(rdt);
   if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
   post.grade.uniforms.uHurt.value = Math.min(1, P.hurtT * 2.2 + (P.hp > 0 && P.hp < 30 ? 0.25 + Math.sin(T * 6) * 0.1 : 0));
+  updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray);
   if (TIERS[tierName].post) post.composer.render(rdt); else renderer.render(scene, camera);
   input.endFrame();
 }

@@ -137,7 +137,7 @@ export function buildKnight() {
     return { sh, el };
   });
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
-  const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone();
+  const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone(); const bladeTip = grp(sword, 0, 1.18, 0);
   { const bl = new THREE.CylinderGeometry(0.014, 0.06, 1.08, 4, 1); bl.rotateY(Math.PI / 4); bl.scale(1, 1, 0.32); bl.translate(0, 0.68, 0); mesh(bl, mats.blade, sword);
     mesh(new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.trim, sword, 0, 0.12, 0); mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 6), mats.leather, sword, 0, 0.03, 0); mesh(new THREE.SphereGeometry(0.035, 6, 4), mats.trim, sword, 0, -0.06, 0); }
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
@@ -264,9 +264,9 @@ export function buildKnight() {
   function archerIK(st, a, d, rel) {
     root.updateMatrixWorld(true);
     head.rotation.y = 1.0 * a; head.rotation.x = 0.06 * a;   // eyes stay on the target while the torso turns side-on
-    S.ev = lerp(S.ev || 0, Math.min(st.elev || 0, 1.0), 1 - Math.exp(-12 * st.dt)); const ev = S.ev;   // bow pitch (visual cap ~57 degrees)
+    S.ev = lerp(S.ev || 0, clamp(st.elev || 0, -0.85, 1.0), 1 - Math.exp(-12 * st.dt)); const ev = S.ev;   // bow pitch (visual caps ~57 up, ~49 down)
     aF.set(Math.sin(st.aimYaw) * Math.cos(ev), Math.sin(ev), Math.cos(st.aimYaw) * Math.cos(ev)); aL.set(Math.cos(st.aimYaw), 0, -Math.sin(st.aimYaw));   // forward (pitched), Knight's left
-    torso.rotation.x -= 0.22 * ev * a;   // lean back into a high shot
+    torso.rotation.x -= (ev > 0 ? 0.22 : 0.4) * ev * a;   // lean back into a high shot, hunch over a shot at your feet
     arms[1].sh.getWorldPosition(aShL); arms[0].sh.getWorldPosition(aShR); head.getWorldPosition(aHead);
     S.ready = lerp(S.ready || 0, d > 0 || rel > 0 ? 1 : 0, 1 - Math.exp(-12 * st.dt));
     const rd = sm(S.ready), jit = S.strain || 0;
@@ -388,7 +388,17 @@ export function buildKnight() {
         ax: arms[0].sh.rotation.x, ay: arms[0].sh.rotation.y, ae: arms[0].el.rotation.x, ox: arms[1].sh.rotation.x, oy: arms[1].sh.rotation.y, oz: arms[1].sh.rotation.z };
       let Q, spin = 0, glow = 0;
       if (ph < 1) {   // anticipation: snap into the coil, then hold (a charged heavy trembles)
-        Q = mixPose(base, K.coil, easeOut(Math.min(1, ph * 1.6))); glow = ch * 0.9; S.hop = K.hop ? Math.sin(Math.min(1, ph) * Math.PI / 2) * K.hop : 0;
+        if (st.atk.kind === 'heavy') {
+          // charging stance: snap most of the way into the coil, then wind tighter as the charge builds;
+          // walking while charging = a low, crouched shuffle (legs keep stepping instead of sliding)
+          const coilK = 0.62 + 0.38 * easeInOut(ch), now = performance.now();
+          Q = mixPose(base, K.coil, Math.min(1, easeOut(Math.min(1, ph * 4))) * coilK);
+          Q.ty -= 0.25 * ch; Q.hy -= 0.08 * ch + Math.sin(now * 0.006) * 0.012; Q.ax -= 0.25 * ch; Q.ay -= 0.2 * ch;
+          const mv = Math.min(1, m * 1.6);
+          if (mv > 0.01) { Q.lf = lerp(Q.lf, base.lf * 0.75 - 0.35, mv); Q.lfk = lerp(Q.lfk, base.lfk + 0.5, mv); Q.lb = lerp(Q.lb, base.lb * 0.75 + 0.1, mv); Q.lbk = lerp(Q.lbk, base.lbk + 0.45, mv); }
+          glow = 0.25 + ch * 0.75 + (ch >= 1 ? Math.sin(now * 0.03) * 0.25 : 0);
+        } else { Q = mixPose(base, K.coil, easeOut(Math.min(1, ph * 1.6))); glow = ch * 0.9; }
+        S.hop = K.hop ? Math.sin(Math.min(1, ph) * Math.PI / 2) * K.hop : 0;
         if (ch) { Q.ty += Math.sin(performance.now() * 0.06) * 0.025 * ch; Q.ax += Math.sin(performance.now() * 0.05) * 0.03 * ch; }
       } else if (ph < 2) {   // strike: most of the travel in the first frames (ease-out quart)
         const s2 = ph - 1, t = 1 - (1 - s2) ** 4; Q = mixPose(K.coil, K.hit, t); spin = K.spin ? easeOut(s2) * Math.PI * 2 : 0; glow = 1; trailOn = true; S.hop = K.hop ? (1 - t) * K.hop : 0;
@@ -489,5 +499,5 @@ export function buildKnight() {
     G2.g.visible = true; G2.t = 0.26;
   }
   function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.28 * Math.max(0, G2.t / 0.26); } }
-  return { root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
+  return { root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
 }

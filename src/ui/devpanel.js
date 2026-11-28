@@ -18,6 +18,7 @@ export function buildDevPanel(el, S, onChange) {
     ['range', 'fov', 'FOV°', 20, 60, 1],
     ['range', 'dist', 'Distance', 8, 40, 0.1],
     ['range', 'yaw', 'Yaw°', 0, 359, 1],
+    ['range', 'drawZoom', 'Draw zoom (− in / + out)', -0.3, 0.3, 0.01],
     ['h', 'Sim'],
     ['range', 'timeScale', 'Time scale', 0.1, 1.5, 0.05],
     ['check', 'god', 'God mode'],
