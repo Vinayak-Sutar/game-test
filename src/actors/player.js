@@ -103,9 +103,9 @@ export function createPlayer(G) {
   function updSword(dt, inp) {
     // input: press = light attack / queue combo; hold from idle = charge heavy
     if (P.air) {   // aerial: tap = slash with a little hang (2 per jump), hold = plunge
-      if (inp.attackPress && (!P.atk || P.atk.ph >= 2) && P.airSlash < 2) { startSwing('air'); P.airSlash++; P.vy = Math.max(P.vy, 2.6); }
-      P.downT = inp.attackHeld ? P.downT + dt : 0;
-      if (inp.attackHeld && P.downT > 0.18 && !(P.atk && P.atk.kind === 'plunge')) { startSwing('plunge'); P.vy = -26; P.inv = 0.5; sfx('whoosh'); }
+      // attack in the air = plunge: a short hang at the top, then slam down (shockwave on landing)
+      if (inp.attackPress && !(P.atk && P.atk.kind === 'plunge')) { startSwing('plunge'); P.vy = Math.max(P.vy, 1.5); P.plungeHang = 0.07; P.inv = 0.5; sfx('whoosh'); }
+      if (P.plungeHang > 0) { P.plungeHang -= dt; if (P.plungeHang <= 0) P.vy = -26; }
       const A0 = P.atk; if (!A0) return;
       A0.t += dt; const [w0, s0, r0] = A0.S.t; A0.ph = A0.t < w0 ? A0.t / w0 : A0.t < w0 + s0 ? 1 + (A0.t - w0) / s0 : 2 + Math.min(1, (A0.t - w0 - s0) / r0);
       if (P.moveIn && A0.ph < 1.75 && A0.kind === 'air') P.yaw += angDiff(P.mvYaw, P.yaw) * (1 - Math.exp(-24 * dt));
@@ -121,7 +121,7 @@ export function createPlayer(G) {
       else if (P.atk && P.atk.kind !== 'heavy' && P.atk.kind !== 3 && !P.atk.charging) { P.queued = true; P.buf = 0; }
     }
     P.downT = inp.attackHeld ? P.downT + dt : 0;
-    if (inp.attackHeld && P.downT > 0.32 && (!P.atk || (P.atk.ph >= 2 && !P.queued)) && P.dashT <= 0) {
+    if (inp.attackHeld && P.downT > 0.32 && (!P.atk || (P.atk.ph >= 2 && !P.queued)) && P.dashT <= 0 && !inp.drawHeld && !P.drawing) {
       if (!P.atk || P.atk.kind !== 'heavy') { startSwing('heavy'); P.atk.charging = true; sfx('draw'); }
     }
     const A = P.atk; if (!A) return;
@@ -204,7 +204,7 @@ export function createPlayer(G) {
     // the Knight snaps the string back to a quick-shot draw (about 0.1 s) and looses, so taps feel like a bow,
     // not a trigger. Presses during a swing or dash are buffered; drawing cancels a swing's recovery.
     const canShoot = !loop || P.charges >= 1, press = (inp.drawHeld && !P.prevDraw) || inp.fire; P.prevDraw = inp.drawHeld;
-    if ((inp.drawHeld || P.bowBuf > 0 || press) && P.atk && P.atk.ph >= 2 && P.atk.kind !== 'plunge' && !P.atk.charging) P.atk = null;
+    if ((inp.drawHeld || P.bowBuf > 0 || press) && P.atk && P.atk.kind !== 'plunge' && (P.atk.ph >= 2 || P.atk.ph < 1 || P.atk.charging)) P.atk = null;   // the bow wins over a wind-up, a charging spin or recovery (not a swing already landing)
     const free = !P.atk && P.dashT <= 0;
     if (press) P.bowBuf = 0.3; else P.bowBuf = Math.max(0, (P.bowBuf || 0) - dt);
     if (!canShoot && press) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; P.bowBuf = 0; }
@@ -217,7 +217,7 @@ export function createPlayer(G) {
     if (P.drawing) {
       if (!inp.drawHeld && P.draw < QUICK_POW) P.autoRel = true;   // let go early: finish the quick draw first
       const was = P.draw; P.draw = Math.min(1, P.draw + dt * (P.autoRel ? QUICK_RATE : 1 / DRAW_T)); P.aimYaw = want;
-      if (P.draw >= 1) { if (was < 1) { sfx('perfect'); const tp = tipPos(); archery.ring(tp.x, tp.y, tp.z, Math.sin(want), 0, Math.cos(want), '#fff3c4', 0.45, 0.3); } P.fullT += dt; }
+      if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; }
       else if (!P.autoRel && (P.creakT = (P.creakT || 0) - dt) <= 0) { P.creakT = 0.13; sfx('creak', P.draw); }
       if (!P.autoRel) gather(dt);
       if (P.autoRel ? P.draw >= QUICK_POW : !inp.drawHeld) shoot(P.autoRel ? QUICK_POW : Math.max(QUICK_POW, P.draw), !P.autoRel && P.draw >= 1 && P.fullT <= PERFECT_WIN);
@@ -258,7 +258,7 @@ export function createPlayer(G) {
         P.y += P.vy * dt;
         if (P.y <= gy && P.vy <= 0) {   // landing
           P.y = gy; P.air = false; P.vy = 0; P.squash = 0.14; particles.puff(P.x, gy, P.z, 6, '#8a8478', { s: 1 });
-          if (P.atk && P.atk.kind === 'plunge') plungeLand(gy); else sfx('thunk');
+          P.plungeHang = 0; if (P.atk && P.atk.kind === 'plunge') plungeLand(gy); else sfx('thunk');
         }
       } else if (gy < P.y - 0.6) { P.air = true; P.vy = 0; P.airDash = false; P.airSlash = 0; }   // walked off a ledge
       else P.y = damp(P.y, gy, 25, dt);
@@ -275,7 +275,7 @@ export function createPlayer(G) {
       atk: P.atk ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     archery.updGuide(dt, { x: P.x, z: P.z, yaw: P.aimYaw, active: P.drawing || (inp.aimHold && !P.atk), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
-    if (G.chargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);
+    if (G.chargeRing && G.showChargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);
     archery.update(dt);
   }
   function teleport(x, z) { P.x = x; P.z = z; P.y = world.heightAt(x, z); P.vx = P.vz = 0; knight.root.position.set(P.x, P.y, P.z); knight.root.updateMatrixWorld(true); knight.resetCape(); }

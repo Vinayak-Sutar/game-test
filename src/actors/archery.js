@@ -93,7 +93,6 @@ export function createArchery(G, opts) {
     // release: a few embers shaken off the string; a perfect shot adds a soft ring and a chime
     const c = ELEM[o.el].col, mx = o.x + dx * 0.8, mz = o.z + dz * 0.8;
     for (let i = 0; i < 3 + (o.perfect ? 5 : 0); i++) particles.add.spawn({ x: mx, y: o.y + (Math.random() - 0.5) * 0.3, z: mz, vx: dx * (1 + Math.random() * 2) + (Math.random() - 0.5), vy: 0.4 + Math.random(), vz: dz * (1 + Math.random() * 2) + (Math.random() - 0.5), g: -0.5, drag: 3, life: 0.35 + Math.random() * 0.3, size: 0.05 + Math.random() * 0.04, a: 0.9, col: new THREE.Color(Math.random() < 0.5 ? '#fff4d8' : c) });
-    if (o.perfect) ring(mx, o.y, mz, dx, 0, dz, '#fff4d8', 0.8, 0.4);
     sfx('twang', o.power, o.perfect);
     return a;
   }
@@ -129,7 +128,6 @@ export function createArchery(G, opts) {
     t.hit(a.dmg, a.vx, a.vz, big ? 6 : 2 + a.power * 1.5, a);
     onHitFx(a.x, a.y, a.z, a.el, big);
     sparks(a.x, a.y, a.z, ux, 0, uz, c, big ? 12 : 6, big ? 5 : 3.5);
-    if (big) ring(a.x, a.y, a.z, -ux, 0, -uz, '#fff4d8', 1, 0.3);
     G.flash(a.x, a.y, a.z, big ? '#fff2c8' : c, big ? 8 : 3, big ? 0.3 : 0.18);
     if (big) G.hitstop(0.035);   // only perfect hits pause, and barely
     G.shake(big ? 0.18 : 0.05 + a.power * 0.05); sfx('hit', big);
