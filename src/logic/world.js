@@ -77,7 +77,9 @@ export function createWorld({ N, island, zones, paths, ponds }) {
   const baseHeight = (x, z) => {
     const fx = clamp(x, 0, N - 0.001), fz = clamp(z, 0, N - 0.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const a = h[j * V + i], b = h[j * V + i + 1], c = h[(j + 1) * V + i], d = h[(j + 1) * V + i + 1];
-    return lerp(lerp(a, b, u), lerp(c, d, u), v);
+    // exactly the rendered terrain: each cell is two triangles, diagonals alternating (see buildFacetTerrain)
+    if ((i + j) % 2) return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+    return v >= u ? a + (d - c) * u + (c - a) * v : a + (b - a) * u + (d - b) * v;
   };
   const heightAt = (x, z) => { const hh = baseHeight(x, z); if (!ice.length) return hh; const d = onIce(x, z); return d ? Math.max(hh, d.level) : hh; };
   const splatAt = (x, z) => { const i = clamp(Math.round(x), 0, N), j = clamp(Math.round(z), 0, N), k = (j * V + i) * 4; return [splat[k], splat[k + 1], splat[k + 2], splat[k + 3]]; };

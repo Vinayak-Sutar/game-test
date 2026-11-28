@@ -293,6 +293,77 @@ export function buildKnight() {
     solveArm(arms[0], aHd, aPole.copy(aShR).addScaledVector(aF, -0.6).addScaledVector(aL, -0.35).addScaledVector(UPV, 0.12), 0.32, 0.3, a);
   }
 
+  // ---- foot grounding (runs after every animation) -------------------------------------------------------
+  // The standard game recipe: measure each sole against the ground, offset the pelvis by what the lowest foot
+  // needs (down for a planted foot over a dip, up if a knee would go into the ground; clamped + smoothed),
+  // then two-bone IK (hip→knee→ankle) puts each foot on the ground keeping the animation's knee direction,
+  // and planted soles are turned flat to the slope. Measured from the animated pose each frame, no feedback.
+  const SOLE = [new THREE.Vector3(0, -0.078, -0.1), new THREE.Vector3(0, -0.078, 0.05), new THREE.Vector3(0, -0.078, 0.2)];
+  const gV = Array.from({ length: 12 }, () => new THREE.Vector3()), gM = new THREE.Matrix4(), gQ = new THREE.Quaternion();
+  function soleInfo(L, hAt) {   // lowest clearance of the sole above the ground, and the sole's lowest world height
+    let clear = 1e9, low = 1e9;
+    for (const p of SOLE) { const w = L.ankle.localToWorld(gV[0].copy(p)); clear = Math.min(clear, w.y - hAt(w.x, w.z)); low = Math.min(low, w.y); }
+    return { clear, low };
+  }
+  function solveLeg(L, T, Pole, a, b) {
+    const hip = L.hip; hip.parent.updateWorldMatrix(true, false); gM.copy(hip.parent.matrixWorld).invert();
+    const t = gV[1].copy(T).applyMatrix4(gM), p = gV[2].copy(Pole).applyMatrix4(gM), s0 = hip.position;
+    const dir = gV[3].subVectors(t, s0); let d = dir.length(); dir.divideScalar(d || 1); d = clamp(d, 0.12, a + b - 0.002);
+    const pd = gV[4].subVectors(p, s0); pd.addScaledVector(dir, -pd.dot(dir)); if (pd.lengthSq() < 1e-8) pd.set(0, 0, 1); pd.normalize();
+    const cb = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sb = Math.sqrt(1 - cb * cb);
+    const u = gV[5].copy(dir).multiplyScalar(cb).addScaledVector(pd, sb);                 // thigh direction (knee towards the pole)
+    const E = gV[6].copy(s0).addScaledVector(u, a), H = gV[7].copy(s0).addScaledVector(dir, d);
+    const f = gV[8].subVectors(H, E).normalize();                                          // shin direction
+    const zb = gV[9].copy(f).addScaledVector(u, -f.dot(u)); if (zb.lengthSq() < 1e-8) zb.copy(pd); zb.normalize().negate();   // knee bends toward local -z
+    const y = gV[10].copy(u).negate(), x = gV[11].crossVectors(y, zb);
+    gM.makeBasis(x, y, zb); gQ.setFromRotationMatrix(gM); hip.quaternion.copy(gQ);
+    L.knee.rotation.set(Math.acos(clamp(u.dot(f), -1, 1)), 0, 0);
+  }
+  const kneeW = new THREE.Vector3(), hipW = new THREE.Vector3(), ankW = new THREE.Vector3(), mid = new THREE.Vector3(), pole = new THREE.Vector3(), fwdW = new THREE.Vector3();
+  function groundFeet(st) {
+    const hAt = st.heightAt;
+    const on = !!hAt && !st.air && !(st.roll > 0) && !S.ghostMode;
+    S.pelvis = lerp(S.pelvis || 0, on ? (S.pelvisT || 0) : 0, 1 - Math.exp(-14 * st.dt));
+    if (!on) { hips.position.y += S.pelvis / (root.scale.y * body.scale.y); return; }
+    root.updateMatrixWorld(true);
+    const ref = st.ground ?? root.position.y; let want = 0, up = 0;
+    const info = legs.map(L => {
+      const si = soleInfo(L, hAt), planted = 1 - clamp((si.low - ref - 0.02) / 0.08, 0, 1);   // the animation puts this foot on the floor
+      const sink = Math.max(0, -si.clear + 0.004), float = Math.max(0, si.clear - 0.004) * planted;
+      L.knee.getWorldPosition(kneeW); up = Math.max(up, hAt(kneeW.x, kneeW.z) + 0.07 - kneeW.y);   // kneeling: knee stays above ground
+      want = Math.min(want, -float);   // a planted foot over a dip pulls the pelvis down
+      return { sink, float, planted };
+    });
+    S.pelvisT = clamp(want + up, -0.32, 0.25);
+    hips.position.y += S.pelvis / (root.scale.y * body.scale.y);
+    root.updateMatrixWorld(true);
+    // legs: reach the ground (IK), keeping the animated knee direction
+    legs.forEach((L, i) => {
+      const it = info[i], si = soleInfo(L, hAt);
+      let dy = -si.clear + 0.004;                                   // raise a sunk foot onto the ground
+      if (dy < 0) dy = it.planted > 0.5 ? dy * it.planted : 0;      // lower a planted foot that floats; swinging feet stay in the air
+      if (Math.abs(dy) < 0.002) return;
+      L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); L.ankle.getWorldPosition(ankW);
+      mid.addVectors(hipW, ankW).multiplyScalar(0.5); pole.subVectors(kneeW, mid);
+      if (pole.lengthSq() < 1e-5) pole.set(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
+      pole.normalize().multiplyScalar(0.6).add(kneeW);
+      const ar = L.ankle.rotation.x; solveLeg(L, ankW.add(gV[0].set(0, dy, 0)), pole, 0.44, 0.4); L.ankle.rotation.x = ar;
+    });
+    // soles: planted feet lie flat on the slope; then a last check for a toe or heel still clipping
+    root.updateMatrixWorld(true);
+    legs.forEach((L, i) => {
+      const si = soleInfo(L, hAt); if (si.clear > 0.05) return;
+      L.ankle.getWorldPosition(ankW); fwdW.set(0, 0, 1).transformDirection(L.ankle.matrixWorld);
+      const hz = Math.hypot(fwdW.x, fwdW.z) || 1, fx = fwdW.x / hz, fz = fwdW.z / hz;
+      const slope = Math.atan2(hAt(ankW.x + fx * 0.25, ankW.z + fz * 0.25) - hAt(ankW.x - fx * 0.25, ankW.z - fz * 0.25), 0.5);
+      const pitch = Math.atan2(fwdW.y, hz), k = 1 - clamp(si.clear / 0.05, 0, 1);
+      L.ankle.rotation.x = clamp(L.ankle.rotation.x + (pitch - slope) * k, -0.9, 0.9);
+      L.ankle.updateMatrixWorld(true);
+      const s2 = soleInfo(L, hAt);
+      if (s2.clear < -0.003) { L.ankle.getWorldPosition(ankW); L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); mid.addVectors(hipW, ankW).multiplyScalar(0.5); pole.subVectors(kneeW, mid).normalize().multiplyScalar(0.6).add(kneeW); const ar = L.ankle.rotation.x; solveLeg(L, ankW.add(gV[0].set(0, -s2.clear + 0.004, 0)), pole, 0.44, 0.4); L.ankle.rotation.x = ar; }
+    });
+  }
+
   // Bow follows the left hand and faces the aim; the string's middle and the arrow nock follow the right hand.
   const hL = new THREE.Vector3(), hR = new THREE.Vector3(), restNock = new THREE.Vector3(0, 0, -0.12), grip = new THREE.Vector3(0, 0, 0.06), tmpQ = new THREE.Vector3();
   function placeBow(st) {
@@ -353,7 +424,7 @@ export function buildKnight() {
   });
   for (const m of strands) m.renderOrder = 2;
   function setSilhouette(on) { ghostU.uOn.value = on ? 1 : 0; ghostU.uFeet.value = (S.groundY ?? -1e5) + 0.55; }
-  function setGhost(on) { S.ghost = on; for (const m of all) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
+  function setGhost(on) { S.ghost = on; S.ghostMode = on; for (const m of all) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
 
   // st: { move, speed, aim(bool), aimYaw, yaw, draw(0..1), perfect(bool), dashT, elemCol, dt, wind, whip, hurt }
   function update(st) {
@@ -530,6 +601,7 @@ export function buildKnight() {
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
     { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; const pst = S.plStretch || 0; body.scale.set(1 + sq - dkz * 0.4 - pst * 0.5, 1 - sq - dkz * 0.3 + pst, 1 + sq + dkz - pst * 0.5); }
     if (a > 0.01 && !S.rollHide && !st.plunge && !(st.atk && a <= 0.5)) archerIK(st, a, d, rel);
+    groundFeet(st);
     placeBow(st);
     if (st.ground != null) { S.groundY = st.ground; const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
@@ -548,5 +620,7 @@ export function buildKnight() {
     G2.g.visible = true; G2.t = 0.26;
   }
   function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.28 * Math.max(0, G2.t / 0.26); } }
-  return { dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]), root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
+  return { dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
+    // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
+    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
 }
