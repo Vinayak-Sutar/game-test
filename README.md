@@ -25,6 +25,10 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 | **Glow (4)** | marks ("lit") | plants a light orb that lights the dark |
 Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: fire into a spore cloud) · Ember + Glow = **Flare** (stuns) · hit a frozen foe = **Shatter**.
 
+## The Knight: armour and look
+Modular, Indian-inspired armour (design notes in `docs/CHARACTER.md`). Open the **Armoury** from the main menu, the HUD (*Armour*) or **I**:
+pick a **helm** (Kula Khud, Mukut, Pagri), **chest** (Char Aina, Kavach, Bagtar), **shoulders** (Simha, Tiered, Mantle), **arms** (Dastana, Bazuband), **legs** (Greaves, Dhoti), **back** (Dhal shield, Cape, none), **weapon** (Tulwar, Khanda, Straight blade) and a **theme** (Damascus, Chola Bronze, Kali Iron, Himalayan Lapis, Yaksha Jade). The theme's aura colour drives the eyes, gems, dash afterimages and dash streak. The look is saved on this device.
+
 ## Camera and visibility
 - While you draw, the lens eases in a little (Dev panel *Draw zoom*) and the camera slides toward and, if needed, pulls back to keep **where the arrow will land** on screen (flat line end or lob landing). It eases back after the shot.
 - **Behind trees, rocks, props or cliffs** the Knight shows **through them as a cool, ghosted version of himself** (his own armour colours, dimmed, with a soft pale rim; Torchlight-style occlusion ghosting). Dev panel *Knight behind objects*: ghost (default), ghost + see-through circle, or see-through only.

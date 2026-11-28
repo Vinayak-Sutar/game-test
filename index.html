@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./src/actors/archery.js":"./src/actors/archery.js?v=f37316f727","./src/actors/bosses.js":"./src/actors/bosses.js?v=af6d5f01cb","./src/actors/elemental.js":"./src/actors/elemental.js?v=4182409262","./src/actors/enemies.js":"./src/actors/enemies.js?v=565cc506a3","./src/actors/fx.js":"./src/actors/fx.js?v=06bf5df628","./src/actors/knight.js":"./src/actors/knight.js?v=deb5f02fe9","./src/actors/player.js":"./src/actors/player.js?v=d1e4fd74ea","./src/assets/registry.js":"./src/assets/registry.js?v=63c230c27c","./src/core/audio.js":"./src/core/audio.js?v=78a8bfb1c6","./src/core/input.js":"./src/core/input.js?v=cf4ac06246","./src/core/util.js":"./src/core/util.js?v=032e6ebd70","./src/logic/elements.js":"./src/logic/elements.js?v=84af484961","./src/logic/world.js":"./src/logic/world.js?v=2123ea9281","./src/main.js":"./src/main.js?v=ddb1f97df8","./src/render/biomes.js":"./src/render/biomes.js?v=e9afe9b62b","./src/render/doorart.js":"./src/render/doorart.js?v=61442ed72e","./src/render/foliage.js":"./src/render/foliage.js?v=20cab02273","./src/render/particles.js":"./src/render/particles.js?v=a1016c4f31","./src/render/post.js":"./src/render/post.js?v=c1d2b53cc5","./src/render/props.js":"./src/render/props.js?v=20910ee594","./src/render/sky.js":"./src/render/sky.js?v=1da35b4885","./src/render/terrain.js":"./src/render/terrain.js?v=8e3d0def34","./src/render/water.js":"./src/render/water.js?v=005b786ded","./src/render/xray.js":"./src/render/xray.js?v=5155245b13","./src/sandbox/island.js":"./src/sandbox/island.js?v=27b81449bd","./src/stylelab/kit.js":"./src/stylelab/kit.js?v=6c0893e95c","./src/stylelab/main.js":"./src/stylelab/main.js?v=cd88e4a5ef","./src/stylelab/styles.js":"./src/stylelab/styles.js?v=d9f716b1fa","./src/ui/devpanel.js":"./src/ui/devpanel.js?v=0b52ff1089","./src/ui/fullscreen.js":"./src/ui/fullscreen.js?v=ed01c25b67","./src/ui/map.js":"./src/ui/map.js?v=c934d7d8a8","./src/ui/update.js":"./src/ui/update.js?v=3cf548a316","./src/version.js":"./src/version.js?v=f632eb9e4c"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./src/actors/archery.js":"./src/actors/archery.js?v=f37316f727","./src/actors/armour.js":"./src/actors/armour.js?v=fb6210abb3","./src/actors/bosses.js":"./src/actors/bosses.js?v=af6d5f01cb","./src/actors/elemental.js":"./src/actors/elemental.js?v=4182409262","./src/actors/enemies.js":"./src/actors/enemies.js?v=565cc506a3","./src/actors/fx.js":"./src/actors/fx.js?v=06bf5df628","./src/actors/knight.js":"./src/actors/knight.js?v=03a955d1f4","./src/actors/player.js":"./src/actors/player.js?v=1e0995eb8b","./src/assets/registry.js":"./src/assets/registry.js?v=63c230c27c","./src/core/audio.js":"./src/core/audio.js?v=78a8bfb1c6","./src/core/input.js":"./src/core/input.js?v=cf4ac06246","./src/core/util.js":"./src/core/util.js?v=032e6ebd70","./src/logic/elements.js":"./src/logic/elements.js?v=84af484961","./src/logic/world.js":"./src/logic/world.js?v=2123ea9281","./src/main.js":"./src/main.js?v=00d31b2463","./src/render/biomes.js":"./src/render/biomes.js?v=e9afe9b62b","./src/render/doorart.js":"./src/render/doorart.js?v=61442ed72e","./src/render/foliage.js":"./src/render/foliage.js?v=20cab02273","./src/render/particles.js":"./src/render/particles.js?v=a1016c4f31","./src/render/post.js":"./src/render/post.js?v=c1d2b53cc5","./src/render/props.js":"./src/render/props.js?v=20910ee594","./src/render/sky.js":"./src/render/sky.js?v=1da35b4885","./src/render/terrain.js":"./src/render/terrain.js?v=8e3d0def34","./src/render/water.js":"./src/render/water.js?v=005b786ded","./src/render/xray.js":"./src/render/xray.js?v=5155245b13","./src/sandbox/island.js":"./src/sandbox/island.js?v=27b81449bd","./src/stylelab/kit.js":"./src/stylelab/kit.js?v=6c0893e95c","./src/stylelab/main.js":"./src/stylelab/main.js?v=cd88e4a5ef","./src/stylelab/styles.js":"./src/stylelab/styles.js?v=d9f716b1fa","./src/ui/armoury.js":"./src/ui/armoury.js?v=3ee1fc1ca6","./src/ui/devpanel.js":"./src/ui/devpanel.js?v=0b52ff1089","./src/ui/fullscreen.js":"./src/ui/fullscreen.js?v=ed01c25b67","./src/ui/map.js":"./src/ui/map.js?v=c934d7d8a8","./src/ui/update.js":"./src/ui/update.js?v=3cf548a316","./src/version.js":"./src/version.js?v=e904b64e42"}}</script>
 <style>
 :root{color-scheme:dark;--ink:#f1e6d2;--dim:#b9aa92;--bronze:#c9a25a;--bronze2:#8a6a34;--panel:rgba(18,15,20,.86);--edge:rgba(201,162,90,.35);
 --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--stp:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
@@ -53,6 +53,16 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .ib.on{border-color:var(--bronze);color:#ffd890;box-shadow:0 0 14px rgba(201,162,90,.4)}
 .ib.wide{width:auto;padding:0 12px;border-color:var(--bronze)}
 #spawnMenu{position:absolute;right:calc(12px + var(--sr));top:calc(62px + var(--stp));width:min(330px,calc(100% - 24px));padding:10px 12px;pointer-events:auto;z-index:7}
+#armoury{position:absolute;left:calc(12px + var(--sl));top:calc(62px + var(--stp));bottom:calc(12px + var(--sb));width:min(360px,calc(100% - 24px));padding:10px 14px;overflow:auto;pointer-events:auto;z-index:8}
+#armoury h3{font:700 15px Cinzel,serif;letter-spacing:.14em;color:var(--bronze);margin:4px 0 8px}
+#armoury h4{font:600 11px Cinzel,serif;letter-spacing:.12em;color:var(--dim);margin:8px 0 5px}
+#armoury .x{position:absolute;right:6px;top:4px;width:30px;height:30px;font-size:15px;color:var(--dim)}
+#armoury .ar-opts,#armoury .ar-themes{display:flex;flex-wrap:wrap;gap:6px}
+#armoury .ar-o,#armoury .ar-t{font:600 12px Inter,sans-serif;color:var(--ink);background:rgba(255,235,200,.05);border:1px solid var(--edge);border-radius:5px;padding:7px 10px;cursor:pointer}
+#armoury .ar-o.on,#armoury .ar-t.on{border-color:var(--bronze);background:rgba(201,162,90,.22);box-shadow:0 0 10px rgba(201,162,90,.25)}
+#armoury .ar-t{display:flex;align-items:center;gap:3px;padding:6px 9px}
+#armoury .ar-t span{width:11px;height:11px;border-radius:2px;display:inline-block}#armoury .ar-t span.au{border-radius:50%}#armoury .ar-t b{font-weight:600;margin-left:5px}
+#armoury .ar-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 #spawnMenu h4{font:600 11px Cinzel,serif;letter-spacing:.12em;color:var(--bronze);margin:6px 0 6px}#spawnMenu h4 small{font:400 10.5px Inter;letter-spacing:0;color:var(--dim);text-transform:none}
 #spawnMenu .sg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center}#spawnMenu .sg button{flex:1 1 30%;min-height:36px;padding:6px 8px;font:600 12px Cinzel,serif;border:1px solid var(--edge);border-radius:4px;background:#221c20}
 #spawnMenu .sg button:active{filter:brightness(1.3)}#spawnMenu .x{position:absolute;right:6px;top:4px;width:30px;height:30px;font-size:15px;color:var(--dim)}#spawnMenu .x:hover{color:var(--ink)}#spawnMenu label{font-size:12px;color:var(--dim);display:flex;gap:5px;align-items:center}
@@ -113,9 +123,10 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
   <div id="nums"></div>
   <div id="hud" hidden>
     <div id="hp" class="frame"><b>Knight</b><div class="bar"><div id="hpFill"></div></div><div id="charges" title="Ember charges: melee hits refill, arrows spend"><i></i><i></i><i></i><i></i></div></div>
-    <div id="tr"><button class="ib frame wide" id="spawnB" title="Spawn enemies / bosses (B)">Spawn</button><button class="ib frame" id="mapB" title="Map (M)">Map</button><button class="ib frame" id="ghostB" title="Ghost (G)">Gh</button><button class="ib frame" id="devB" title="Dev panel (`)">Dev</button><button class="ib frame" id="menuB" title="Menu (Esc)">☰</button></div>
+    <div id="tr"><button class="ib frame wide" id="armB" title="Armoury (I)">Armour</button><button class="ib frame wide" id="spawnB" title="Spawn enemies / bosses (B)">Spawn</button><button class="ib frame" id="mapB" title="Map (M)">Map</button><button class="ib frame" id="ghostB" title="Ghost (G)">Gh</button><button class="ib frame" id="devB" title="Dev panel (`)">Dev</button><button class="ib frame" id="menuB" title="Menu (Esc)">☰</button></div>
     <div id="elems" class="frame"></div>
     <div id="toast"><b></b><span></span></div>
+    <div id="armoury" class="frame" hidden></div>
     <div id="spawnMenu" class="frame" hidden>
       <button class="x" data-s="close" aria-label="Close">✕</button>
       <h4>Enemies <small>(spawn in front of you)</small></h4>
@@ -139,7 +150,7 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
     <div class="box">
       <h1>The Game</h1><div class="rule"></div>
       <p class="tag">Systems sandbox</p>
-      <div class="row"><button class="btn main" id="bPlay" disabled>Enter sandbox</button><a class="btn" href="stylelab.html">Style Lab</a><a class="btn" href="classic/">Classic levels</a></div>
+      <div class="row"><button class="btn main" id="bPlay" disabled>Enter sandbox</button><button class="btn" id="bArmoury">Armoury</button><a class="btn" href="stylelab.html">Style Lab</a><a class="btn" href="classic/">Classic levels</a></div>
       <div class="row" style="margin-top:10px"><button class="btn bFull">Fullscreen</button><button class="btn" id="bSound">Sound: on</button></div>
       <div id="updBanner" hidden><span></span><button class="btn main" id="bUpdNow">Update now</button></div>
       <div class="row" style="margin-top:10px"><button class="btn" id="bUpdate">Check for updates</button><button class="btn" id="bForce" title="Clear cached files and reload from the site">Force refresh</button></div>
@@ -150,6 +161,6 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
     </div>
   </div>
 </div>
-<script type="module" src="src/main.js?v=ddb1f97df8"></script>
+<script type="module" src="src/main.js?v=00d31b2463"></script>
 </body>
 </html>

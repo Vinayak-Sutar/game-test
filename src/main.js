@@ -10,6 +10,7 @@ import { BIOMES } from './render/biomes.js';
 import { setAniso } from './assets/registry.js';
 import { buildFacetTerrain, buildFacetFlora } from './render/doorart.js';
 import { updXray } from './render/xray.js';
+import { initArmoury } from './ui/armoury.js';
 import { buildWater } from './render/water.js';
 import { buildGrass, FOLIAGE_U } from './render/foliage.js';
 import { buildSky } from './render/sky.js';
@@ -189,7 +190,7 @@ function applyDark() {
   knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
 }
 /* ---------- camera ---------- */
-let trauma = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
+let trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 function updCamera(dt) {
   const yaw = S.yaw * Math.PI / 180, pitch = S.pitch * Math.PI / 180;
   let tx = P.x, tz = P.z, ty = P.y + 0.8;
@@ -206,6 +207,7 @@ function updCamera(dt) {
     const fx2 = end ? (end.x - P.x) * 0.45 : 0, fz2 = end ? (end.z - P.z) * 0.45 : 0;
     frameV.x = damp(frameV.x, fx2, end ? 3 : 2.4, dt); frameV.y = damp(frameV.y, fz2, end ? 3 : 2.4, dt);
     if (!(G.bosses.active && !G.bosses.active.dead)) { tx += frameV.x; tz += frameV.y; } }
+  if (armK > 0.01) { const sx = Math.cos(S.yaw * Math.PI / 180), sz = -Math.sin(S.yaw * Math.PI / 180); tx -= sx * 1.1 * armK; tz -= sz * 1.1 * armK; ty += 0.55 * armK; }   // Knight sits right of the Armoury panel
   camT.x = damp(camT.x, tx, 6, dt); camT.y = damp(camT.y, ty, 6, dt); camT.z = damp(camT.z, tz, 6, dt);
   // The view follows the bow. While drawing, the lens eases in a little (focus; Dev 'Draw zoom'), and the camera
   // pulls back just far enough that the predicted landing point (flat line end or lob landing) stays on screen.
@@ -216,7 +218,8 @@ function updCamera(dt) {
     if (end) { lv.copy(end).applyMatrix4(camera.matrixWorldInverse);
       if (lv.z < -0.5) { const t = Math.max(Math.abs(lv.y), Math.abs(lv.x) / camera.aspect) / -lv.z, r = t / (0.8 * Math.tan(camera.fov * Math.PI / 360)); wantD = clamp(distK * r, 1, 1.9); } }
     distK = damp(distK, Math.max(1, wantD), dr ? 3 : 2.2, dt); }
-  const d = (state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK;
+  armK = damp(armK, G.armouryOpen && state === 'play' ? 1 : 0, 4, dt);
+  const d = (state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK * (1 - 0.68 * armK);
   camera.fov = S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
@@ -312,6 +315,9 @@ function spawnAction(a) {
   $('#spawnMenu').hidden = true;   // every choice closes the menu
   sfx('ui');
 }
+const armoury = initArmoury({ panel: $('#armoury'), knight, onToggle: on => { G.armouryOpen = on; } });
+$('#armB').addEventListener('click', () => armoury.toggle());
+$('#bArmoury').addEventListener('click', () => { if (state !== 'play') startSandbox(); armoury.open(); });
 $('#spawnB').addEventListener('click', () => { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; });
 $('#spawnMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s === 'close') { $('#spawnMenu').hidden = true; return; } spawnAction(b.dataset.s); });
 // clicking / tapping the game world also closes it
@@ -397,11 +403,12 @@ function readIntent() {
     if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }
   if (input.hit('g')) setGhost(!P.ghost);
+  if (input.hit('i')) armoury.toggle();
   if (input.hit('m') || gpHit(8)) ($('#map').hidden ? openMap() : closeMap());
   if (input.hit('b')) { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; }
   if (input.hit('`') || input.hit('f1')) { $('#dev').hidden = !$('#dev').hidden; dev.sync(); }
   if (gpHit(9)) { if (!$('#map').hidden) closeMap(); else openMenu(); }
-  if (input.hit('escape')) { if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
+  if (input.hit('escape')) { if (armoury.isOpen) armoury.close(); else if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
   const zw = P.drawing ? 0 : input.wheel; if (zw || input.pinch) { S.dist = clamp(S.dist + (zw + input.pinch) * 1.4, 8, 40); dev.sync(); }
   return out;
 }
@@ -464,4 +471,4 @@ applyLook(); setGhost(!!S.ghost);
 ready.then(() => { $('#loading').hidden = true; $('#bPlay').disabled = false; }).catch(e => { console.error(e); $('#loading').textContent = 'Could not load assets: ' + e.message; });
 requestAnimationFrame(frame);
 const dbgRay = new THREE.Raycaster(), dbgDown = new THREE.Vector3(0, -1, 0);
-window.__S = { feet: () => knight.dbgFeet(), groundRay: (x, z) => { dbgRay.set(new THREE.Vector3(x, 60, z), dbgDown); const h = G.terrain ? dbgRay.intersectObject(G.terrain, true)[0] : null; return h ? h.point.y : world.heightAt(x, z); }, legs: () => knight.dbgLegs(), get distK() { return distK; }, get P() { return P; }, get arrows() { return player.arrows; }, S, world, ZONES, G, spawn: k => spawnWave(k), boss: k => startBoss(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };
+window.__S = { knight, feet: () => knight.dbgFeet(), groundRay: (x, z) => { dbgRay.set(new THREE.Vector3(x, 60, z), dbgDown); const h = G.terrain ? dbgRay.intersectObject(G.terrain, true)[0] : null; return h ? h.point.y : world.heightAt(x, z); }, legs: () => knight.dbgLegs(), get distK() { return distK; }, get P() { return P; }, get arrows() { return player.arrows; }, S, world, ZONES, G, spawn: k => spawnWave(k), boss: k => startBoss(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };

@@ -2,19 +2,22 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/util.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme } from './armour.js';
+export { SLOTS, THEMES, DEFAULT_LOOK };
 
 export const ELEM = [
   { k: 'fire', name: 'Ember', col: '#ff8a3d' }, { k: 'frost', name: 'Frost', col: '#8fd8ff' },
   { k: 'spore', name: 'Spore', col: '#9be36b' }, { k: 'glow', name: 'Glow', col: '#ffe27a' },
 ];
 
-function capeTexture() {
+function capeTexture(th) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3a0d12'); gr.addColorStop(0.5, '#6e1a20'); gr.addColorStop(1, '#5a1218');
+  const base = new THREE.Color((th && th.cloth) || '#6e1a20'), dk = base.clone().multiplyScalar(0.55), md = base.clone().multiplyScalar(0.85);
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#' + dk.getHexString()); gr.addColorStop(0.5, '#' + base.getHexString()); gr.addColorStop(1, '#' + md.getHexString());
   g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
   for (let i = 0; i < 9; i++) { const x = 8 + i * 14 + Math.random() * 4; const fg = g.createLinearGradient(x - 6, 0, x + 6, 0); fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(0.5, 'rgba(0,0,0,.22)'); fg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = fg; g.fillRect(x - 6, 0, 12, 256); }
   for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,220,200' : '0,0,0'},.05)`; g.fillRect(Math.random() * 128, Math.random() * 256, 1, 2); }
-  g.fillStyle = '#b8873a'; g.fillRect(0, 214, 128, 5); g.fillStyle = 'rgba(255,140,60,.5)'; g.fillRect(0, 219, 128, 2);
+  g.fillStyle = (th && th.trim) || '#b8873a'; g.fillRect(0, 214, 128, 5); g.fillStyle = (th && th.aura) || 'rgba(255,140,60,.5)'; g.globalAlpha = 0.5; g.fillRect(0, 219, 128, 2); g.globalAlpha = 1;
   // tattered hem → alpha
   g.globalCompositeOperation = 'destination-out';
   for (let x = 0; x < 128; x += 3) { const d = 8 + Math.random() * 26 * (0.4 + 0.6 * Math.abs(Math.sin(x * 0.11))); g.fillRect(x, 256 - d, 3 + Math.random() * 2, d); }
@@ -71,11 +74,13 @@ export function buildKnight() {
     eye: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffb050', emissiveIntensity: 7 }),
     wood: new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.6 }),
     tip: new THREE.MeshStandardMaterial({ color: '#222', emissive: '#ff8a3d', emissiveIntensity: 2 }),
+    cloth: new THREE.MeshStandardMaterial({ color: '#2d3a7c', roughness: 0.92, flatShading: true, side: THREE.DoubleSide }),
+    mail: new THREE.MeshStandardMaterial({ color: '#3a3e46', metalness: 0.7, roughness: 0.62, flatShading: true, side: THREE.DoubleSide }),
   };
   const all = Object.values(mats);
   // Rim light so the dark armour reads against any ground (top-down cameras flatten silhouettes).
   const RIM = { uRim: { value: new THREE.Color('#ffd7a8').multiplyScalar(0.5) } };
-  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade]) {
+  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade, mats.cloth, mats.mail]) {
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, RIM);
       sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -90,56 +95,17 @@ export function buildKnight() {
   const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
   const grp = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
+  // ---- skeleton (bones only; every visual piece comes from an armour slot, see armour.js) ----
   const hips = grp(body, 0, 0.95, 0);
-  // legs
-  const legs = [-1, 1].map(s => {
-    const hip = grp(hips, s * 0.12, 0, 0);
-    mesh(new THREE.CapsuleGeometry(0.095, 0.26, 4, 10), mats.dark, hip, 0, -0.2, 0);
-    const knee = grp(hip, 0, -0.44, 0);
-    mesh(new THREE.SphereGeometry(0.085, 10, 8), mats.iron, knee, 0, 0, 0.03);
-    mesh(new THREE.CapsuleGeometry(0.085, 0.24, 4, 10), mats.iron, knee, 0, -0.2, 0);
-    const ankle = grp(knee, 0, -0.4, 0);
-    mesh(sabaton(), mats.dark, ankle, 0, -0.035, 0.05);
-    mesh(new THREE.SphereGeometry(0.06, 8, 6), mats.iron, ankle, 0, 0.0, -0.01).scale.set(1.15, 0.8, 1.1);
-    return { hip, knee, ankle };
-  });
-  // torso
+  const legs = [-1, 1].map(s => { const hip = grp(hips, s * 0.12, 0, 0), knee = grp(hip, 0, -0.44, 0), ankle = grp(knee, 0, -0.4, 0); return { hip, knee, ankle }; });
   const torso = grp(hips, 0, 0, 0);
-  mesh(new THREE.CylinderGeometry(0.29, 0.31, 0.26, 14, 1, true), mats.leather, torso, 0, -0.08, 0).material.side = THREE.DoubleSide;
-  mesh(new THREE.CylinderGeometry(0.27, 0.22, 0.5, 14), mats.dark, torso, 0, 0.3, 0);
-  const chest = mesh(new THREE.SphereGeometry(0.3, 20, 14), mats.iron, torso, 0, 0.33, 0.04); chest.scale.set(1, 1.05, 0.78);
-  mesh(new THREE.TorusGeometry(0.235, 0.035, 8, 20), mats.leather, torso, 0, 0.06, 0).rotation.x = Math.PI / 2;
-  mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04), mats.trim, torso, 0, 0.06, 0.245);
-  // ember cracks on chest + helm (pulse with the bow draw)
-  const crack = (parent, pts, z) => { for (let i = 0; i < pts.length - 1; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0); const m = mesh(new THREE.BoxGeometry(0.014, l, 0.02), mats.ember, parent, (x0 + x1) / 2, (y0 + y1) / 2, z); m.rotation.z = Math.atan2(x0 - x1, y1 - y0); m.castShadow = false; } };
-  crack(torso, [[-0.12, 0.55], [-0.06, 0.45], [-0.1, 0.37], [-0.02, 0.27]], 0.265);
-  crack(torso, [[0.1, 0.52], [0.05, 0.43], [0.11, 0.34]], 0.262);
-  // head: great-helm
-  const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(1.25);   // chunkier helm = clearer silhouette from far away
-  mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);
-  const prof = [[0, 0.02], [0.155, 0.02], [0.17, 0.07], [0.175, 0.22], [0.165, 0.29], [0.12, 0.335], [0.0, 0.35]].map(([x, y]) => new THREE.Vector2(x, y));
-  const helm = mesh(new THREE.LatheGeometry(prof, 18), mats.iron, head, 0, 0.03, 0); helm.scale.set(1, 1, 1.06);
-  mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03), mats.trim, head, 0, 0.2, 0.18);
-  mesh(new THREE.BoxGeometry(0.24, 0.026, 0.06), mats.dark, head, 0, 0.21, 0.165);
-  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.018, 8, 6), mats.eye, head, s * 0.055, 0.212, 0.17);
-  for (let i = 0; i < 6; i++) mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.02, 5), mats.dark, head, (i % 3 - 1) * 0.04 + 0.05, 0.1 + Math.floor(i / 3) * 0.03, 0.175).rotation.x = Math.PI / 2;
-  crack(head, [[-0.11, 0.33], [-0.08, 0.27], [-0.12, 0.2]], 0.168);
-  // shoulders + arms
-  const arms = [-1, 1].map(s => {
-    const pa = mesh(new THREE.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mats.iron, torso, s * 0.31, 0.5, 0); pa.scale.set(1.1, 0.85, 1.05); pa.rotation.z = -s * 0.35;
-    const pa2 = mesh(new THREE.SphereGeometry(0.14, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), mats.dark, torso, s * 0.33, 0.44, 0); pa2.scale.set(1.1, 0.7, 1.0); pa2.rotation.z = -s * 0.55;
-    const sh = grp(torso, s * 0.33, 0.47, 0);
-    mesh(new THREE.CapsuleGeometry(0.07, 0.2, 4, 8), mats.dark, sh, 0, -0.16, 0);
-    const el = grp(sh, 0, -0.32, 0);
-    mesh(new THREE.CapsuleGeometry(0.065, 0.18, 4, 8), mats.iron, el, 0, -0.13, 0);
-    mesh(new THREE.BoxGeometry(0.1, 0.12, 0.11), mats.dark, el, 0, -0.3, 0);
-    sh.rotation.order = 'YXZ';   // yaw last → clean horizontal sword sweeps
-    return { sh, el };
-  });
+  const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(1.25);   // chunkier head = clearer silhouette from far away
+  mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);   // neck
+  const arms = [-1, 1].map(s => { const sh = grp(torso, s * 0.33, 0.47, 0), el = grp(sh, 0, -0.32, 0); sh.rotation.order = 'YXZ'; return { sh, el }; });   // yaw last → clean sweeps
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
   const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone(); const bladeTip = grp(sword, 0, 1.18, 0), stepTmp = new THREE.Vector3();
-  { const bl = new THREE.CylinderGeometry(0.014, 0.06, 1.08, 4, 1); bl.rotateY(Math.PI / 4); bl.scale(1, 1, 0.32); bl.translate(0, 0.68, 0); mesh(bl, mats.blade, sword);
-    mesh(new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.trim, sword, 0, 0.12, 0); mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 6), mats.leather, sword, 0, 0.03, 0); mesh(new THREE.SphereGeometry(0.035, 6, 4), mats.trim, sword, 0, -0.06, 0); }
+  const BONES = { head, torso, hips, sword, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
+    armUpR: arms[0].sh, armLoR: arms[0].el, armUpL: arms[1].sh, armLoL: arms[1].el };
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
   const bow = grp(root, 0, 0, 0);   // positioned at the left hand each frame, faces the aim
   const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0.38, 0.02), new THREE.Vector3(0, 0, 0.06), new THREE.Vector3(0, -0.38, 0.02), new THREE.Vector3(0, -0.72, -0.12)]);
@@ -352,7 +318,7 @@ export function buildKnight() {
     });
     // soles: planted feet lie flat on the slope; then a last check for a toe or heel still clipping
     root.updateMatrixWorld(true);
-    legs.forEach((L, i) => {
+    for (let pass = 0; pass < 3; pass++) legs.forEach((L, i) => {   // repeat: re-flattening can tip a toe/heel back in on steep ground
       const si = soleInfo(L, hAt); if (si.clear > 0.05) return;
       L.ankle.getWorldPosition(ankW); fwdW.set(0, 0, 1).transformDirection(L.ankle.matrixWorld);
       const hz = Math.hypot(fwdW.x, fwdW.z) || 1, fx = fwdW.x / hz, fz = fwdW.z / hz;
@@ -399,7 +365,7 @@ export function buildKnight() {
   const ghostU = { uFeet: { value: -1e5 }, uOn: { value: 0 } }, ghostMats = new Map();
   const ghostFor = src => {
     if (ghostMats.has(src)) return ghostMats.get(src);
-    const base = (src.color ? src.color.clone() : new THREE.Color('#9aa4b0')), em = src.emissive ? src.emissive.clone().multiplyScalar(Math.min(2, src.emissiveIntensity || 1)) : new THREE.Color(0);
+    const base = src.color || new THREE.Color('#9aa4b0'), em = src.emissive || new THREE.Color(0);   // live references: themes recolour the ghost too
     const m = new THREE.ShaderMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: false,
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
       stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
@@ -418,11 +384,12 @@ export function buildKnight() {
         }` });
     ghostMats.set(src, m); return m;
   };
-  root.traverse(o => {
-    if (!o.isMesh || o.userData.sil) return; o.renderOrder = 2;
+  const addTwins = () => root.traverse(o => {
+    if (!o.isMesh || o.userData.sil || o.userData.twinned) return; o.userData.twinned = true; o.renderOrder = 2;
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
     const sm = new THREE.Mesh(o.geometry, ghostFor(src)); sm.userData.sil = true; sm.renderOrder = 1; sm.castShadow = sm.receiveShadow = false; sm.frustumCulled = false; o.add(sm);
   });
+  addTwins();
   for (const m of strands) m.renderOrder = 2;
   function setSilhouette(on) { ghostU.uOn.value = on ? 1 : 0; ghostU.uFeet.value = (S.groundY ?? -1e5) + 0.55; }
   function setGhost(on) { S.ghost = on; S.ghostMode = on; for (const m of all) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
@@ -478,6 +445,15 @@ export function buildKnight() {
     torso.rotation.set(lean + breathe * 0.015 - bob * 0.6, twist - pelvisYaw * 1.15, -S.bank - 0.025 * m * Math.cos(ph));
     head.rotation.set(-0.05 * S.aimBlend - torso.rotation.x * 0.6, -torso.rotation.y * 0.35 * (1 - S.aimBlend), 0);
     S.legHip = legHip; S.run = run; S.sprint = sprint; S.m = m;
+    // gaja (elephant) idle: a wide, rooted stance, knees soft, weight low, a slow sway; blends out as you move
+    { const id = (1 - m) * (st.air ? 0 : 1) * (S.noStance ? 0 : 1), sway = Math.sin(performance.now() * 0.0011);
+      if (id > 0.01) {
+        legs[0].hip.rotation.z = -0.075 * id; legs[1].hip.rotation.z = 0.075 * id;
+        legs[0].hip.rotation.x += -0.12 * id; legs[1].hip.rotation.x += 0.06 * id;
+        for (const L of legs) { L.knee.rotation.x += 0.2 * id; L.ankle.rotation.x = -(L.hip.rotation.x + L.knee.rotation.x) * id + L.ankle.rotation.x * (1 - id); }
+        hips.position.y -= 0.045 * id; hips.rotation.z += 0.025 * sway * id; torso.rotation.x += 0.07 * id; torso.rotation.z -= 0.03 * sway * id; torso.rotation.y += 0.12 * id; head.rotation.x += 0.07 * id; head.rotation.y -= 0.1 * id;
+      }
+      S.idleK = id; }
     // ---- jump ------------------------------------------------------------------------------------------
     // push-off (legs extend through the toes, arms drive up) → rise (standing: both knees tuck; running: the
     // forward leg drives its knee up, the other trails back, like a leap) → apex float → fall (legs reach for
@@ -527,6 +503,9 @@ export function buildKnight() {
     arms[1].el.rotation.set(-(0.22 + lerp(0, 1.15, run) * m + 0.25 * sprint) + Math.min(0, swL) * 0.35, 0, 0);
     arms[0].sh.rotation.set(swR - airArms * 0.9, 0, -0.06 * run * m - airArms * 0.5);
     arms[0].el.rotation.set(-(0.25 + lerp(0, 0.55, run) * m) + Math.min(0, swR) * 0.25, 0, 0);
+    if (S.idleK > 0.01 && !S.jumpArms) { const k = S.idleK;
+      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, -0.42, k), lerp(arms[0].sh.rotation.y, 0.25, k), lerp(arms[0].sh.rotation.z, -0.16, k)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -0.65, k);
+      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -0.12, k), arms[1].sh.rotation.y, lerp(arms[1].sh.rotation.z, 0.2, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.55, k); }
     if (S.jumpArms) {
       const J = S.jumpArms, fwdArm = J.lead === 0 ? 1 : 0;   // arm opposite the lead leg swings forward
       for (let i = 0; i < 2; i++) {
@@ -639,11 +618,17 @@ export function buildKnight() {
     }
     // --- dash: low lean, long stride, arms swept back, stretched along the motion ---
     const dsh = st.dash > 0 ? Math.sin(Math.min(1, st.dash * 1.25) * Math.PI * 0.5) * (1 - Math.max(0, st.dash - 0.7) / 0.3) : 0;
-    if (dsh > 0) {
-      torso.rotation.x += 0.55 * dsh; head.rotation.x -= 0.25 * dsh; hips.position.y -= 0.14 * dsh;
-      legs[1].hip.rotation.x = lerp(legs[1].hip.rotation.x, -0.95, dsh); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.6, dsh);
-      legs[0].hip.rotation.x = lerp(legs[0].hip.rotation.x, 0.85, dsh); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.9, dsh);
-      for (const A of arms) { A.sh.rotation.x = lerp(A.sh.rotation.x, 0.9, dsh); A.el.rotation.x = lerp(A.el.rotation.x, -0.3, dsh); }
+    // sarpa (snake) dash: sink → low explosive surge (lead knee forward, trail leg long behind, off hand on guard,
+    // blade trailing low) → skid out rising, feet planted. Driven by the dash progress (st.dash 0..1).
+    if (st.dash > 0) {
+      const q = st.dash, sink = q < 0.15 ? easeOut(q / 0.15) : 1, skid = q > 0.72 ? easeInOut((q - 0.72) / 0.28) : 0, w = Math.min(1, sink * 1.2) * (1 - 0.65 * skid);
+      const low = sink * (1 - 0.55 * skid);
+      hips.position.y -= 0.21 * low; torso.rotation.x = lerp(torso.rotation.x, 0.66 - 0.4 * skid, w); torso.rotation.y = lerp(torso.rotation.y, -0.25, w); head.rotation.x = lerp(head.rotation.x, -0.55 + 0.3 * skid, w);
+      legs[1].hip.rotation.set(lerp(legs[1].hip.rotation.x, -1.15 + 0.35 * skid, w), 0, 0.05); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 1.15 - 0.35 * skid, w);
+      legs[0].hip.rotation.set(lerp(legs[0].hip.rotation.x, 0.95 - 0.5 * skid, w), 0, -0.05); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.12 + 0.5 * skid, w);
+      for (const L of legs) L.ankle.rotation.x = lerp(L.ankle.rotation.x, -(L.hip.rotation.x + L.knee.rotation.x) * 0.7, w);
+      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -1.35, w), 0, 0.15); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.25, w);   // off hand forward, on guard
+      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, 0.8, w), lerp(arms[0].sh.rotation.y, -0.35, w), -0.2 * w); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -0.12, w);   // blade trails
     }
     // --- hurt: snap back from the hit ---
     if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
@@ -670,20 +655,43 @@ export function buildKnight() {
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
     updTrail(dt, trailOn, st.trailCol); updGhosts(dt);
   }
-  const ghostGroup = new THREE.Group(), src = []; root.traverse(o => src.push(o));
-  const ghosts = Array.from({ length: 5 }, () => {
-    const gm = new THREE.MeshBasicMaterial({ color: '#c8582a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const g = root.clone(true), list = []; g.traverse(o => { list.push(o); if (o.isMesh) { o.material = gm; o.castShadow = false; o.receiveShadow = false; } });
-    g.visible = false; ghostGroup.add(g); return { g, list, gm, t: 0 };
-  });
+  // dash afterimages: clones of the current armour, tinted with the look's aura colour; rebuilt on equip
+  const ghostGroup = new THREE.Group(); let src = [], ghosts = [];
+  function rebuildGhosts() {
+    for (const G2 of ghosts) ghostGroup.remove(G2.g);
+    src = []; root.traverse(o => src.push(o));
+    ghosts = Array.from({ length: 5 }, () => {
+      const gm = new THREE.MeshBasicMaterial({ color: S.aura || '#38e0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const g = root.clone(true), list = []; g.traverse(o => { list.push(o); if (o.isMesh) { o.material = gm; o.castShadow = false; o.receiveShadow = false; } });
+      g.visible = false; ghostGroup.add(g); return { g, list, gm, t: 0 };
+    });
+  }
   let gi = 0;
   function afterimage() {
     const G2 = ghosts[gi++ % ghosts.length];
     for (let i = 0; i < src.length && i < G2.list.length; i++) { const a = src[i], b = G2.list[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); b.visible = a.visible && !a.isLine && !a.isSprite && !a.userData.sil; }
-    G2.g.visible = true; G2.t = 0.26;
+    G2.g.visible = true; G2.t = 0.3;
   }
-  function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.28 * Math.max(0, G2.t / 0.26); } }
-  const api = { dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
+  function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.2 * Math.pow(Math.max(0, G2.t / 0.3), 1.6); } }
+  // ---- armour slots ----
+  const look = {}, slotBoxes = {};
+  function buildSlot(slot, variant) {
+    for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
+    slotBoxes[slot] = [];
+    const vs = SLOTS[slot].variants, V = vs[variant] || Object.values(vs)[0];
+    V.build({ m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; } });
+    if (slot === 'back') capeMesh.visible = !!V.cape;
+  }
+  function equip(nl = {}) {
+    let built = false;
+    for (const k of Object.keys(SLOTS)) { const want = nl[k] || look[k] || DEFAULT_LOOK[k]; if (want !== look[k] || !slotBoxes[k]) { look[k] = want; buildSlot(k, want); built = true; } }
+    const th = nl.theme || look.theme || DEFAULT_LOOK.theme;
+    if (th !== look.theme) { look.theme = th; const T2 = applyTheme(mats, th); S.aura = T2.aura; capeMat.map = capeTexture(T2); capeMat.needsUpdate = true; for (const G2 of ghosts) G2.gm.color.set(T2.aura); }
+    if (built) { addTwins(); rebuildGhosts(); for (const m of Object.values(mats)) { /* keep ghost-mode transparency in sync */ } }
+    return { ...look };
+  }
+  equip(DEFAULT_LOOK);
+  const api = { set noStance(v) { S.noStance = v; }, equip, get look() { return { ...look }; }, get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
     dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
   return api;
