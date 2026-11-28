@@ -53,7 +53,10 @@ export function buildKnight() {
     };
     m.customProgramCacheKey = () => 'knight-rim';
   }
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  // root → tumble (pivot at the tucked body's centre) → body. Rolling rotates `tumble`, so the Knight somersaults
+  // around his middle instead of swinging around his feet.
+  const PIV = 0.55, root = new THREE.Group(), tumble = new THREE.Group(), body = new THREE.Group();
+  root.add(tumble); tumble.add(body); tumble.position.y = PIV; body.position.y = -PIV;
   const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
   const grp = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
@@ -136,7 +139,7 @@ export function buildKnight() {
     }
   }
 
-  function simCape(dt, wind, yaw, whip) {
+  function simCape(dt, wind, yaw, whip, rolling) {
     if (!cape.length) initCape();
     torso.updateWorldMatrix(true, false);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), ox = root.position.x, oz = root.position.z, oy = root.position.y;
@@ -162,7 +165,7 @@ export function buildKnight() {
         for (let k = CW; k < cape.length; k++) {
           const p = cape[k], lx = p.x - ox, lz = p.z - oz, fwd = lx * fx + lz * fz, side = lx * fz - lz * fx, hy = p.y - oy;
           const limit = -0.2 - Math.max(0, 0.9 - hy) * 0.12;
-          if (fwd > limit && Math.abs(side) < 0.34) { const push = limit - fwd; p.x += fx * push; p.z += fz * push; }
+          if (!rolling && fwd > limit && Math.abs(side) < 0.34) { const push = limit - fwd; p.x += fx * push; p.z += fz * push; }
           const gy = oy + 0.04; if (p.y < gy) p.y = gy;
         }
       }
@@ -220,15 +223,25 @@ export function buildKnight() {
       root.rotation.y = st.yaw + spin;
       mats.blade.emissive.set(st.elemCol).multiplyScalar(glow * 1.6);
     }
-    // --- roll: tuck and flip, i-frames handled by the controller ---
+    // --- hurt: snap back from the hit ---
+    if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
+    // --- roll: crouch (anticipation) → tucked forward somersault around the centre → land and rise ---
+    tumble.rotation.x = 0; tumble.position.y = PIV;
     if (st.roll > 0) {
-      const r = st.roll; body.rotation.x = r * Math.PI * 2; hips.position.y = 0.95 - Math.sin(r * Math.PI) * 0.45;
-      for (const L of legs) { L.hip.rotation.x = -1.3; L.knee.rotation.x = 1.8; }
-      for (const A of arms) { A.sh.rotation.set(-1.2, 0, 0); A.el.rotation.set(-1.4, 0, 0); }
-    } else body.rotation.x = 0;
+      const r = st.roll; let tk, ang = 0, hop = 0;
+      if (r < 0.15) tk = easeInOut(r / 0.15);
+      else if (r < 0.82) { const f = (r - 0.15) / 0.67; tk = 1; ang = easeInOut(f) * Math.PI * 2; hop = Math.sin(f * Math.PI) * 0.12; }
+      else tk = 1 - easeInOut((r - 0.82) / 0.18);
+      tumble.rotation.x = ang; tumble.position.y = PIV + hop - tk * 0.08;
+      hips.position.y = lerp(hips.position.y, 0.66, tk);
+      torso.rotation.x = lerp(torso.rotation.x, 0.85, tk); torso.rotation.y *= 1 - tk; head.rotation.x = lerp(head.rotation.x, 0.55, tk);
+      legs.forEach((L, i) => { L.hip.rotation.x = lerp(L.hip.rotation.x, -1.75 + i * 0.15, tk); L.knee.rotation.x = lerp(L.knee.rotation.x, 2.3, tk); });
+      arms.forEach((A, i) => { const s = i ? 1 : -1; A.sh.rotation.set(lerp(A.sh.rotation.x, -1.25, tk), lerp(A.sh.rotation.y, s * 0.35, tk), lerp(A.sh.rotation.z, 0, tk)); A.el.rotation.x = lerp(A.el.rotation.x, -1.7, tk); });
+      bow.visible = tk < 0.5;
+    } else bow.visible = true;
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
     body.scale.set(1 + (st.squash || 0), 1 - (st.squash || 0), 1 + (st.squash || 0));
-    simCape(dt, st.wind, st.yaw, st.whip || 0);
+    simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
   }
   return { root, capeMesh, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
 }

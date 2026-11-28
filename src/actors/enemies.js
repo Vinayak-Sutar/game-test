@@ -48,7 +48,7 @@ export function createEnemies(G) {
 
   function hit(e, dmg, dx, dz, knock) {
     if (e.dead) return;
-    e.hp -= dmg; e.flash = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
+    e.hp -= dmg; e.flash = 1; e.pop = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
     if (e.st === 'windup' && knock >= 6 && e.tele) { e.tele.kill = true; e.tele = null; e.st = 'stagger'; e.t = 0.5; }   // heavy hits interrupt wind-ups
     else if (e.st !== 'lunge' && e.st !== 'windup') { e.st = 'stagger'; e.t = 0.22 + knock * 0.02; }
     G.num(e.x, e.y + 1.8, e.z, dmg, knock >= 6, '#fff4e0');
@@ -115,6 +115,8 @@ export function createEnemies(G) {
       move(e, e.x + mvx * dt, e.z + mvz * dt);
       e.y = damp(e.y, world.heightAt(e.x, e.z), 20, dt);
       M.g.position.set(e.x, e.y, e.z); M.g.rotation.y = e.yaw;
+      e.pop = Math.max(0, (e.pop || 0) - dt * 7); const p = e.pop; M.g.scale.set(1 + p * 0.2, 1 - p * 0.16, 1 + p * 0.2);   // hit squash
+      if (e.type === 'mite') M.body.rotation.x = e.st === 'stagger' ? -0.6 : 0;
       for (const mt of M.mats) mt.emissive.setRGB(e.flash, e.flash, e.flash);
     }
     // orbs
