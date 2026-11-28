@@ -33,7 +33,8 @@ export function createPlayer(G) {
   // draw, nothing that stops or yanks the camera. Perfect shots get a flash and a tiny pause only.
   function shoot(power, perfect) {
     const dmg = Math.round(lerp(8, 26, power) * (perfect ? 1.7 : 1)), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
-    archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, ground: world.heightAt(P.x, P.z) });
+    const pitch = P.elev > 0.03 ? P.elev : 0; P.shotElev = pitch;
+    archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, pitch, ground: world.heightAt(P.x, P.z) });
     if (perfect) { G.hitstop(0.03); G.flash(P.x + dx * 1.8, P.y + 1.4, P.z + dz * 1.8, '#fff2c8', 2.5, 0.25); G.num(P.x, P.y + 2.7, P.z, 'Perfect', true, '#fff3c4'); }
     if (G.chargeLoop()) P.charges--;
     const rec = 1.2 * power + (perfect ? 0.6 : 0); P.vx -= dx * rec; P.vz -= dz * rec;
@@ -261,12 +262,13 @@ export function createPlayer(G) {
     if (press) P.bowBuf = 0.3; else P.bowBuf = Math.max(0, (P.bowBuf || 0) - dt);
     if (!canShoot && press) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; P.bowBuf = 0; }
     if (free && canShoot && P.fireCd <= 0 && !P.drawing && (inp.drawHeld || P.bowBuf > 0)) {
-      P.drawing = true; P.draw = 0; P.fullT = 0; P.creakT = 0; P.relT = 0; P.bowBuf = 0; P.aimYaw = want;
+      P.drawing = true; P.draw = 0; P.fullT = 0; P.creakT = 0; P.relT = 0; P.bowBuf = 0; P.aimYaw = want; if (press || inp.elev != null) P.elev = 0;   // a fresh press starts flat
       P.autoRel = !inp.drawHeld || inp.fire;   // a tap: quick draw, then loose by itself
       sfx('draw');
     }
     if (P.drawing && (P.atk || P.dashT > 0)) { P.drawing = false; P.draw = 0; P.autoRel = false; }
     if (P.drawing) {
+      if (inp.elev != null) P.elev = inp.elev; if (inp.elevDelta) P.elev = clamp((P.elev || 0) + inp.elevDelta, 0, 1.52);
       if (!inp.drawHeld && P.draw < QUICK_POW) P.autoRel = true;   // let go early: finish the quick draw first
       const was = P.draw; P.draw = Math.min(1, P.draw + dt * (P.autoRel ? QUICK_RATE : 1 / DRAW_T)); P.aimYaw = want;
       if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; }
@@ -325,9 +327,11 @@ export function createPlayer(G) {
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
+      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
-    archery.updGuide(dt, { x: P.x, z: P.z, yaw: P.aimYaw, active: P.drawing || (inp.aimHold && !P.atk), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
+    const lobbing = P.drawing && P.elev > 0.03;
+    archery.updArc(dt, { active: lobbing, x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, pitch: P.elev || 0, power: Math.max(QUICK_POW, P.draw), el: P.elem, mode: G.arcMode ? G.arcMode() : 'full' });
+    archery.updGuide(dt, { x: P.x, z: P.z, yaw: P.aimYaw, active: !lobbing && (P.drawing || (inp.aimHold && !P.atk)), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
     if (G.chargeRing && G.showChargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);
     archery.update(dt);
   }

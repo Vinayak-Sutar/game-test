@@ -264,7 +264,9 @@ export function buildKnight() {
   function archerIK(st, a, d, rel) {
     root.updateMatrixWorld(true);
     head.rotation.y = 1.0 * a; head.rotation.x = 0.06 * a;   // eyes stay on the target while the torso turns side-on
-    aF.set(Math.sin(st.aimYaw), 0, Math.cos(st.aimYaw)); aL.set(aF.z, 0, -aF.x);   // forward, Knight's left
+    S.ev = lerp(S.ev || 0, Math.min(st.elev || 0, 1.0), 1 - Math.exp(-12 * st.dt)); const ev = S.ev;   // bow pitch (visual cap ~57 degrees)
+    aF.set(Math.sin(st.aimYaw) * Math.cos(ev), Math.sin(ev), Math.cos(st.aimYaw) * Math.cos(ev)); aL.set(Math.cos(st.aimYaw), 0, -Math.sin(st.aimYaw));   // forward (pitched), Knight's left
+    torso.rotation.x -= 0.22 * ev * a;   // lean back into a high shot
     arms[1].sh.getWorldPosition(aShL); arms[0].sh.getWorldPosition(aShR); head.getWorldPosition(aHead);
     S.ready = lerp(S.ready || 0, d > 0 || rel > 0 ? 1 : 0, 1 - Math.exp(-12 * st.dt));
     const rd = sm(S.ready), jit = S.strain || 0;
@@ -300,7 +302,7 @@ export function buildKnight() {
     arms[1].el.localToWorld(hL.set(0, -0.34, 0.02)); arms[0].el.localToWorld(hR.set(0, -0.3, 0));
     root.worldToLocal(hL);
     const sc = easeOut(Math.min(1, a * 1.6)) * (S.rel > 0 && a < 0.2 ? 1 - S.rel : 1);   // summon: grows out of the hand
-    bow.position.copy(hL); bow.rotation.set(0, Math.atan2(Math.sin(st.aimYaw - root.rotation.y), Math.cos(st.aimYaw - root.rotation.y)), 0.08); const rk = S.rel > 0 ? Math.min(1, S.rel) : 0, bend = S.rel > 0 ? -Math.sin(rk * 34) * 0.35 * (1 - rk) * (1 - rk) : easeOut(Math.min(1, st.draw || 0));   // limbs bend with the draw, spring back on release
+    bow.position.copy(hL); bow.rotation.order = 'YXZ'; bow.rotation.set(-(S.ev || 0), Math.atan2(Math.sin(st.aimYaw - root.rotation.y), Math.cos(st.aimYaw - root.rotation.y)), 0.08); const rk = S.rel > 0 ? Math.min(1, S.rel) : 0, bend = S.rel > 0 ? -Math.sin(rk * 34) * 0.35 * (1 - rk) * (1 - rk) : easeOut(Math.min(1, st.draw || 0));   // limbs bend with the draw, spring back on release
     const s0 = Math.max(0.001, sc); bow.scale.set(s0, s0 * (1 - bend * 0.06), s0 * (1 + bend * 0.75));
     bow.updateMatrixWorld(true);
     const nock = bow.worldToLocal(hR.clone());

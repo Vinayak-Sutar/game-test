@@ -10,6 +10,9 @@ import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 
 const TRAIL_N = 10, MAX_STUCK = 40, GRAV_EARLY = 2.5, GRAV_LATE = 20;
+// Lobbed shots (launched with elevation) are plain ballistic: one constant gravity, so the arc preview is exact.
+export const G_ARC = 22;
+export const lobSpeed = power => 12 + power * 11;   // arcs stay on screen: ~24 m max range at 45 degrees, a few metres at the steepest
 
 export function createArchery(G, opts) {
   const { scene, particles, world } = G;
@@ -85,9 +88,10 @@ export function createArchery(G, opts) {
   // o: { x, y, z, yaw, power 0..1, perfect, el, dmg, quick }
   function spawn(o) {
     const { g, spin } = arrowModel(o.el); scene.add(g);
-    const sp = o.perfect ? 34 : 16 + o.power * 14, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
-    const a = { g, spin, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp, vy: 0.5, vz: dz * sp, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
-      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
+    const pitch = o.pitch || 0, lob = pitch > 0.03, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
+    const sp = lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob ? Math.cos(pitch) : 1;
+    const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
+      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
     for (let i = 0; i < TRAIL_N; i++) a.hist.push(new THREE.Vector3(a.x, a.y, a.z));
     list.push(a); place(a);
     // release: a few embers shaken off the string; a perfect shot adds a soft ring and a chime
@@ -156,11 +160,11 @@ export function createArchery(G, opts) {
         continue;
       }
       a.t += dt;
-      const steps = Math.max(1, Math.ceil(Math.hypot(a.vx, a.vz) * dt / 0.3)), h = dt / steps;
+      const steps = Math.max(1, Math.ceil(Math.hypot(a.vx, a.vy, a.vz) * dt / 0.3)), h = dt / steps;
       let done = false;
       for (let s = 0; s < steps && !done; s++) {
         const ox = a.x, oy = a.y, oz = a.z;
-        a.vy -= (a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h;
+        a.vy -= (a.lob ? G_ARC : a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h;
         a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h;
         const sp = Math.hypot(a.vx, a.vz) || 1, ux = a.vx / sp, uz = a.vz / sp;
         if (G.bosses && G.bosses.arrowNear(a.x, a.y, a.z, a.el)) { sparks(a.x, a.y, a.z, ux, 0, uz, ELEM[a.el].col, 8, 4); remove(a); done = true; break; }
@@ -261,5 +265,64 @@ export function createArchery(G, opts) {
     dot.position.set(ex, gy(ex, ez) + 0.01, ez); dotMat.uniforms.uCol.value.set(ELEM[st.el].col); dotMat.uniforms.uA.value = gA * gLock * 0.9;
   }
 
-  return { list, spawn, update, updGuide, ring };
+  /* ---------- lob arc preview ---------- */
+  // Simulates the exact ballistic path (same step and gravity as the arrow) until it hits a target, a wall,
+  // the ground or water, and draws it as a dotted ribbon in the air plus a soft landing mark.
+  // mode: 'full' (whole arc + landing), 'partial' (first part only: you judge the rest), 'off'.
+  const ARC_N = 220;
+  const arcGeo = new THREE.BufferGeometry(), arcIdx = [];
+  for (let i = 0; i < ARC_N - 1; i++) { const k = i * 2; arcIdx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_N * 6), 3));
+  arcGeo.setAttribute('dist', new THREE.BufferAttribute(new Float32Array(ARC_N * 2), 1)); arcGeo.setIndex(arcIdx);
+  const arcMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { uCol: { value: new THREE.Color() }, uA: { value: 0 }, uCut: { value: 999 }, uLen: { value: 1 } },
+    vertexShader: 'attribute float dist; varying float vD; void main(){ vD = dist; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uCol; uniform float uA, uCut, uLen; varying float vD;
+      void main(){
+        float dash = smoothstep(0.0, 0.08, fract(vD / 0.55)) * (1.0 - smoothstep(0.42, 0.5, fract(vD / 0.55)));
+        float a = (0.25 + 0.75 * dash) * smoothstep(0.3, 1.0, vD) * (1.0 - smoothstep(uCut * 0.65, uCut, vD)) * uA;
+        gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.5), a);
+      }` });
+  const arc = new THREE.Mesh(arcGeo, arcMat); arc.frustumCulled = false; arc.renderOrder = 3; scene.add(arc);
+  const landMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { uCol: { value: new THREE.Color() }, uA: { value: 0 }, uT: { value: 0 } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uCol; uniform float uA, uT; varying vec2 vP; void main(){ float r = length(vP) / 0.5; float core = 1.0 - smoothstep(0.15, 0.55, r); float halo = (1.0 - smoothstep(0.5, 1.0, r)) * (0.35 + 0.15 * sin(uT * 6.0)); gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.45), max(core, halo) * uA); }' });
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), landMat); land.renderOrder = 3; land.frustumCulled = false; scene.add(land);
+  const aPts = Array.from({ length: ARC_N }, () => new THREE.Vector3()), av = new THREE.Vector3(), at2 = new THREE.Vector3();
+  let arcA = 0, arcT = 0;
+  // st: { active, x, y, z (launch), yaw, pitch, power, el, mode }
+  function updArc(dt, st) {
+    arcA += ((st.active && st.mode !== 'off' ? 1 : 0) - arcA) * (1 - Math.exp(-14 * dt)); arcT += dt;
+    arc.visible = land.visible = arcA > 0.01; if (!arc.visible) return;
+    const sp = lobSpeed(st.power), dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), ch = Math.cos(st.pitch);
+    let x = st.x + dx * 0.7, y = st.y, z = st.z + dz * 0.7, vx = dx * sp * ch, vy = sp * Math.sin(st.pitch), vz = dz * sp * ch;
+    const T = targets(), H = 1 / 60; let n = 0, hitT = false, end = null;
+    aPts[n++].set(x, y, z);
+    for (let k = 0; k < 7 * 60 && n < ARC_N; k++) {
+      vy -= G_ARC * H; x += vx * H; y += vy * H; z += vz * H;
+      let stop = false;
+      for (const t of T) { const ddx = x - t.x, ddz = z - t.z; if (ddx * ddx + ddz * ddz < t.r * t.r && y > t.y - 0.2 && y < t.y + t.h + 0.3) { stop = true; hitT = true; break; } }
+      const gyv = world.heightAt(x, z), w = world.waterAt(x, z);
+      if (!stop && (y < gyv || (w && y < w.level))) { stop = true; y = Math.max(gyv, w ? w.level : gyv); }
+      if (!stop) for (const c of G.colliders) { const ddx = x - c.x, ddz = z - c.z; if (ddx * ddx + ddz * ddz < c.r * c.r && y < world.heightAt(c.x, c.z) + (c.h || 2.5)) { stop = true; break; } }
+      if (k % 2 === 0 || stop) aPts[n++].set(x, y, z);
+      if (stop) { end = aPts[n - 1]; break; }
+    }
+    // camera-facing ribbon through the points
+    const pos = arcGeo.attributes.position, dist = arcGeo.attributes.dist, cam = G.camera; let D = 0;
+    for (let i = 0; i < ARC_N; i++) {
+      const p = aPts[Math.min(i, n - 1)], q = aPts[Math.min(i + 1, n - 1)], o = aPts[Math.max(0, Math.min(i, n - 1) - 1)];
+      if (i > 0 && i < n) D += aPts[i].distanceTo(aPts[i - 1]);
+      av.subVectors(q, o); if (av.lengthSq() < 1e-8) av.set(dx, 0, dz);
+      at2.subVectors(cam.position, p); av.cross(at2).normalize().multiplyScalar(0.045);
+      pos.setXYZ(i * 2, p.x + av.x, p.y + av.y, p.z + av.z); pos.setXYZ(i * 2 + 1, p.x - av.x, p.y - av.y, p.z - av.z);
+      dist.setX(i * 2, D); dist.setX(i * 2 + 1, D);
+    }
+    pos.needsUpdate = true; dist.needsUpdate = true; arcGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
+    const U = arcMat.uniforms; U.uCol.value.set(ELEM[st.el].col); U.uA.value = arcA * 0.9; U.uCut.value = st.mode === 'partial' ? D * 0.45 : D + 1; U.uLen.value = D;
+    land.visible = arc.visible && st.mode === 'full' && !!end;
+    if (end) { land.position.set(end.x, end.y + 0.05, end.z); land.scale.setScalar(hitT ? 1.3 : 1); landMat.uniforms.uCol.value.set(ELEM[st.el].col); landMat.uniforms.uA.value = arcA; landMat.uniforms.uT.value = arcT; }
+  }
+
+  return { list, spawn, update, updGuide, updArc, ring };
 }

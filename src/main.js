@@ -28,7 +28,8 @@ import './ui/update.js';
 
 const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
-const DEFAULTS = { biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const ELEV_MAX = 1.52;   // ~87 degrees: steep lobs land a few metres ahead
+const DEFAULTS = { arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original) if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
 const TIERS = {
@@ -110,7 +111,7 @@ G.camera = camera; G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.c
 G.elemental = createElemental(G);
 G.onArrowLand = (x, z, el) => { G.bosses.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
-G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
+G.arcMode = () => S.arcPreview || 'full'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
 G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
@@ -318,8 +319,9 @@ function readIntent() {
   const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false, gJump = false;
   if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed; gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
+  const gElev = gp ? ((gp.buttons[12] && gp.buttons[12].pressed ? 1 : 0) - (gp.buttons[13] && gp.buttons[13].pressed ? 1 : 0)) * 0.025 : 0;
   if (input.touch || !gp) readIntent.padAim = false;
-  const out = { mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
+  const out = { elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
   const atkNow = (!input.touch && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
   out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow;
@@ -330,7 +332,11 @@ function readIntent() {
     out.drawHeld = input.aimStick.on && input.aimStick.drag;
     // holding the aim button still (no drag) also draws, auto-aimed like a tap
     const autoAim = () => { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) return { x: best.x, z: best.z }; const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; return { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; };
-    if (input.aimStick.on && !input.aimStick.drag && (input.aimStick.held || performance.now() - input.aimStick.t0 > 140)) { input.aimStick.held = true; out.drawHeld = true; out.aim = autoAim(); out.aimHold = true; }
+    if (input.aimStick.on && !input.aimStick.drag && (input.aimStick.held || performance.now() - input.aimStick.t0 > 140)) {
+      input.aimStick.held = true; out.drawHeld = true; out.aimHold = true;
+      const ml = Math.hypot(out.mx, out.mz); out.aim = ml > 0.3 ? { x: P.x + out.mx / ml * 8, z: P.z + out.mz / ml * 8 } : autoAim();   // left stick steers the held shot
+      out.elev = clamp(((input.aimStick.ey || 0) - 0.12) / 0.8, 0, 1) * ELEV_MAX;   // slide up = raise the bow (lob)
+    }
     if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) out.aim = { x: best.x, z: best.z }; else { const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; out.aim = { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; } out.fire = true; }
     if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
   } else if (gAim) { readIntent.padAim = true; out.aim = { x: P.x + (rx * gAim[0] - fx * gAim[1]) * 10, z: P.z + (rz * gAim[0] - fz * gAim[1]) * 10 }; out.drawHeld = gDraw; out.aimHold = true; }
@@ -344,14 +350,15 @@ function readIntent() {
     for (const t of G.bosses.targets()) consider(t.x, t.y, t.z, t.r, t.h);
     for (const d of G.dummies) consider(d.x, d.y, d.z, d.target ? 0.8 : 0.4, 2.1);
     if (best) out.aim = best;
-    out.drawHeld = input.mouse.r; if (input.mouse.rTap && !input.mouse.r) out.fire = true;   // clicked and released within one frame: still a shot
+    out.drawHeld = input.mouse.r; if (input.mouse.rTap && !input.mouse.r) out.fire = true;
+    if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // 5 degrees per notch   // clicked and released within one frame: still a shot
   }
   if (input.hit('g')) setGhost(!P.ghost);
   if (input.hit('m')) ($('#map').hidden ? openMap() : closeMap());
   if (input.hit('b')) { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; }
   if (input.hit('`') || input.hit('f1')) { $('#dev').hidden = !$('#dev').hidden; dev.sync(); }
   if (input.hit('escape')) { if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
-  if (input.wheel || input.pinch) { S.dist = clamp(S.dist + (input.wheel + input.pinch) * 1.4, 8, 40); dev.sync(); }
+  const zw = P.drawing ? 0 : input.wheel; if (zw || input.pinch) { S.dist = clamp(S.dist + (zw + input.pinch) * 1.4, 8, 40); dev.sync(); }
   return out;
 }
 

@@ -24,6 +24,7 @@ export function buildDevPanel(el, S, onChange) {
     ['check', 'ghost', 'Ghost (G)'],
     ['h', 'Combat'],
     ['check', 'chargeLoop', 'Limited arrows (melee refills)'],
+    ['select', 'arcPreview', 'Lob arc preview', [['full', 'Full arc + landing'], ['partial', 'First part only'], ['off', 'Off']]],
     ['check', 'passive', 'Enemies passive'],
     ['btns', [['ashling', 'Ashling'], ['mite', 'Lantern Mite'], ['wave', 'Wave'], ['clear', 'Clear']]],
     ['h', 'Bosses'],
