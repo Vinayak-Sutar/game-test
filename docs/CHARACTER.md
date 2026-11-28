@@ -26,28 +26,24 @@ themes and motion**. Attributes and powers attached to armour are *dynamics* and
   We take the same route for the character: historical pieces, stylised.
 
 ## Slots (each swaps on its own)
-| Slot | Variants (first set) | Silhouette idea |
-|---|---|---|
-| Helm | **Kula Khud** (spiked dome, nasal bar, plumes, mail curtain) · **Mukut** (crowned guardian mask, ear discs) · **Pagri** (armoured turban, jewelled crest, kalgi plume) | the head is the first read: spike, crown or plume |
-| Chest | **Char Aina** (four mirror plates over mail, sun boss) · **Kavach** (golden scale cuirass, sun disc) · **Bagtar** (studded war coat, crossed belts) | plate vs scale vs padded mass |
-| Shoulders | **Simha** (lion-head pauldrons with manes) · **Tiered** (three flared lames) · **Mantle** (cloth over the shoulders) | widest point of the body |
-| Arms | **Dastana** (long vambraces, elbow fins, flared hand guards) · **Bazuband** (gold armlets, wrapped forearms) | how heavy the hands read |
-| Legs | **Greaves** (knee cops, shin plates, curled-toe sabatons) · **Dhoti** (flowing wrap, shin wraps, jutti shoes) | armoured vs light, which changes how the run reads |
-| Back | **Dhal** (round shield with four bosses) · **Cape** · **none** | the back silhouette when running away from camera |
-| Weapon | **Tulwar** · **Khanda** · **Straight blade** | the swing arc's shape |
+Few, bold pieces. Following Elden Ring's lesson, a set reads from its **silhouette**: a tall helm or hood, broad
+pauldrons, a long tabard or cape. Indian motifs are carried by those big shapes, not by small details.
 
-All feet share one sole height, so the foot grounding works with any leg piece.
+| Slot | Variants | Silhouette idea |
+|---|---|---|
+| Head | **Warden Helm** (great helm, cross-slit visor, crest ridge) · **Garuda Helm** (hooked beak visor, feathered crest) · **Ascetic Hood** (deep hood over a half mask) · **Kula Khud** (spiked dome, mail curtain) | the first read from a top-down camera |
+| Body | **Banner Knight** (plate cuirass, broad pauldrons, long tabard front and back) · **Wolf Mantle** (dark cuirass, heavy mantle and fur collar, cape) · **Ascetic Wraps** (light: wraps, sash, one shoulder guard) · **Sun Kavach** (golden sculpted cuirass, sun boss, layered pauldrons) | mass and outline; shoulders and cape belong to the body piece |
+| Arms | **Plate Gauntlets** (flared cuffs) · **Wrapped Bracers** · **Dastana** (long vambraces, elbow fins) | how heavy the hands read |
+| Legs | **Plate Greaves** (big knee cops) · **War Trousers** (wrapped shins) · **Tasset Legs** (great thigh plates) | armoured vs light; changes how the run reads |
+
+Weapons and bows are a separate registry (`src/actors/weapons.js`): **Tulwar**, **Khanda**, **Longsword**,
+**Gada** (mace); bows **Longbow**, **Recurve** (Indian composite), **Greatbow**. Adding one is one entry. The
+bow is stowed across the back and swaps to the hand when drawn. Tabards hinge at the belt and swing with the
+legs (no clipping). All feet share one sole height, so foot grounding works with any leg piece.
 
 ## Colour themes (recolour any combination)
-| Theme | Metal | Trim | Cloth | Aura |
-|---|---|---|---|---|
-| Damascus (default) | blue steel | gold | indigo | peacock teal |
-| Chola Bronze | bronze | pale gold | maroon | saffron |
-| Kali Iron | blackened iron | silver | crimson | crimson |
-| Himalayan Lapis | silver-white | lapis | saffron | sky |
-| Yaksha Jade | verdigris bronze | gold | ivory | jade |
-
-The aura colour drives the eyes, gems, dash afterimages, the dash streak and the heavy charge.
+Weathered and muted; the aura is the only bright accent (eyes, gems, dash afterimages and streak, charge).
+Ashen Steel (default) · Damascus Indigo · Chola Bronze · Kali Black Iron · Ascetic Ivory · Yaksha Verdigris.
 
 ## Motion direction (Kalaripayattu and Gatka)
 Kalaripayattu builds its forms on animal stances (*vadivu*) such as elephant, lion, snake, horse, peacock
@@ -65,6 +61,7 @@ Every armour piece will carry **tags** (for example *weight*, *element affinity*
 numeric yet. When we design dynamics, the Armoury reads the tags and the player and combat code apply them.
 
 ## In the build
-- `src/actors/armour.js`: slots, variants (code-built meshes), themes.
+- `src/actors/armour.js`: armour slots, variants (code-built meshes), themes.
+- `src/actors/weapons.js`: melee weapons and bows (registry).
 - `src/actors/knight.js`: skeleton + animation; `equip(look)` rebuilds only the changed slots.
 - `src/ui/armoury.js`: the Armoury screen (main menu and HUD); the look is saved on the device.

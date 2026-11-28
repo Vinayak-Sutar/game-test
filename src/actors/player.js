@@ -308,7 +308,7 @@ export function createPlayer(G) {
       P.vx = P.dashDir[0] * v; P.vz = P.dashDir[1] * v;
       if ((P.ghostT -= dt) <= 0) { P.ghostT = 0.045; knight.afterimage(); }
       const au = knight.aura || '#38e0cf';
-      for (let k = 0; k < 2; k++) particles.add.spawn({ x: P.x - P.dashDir[0] * k * 0.25, y: P.y + 0.05, z: P.z - P.dashDir[1] * k * 0.25, vx: -P.dashDir[0] * 0.6, vz: -P.dashDir[1] * 0.6, vy: 0.05, g: 0, drag: 2, life: 0.32, size: 0.09, a: 0.9, col: new THREE.Color(au) });   // ground streak
+      for (let k = 0; k < 2; k++) particles.add.spawn({ x: P.x - P.dashDir[0] * k * 0.25, y: P.y + 0.05, z: P.z - P.dashDir[1] * k * 0.25, vx: -P.dashDir[0] * 0.6, vz: -P.dashDir[1] * 0.6, vy: 0.05, g: 0, drag: 2, life: 0.3, size: 0.08, a: 0.45, col: new THREE.Color(au) });   // ground streak
       if (Math.random() < 0.8) particles.add.spawn({ x: P.x, y: P.y + 0.3 + Math.random() * 1.2, z: P.z, vx: -P.dashDir[0] * 2, vz: -P.dashDir[1] * 2, vy: 0.3, drag: 3, life: 0.35, size: 0.07, col: new THREE.Color(Math.random() < 0.5 ? au : '#ffffff') });
       if (P.dashT <= 0) { P.dashT = 0; P.squash = 0.08; particles.puff(P.x, P.y, P.z, 4, '#8a8478', { s: 0.8 }); P.vx *= 0.35; P.vz *= 0.35; }
     }

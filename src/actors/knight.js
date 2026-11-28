@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/util.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme } from './armour.js';
-export { SLOTS, THEMES, DEFAULT_LOOK };
+import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS } from './armour.js';
+export { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS };
 
 export const ELEM = [
   { k: 'fire', name: 'Ember', col: '#ff8a3d' }, { k: 'frost', name: 'Frost', col: '#8fd8ff' },
@@ -65,7 +65,7 @@ function sabaton() {
 
 export function buildKnight() {
   const mats = {
-    iron: new THREE.MeshStandardMaterial({ color: '#7a7a84', metalness: 0.8, roughness: 0.36, flatShading: true }),
+    iron: new THREE.MeshStandardMaterial({ color: '#7a7a84', metalness: 0.75, roughness: 0.48, flatShading: true }),
     dark: new THREE.MeshStandardMaterial({ color: '#2c2b31', metalness: 0.6, roughness: 0.45, flatShading: true }),
     leather: new THREE.MeshStandardMaterial({ color: '#3b2a22', roughness: 0.85, flatShading: true }),
     trim: new THREE.MeshStandardMaterial({ color: '#b8873a', metalness: 1, roughness: 0.3, flatShading: true }),
@@ -107,12 +107,14 @@ export function buildKnight() {
   const BONES = { head, torso, hips, sword, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
     armUpR: arms[0].sh, armLoR: arms[0].el, armUpL: arms[1].sh, armLoL: arms[1].el };
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
-  const bow = grp(root, 0, 0, 0);   // positioned at the left hand each frame, faces the aim
-  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0.38, 0.02), new THREE.Vector3(0, 0, 0.06), new THREE.Vector3(0, -0.38, 0.02), new THREE.Vector3(0, -0.72, -0.12)]);
-  mesh(new THREE.TubeGeometry(curve, 24, 0.022, 6), mats.wood, bow);
-  mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 8), mats.leather, bow, 0, 0, 0.06);
-  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.03, 8, 6), mats.trim, bow, 0, s * 0.72, -0.12);
+  const bow = grp(root, 0, 0, 0);   // positioned at the left hand each frame, faces the aim; limbs come from the bow registry
+  const TIP = [0.72, -0.12];       // upper string tip [y, z] of the equipped bow (lower tip mirrors it)
   const strGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0, -0.12), new THREE.Vector3(0, -0.72, -0.12)]);
+  // stowed bow: across the back while it isn't drawn (same model, its own resting string)
+  const bowBackO = grp(torso, 0.02, 0.33, -0.3); bowBackO.rotation.z = 0.8; const bowBack = grp(bowBackO, 0, 0, 0); bowBack.rotation.y = Math.PI / 2;
+  const backStrGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, -0.72, -0.12)]);
+  bowBack.add(new THREE.Line(backStrGeo, new THREE.LineBasicMaterial({ color: '#d8ccb0' })));
+  BONES.bow = bow; BONES.bowBack = bowBack;
   const str = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: '#e8dcc0' })); bow.add(str);
   // the line is 1 px; two thin strands make the string readable at game zoom (they also carry the perfect flash)
   const strandGeo = new THREE.CylinderGeometry(0.009, 0.009, 1, 4).translate(0, 0.5, 0), strandMat = new THREE.MeshBasicMaterial({ color: '#e8dcc0' });
@@ -335,7 +337,7 @@ export function buildKnight() {
   const hL = new THREE.Vector3(), hR = new THREE.Vector3(), restNock = new THREE.Vector3(0, 0, -0.12), grip = new THREE.Vector3(0, 0, 0.06), tmpQ = new THREE.Vector3();
   function placeBow(st) {
     const a = S.aimBlend, show = (a > 0.04 || S.rel > 0) && !S.rollHide;
-    bow.visible = show; if (!show) { arrow.visible = false; return; }
+    bow.visible = show; bowBackO.visible = !show; if (!show) { arrow.visible = false; return; }
     root.updateMatrixWorld(true);
     arms[1].el.localToWorld(hL.set(0, -0.34, 0.02)); arms[0].el.localToWorld(hR.set(0, -0.3, 0));
     root.worldToLocal(hL);
@@ -346,11 +348,11 @@ export function buildKnight() {
     const nock = bow.worldToLocal(hR.clone());
     const sp = strGeo.attributes.position;
     if (S.rel > 0) {   // string snaps forward past rest and quivers
-      const k = 1 - Math.min(1, S.rel); sp.setXYZ(1, 0, 0, -0.12 + Math.sin(S.rel * 58) * 0.09 * k * k);
+      const k = 1 - Math.min(1, S.rel); sp.setXYZ(1, 0, 0, TIP[1] + Math.sin(S.rel * 58) * 0.09 * k * k);
       arrow.visible = false;
     } else {
       const holding = a > 0.6 && st.canFire, t = holding ? 1 : 0;
-      tmpQ.copy(restNock).lerp(nock, t); sp.setXYZ(1, tmpQ.x, tmpQ.y, Math.min(tmpQ.z, -0.05));
+      tmpQ.copy(restNock).lerp(nock, t); sp.setXYZ(1, tmpQ.x, tmpQ.y, Math.min(tmpQ.z, TIP[1] + 0.07));
       arrow.visible = holding && nock.z < 0.1;
       arrow.position.copy(tmpQ); arrow.lookAt(bow.localToWorld(grip.clone()));
     }
@@ -650,6 +652,12 @@ export function buildKnight() {
     { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; const pst = S.plStretch || 0; body.scale.set(1 + sq - dkz * 0.4 - pst * 0.5, 1 - sq - dkz * 0.3 + pst, 1 + sq + dkz - pst * 0.5); }
     if (a > 0.01 && !S.rollHide && !st.plunge && !(st.atk && a <= 0.5)) archerIK(st, a, d, rel);
     groundFeet(st);
+    if (flaps.length) {
+      const hx = [legs[0].hip.rotation.x, legs[1].hip.rotation.x], fwd = Math.min(0, ...hx), back = Math.max(0, ...hx), k = 1 - Math.exp(-16 * dt), sway = Math.sin(performance.now() * 0.003) * 0.03;
+      S.flapF = lerp(S.flapF || 0, clamp(fwd * 0.92 - 0.04 - hips.rotation.x, -1.1, 0.25) + sway, k);
+      S.flapB = lerp(S.flapB || 0, clamp(back * 0.92 + 0.05 + (st.speed || 0) * 0.04 - hips.rotation.x, -0.25, 1.1) - sway, k);
+      for (const f of flaps) f.rotation.x = f.userData.flap === 'front' ? S.flapF : S.flapB;
+    }
     placeBow(st);
     if (st.ground != null) { S.groundY = st.ground; const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
@@ -672,19 +680,27 @@ export function buildKnight() {
     for (let i = 0; i < src.length && i < G2.list.length; i++) { const a = src[i], b = G2.list[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); b.visible = a.visible && !a.isLine && !a.isSprite && !a.userData.sil; }
     G2.g.visible = true; G2.t = 0.3;
   }
-  function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.2 * Math.pow(Math.max(0, G2.t / 0.3), 1.6); } }
+  function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.1 * Math.pow(Math.max(0, G2.t / 0.3), 1.6); } }
   // ---- armour slots ----
-  const look = {}, slotBoxes = {};
+  const look = {}, slotBoxes = {}, flaps = [], SLOT_KEYS = [...Object.keys(SLOTS), 'weapon', 'bow'];
   function buildSlot(slot, variant) {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
     slotBoxes[slot] = [];
-    const vs = SLOTS[slot].variants, V = vs[variant] || Object.values(vs)[0];
-    V.build({ m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; } });
-    if (slot === 'back') capeMesh.visible = !!V.cape;
+    const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants, V = vs[variant] || Object.values(vs)[0];
+    const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; } };
+    if (slot === 'weapon') { V.build(c, c.at('sword')); bladeTip.position.y = V.tip || 1.18; }
+    else if (slot === 'bow') {
+      V.build(c, c.at('bow')); V.build(c, c.at('bowBack'));
+      TIP[0] = V.tips[0]; TIP[1] = V.tips[1]; restNock.set(0, 0, TIP[1]);
+      const sp = strGeo.attributes.position; sp.setXYZ(0, 0, TIP[0], TIP[1]); sp.setXYZ(1, 0, 0, TIP[1]); sp.setXYZ(2, 0, -TIP[0], TIP[1]); sp.needsUpdate = true; updStrands(sp);
+      const bp = backStrGeo.attributes.position; bp.setXYZ(0, 0, TIP[0], TIP[1]); bp.setXYZ(1, 0, -TIP[0], TIP[1]); bp.needsUpdate = true;
+    } else V.build(c);
+    if (slot === 'body') capeMesh.visible = !!V.cape;
+    flaps.length = 0; root.traverse(o => { if (o.userData.flap) flaps.push(o); });
   }
   function equip(nl = {}) {
     let built = false;
-    for (const k of Object.keys(SLOTS)) { const want = nl[k] || look[k] || DEFAULT_LOOK[k]; if (want !== look[k] || !slotBoxes[k]) { look[k] = want; buildSlot(k, want); built = true; } }
+    for (const k of SLOT_KEYS) { const want = nl[k] || look[k] || DEFAULT_LOOK[k]; if (want !== look[k] || !slotBoxes[k]) { look[k] = want; buildSlot(k, want); built = true; } }
     const th = nl.theme || look.theme || DEFAULT_LOOK.theme;
     if (th !== look.theme) { look.theme = th; const T2 = applyTheme(mats, th); S.aura = T2.aura; capeMat.map = capeTexture(T2); capeMat.needsUpdate = true; for (const G2 of ghosts) G2.gm.color.set(T2.aura); }
     if (built) { addTwins(); rebuildGhosts(); for (const m of Object.values(mats)) { /* keep ghost-mode transparency in sync */ } }
