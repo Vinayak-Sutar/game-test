@@ -6,7 +6,7 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 ## Controls (PC)
 - **Move** WASD · **Strike** left click (3-hit combo, hold = charged spin; steer swings mid-attack with WASD)
 - **Bow** tap right click = quick shot (a fast snap draw, works anywhere, no target needed) · hold = draw (a thin aim line on the ground; its cone closes as the draw fills and it stops on whatever you'd hit); release when the string flashes white = perfect shot (×1.7, pierces 2). Hovering an enemy aims at it. Bow taps during a swing are buffered and cancel its recovery · **Elements** 1–4
-- **Jump** Space — in the air: click = **plunge** (stall at the apex with the sword overhead, dive blade-first, kneel into a shockwave that cracks the ground; damage grows with the fall height; dash cancels the landing), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
+- **Jump** Space — in the air: click = **plunge** (reverse-grip down-thrust: hands lift at the apex, drive straight down blade-first, kneel into a shockwave that cracks the ground; damage grows with the fall height; dash cancels the landing), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
 - **Dash** Shift · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
 - Touch: left thumb moves, **Strike**, **Jump**, **Dash** buttons, right stick: drag to aim and draw, hold still to draw at the nearest target, tap = quick shot (straight ahead if nothing is near). Gamepad: sticks, X strike, A jump, B dash, RT bow.
 

@@ -181,7 +181,6 @@ export function createPlayer(G) {
       if (L.t >= PL_RISE) { L.ph = 'fall'; L.t = 0; L.h0 = Math.max(L.h0, P.h); P.vy = -9; sfx('whoosh'); G.shake(0.06); }
     } else if (L.ph === 'fall') {
       P.vy = Math.max(P.vy - 120 * dt, -34);
-      if ((L.gt = (L.gt || 0) - dt) <= 0) { L.gt = 0.05; knight.afterimage(); }
       if (Math.random() < 0.7) particles.add.spawn({ x: P.x + (Math.random() - 0.5) * 0.6, y: P.y + 0.4 + Math.random() * 1.4, z: P.z + (Math.random() - 0.5) * 0.6, vy: 6, drag: 2, life: 0.18, size: 0.05, a: 0.7, col: new THREE.Color('#fff0d8') });   // speed streaks rushing up
     } else if (L.ph === 'land') {
       if (L.t >= PL_LAND) P.plunge = null;

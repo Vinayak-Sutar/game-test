@@ -137,7 +137,7 @@ export function buildKnight() {
     return { sh, el };
   });
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
-  const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35;
+  const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone();
   { const bl = new THREE.CylinderGeometry(0.014, 0.06, 1.08, 4, 1); bl.rotateY(Math.PI / 4); bl.scale(1, 1, 0.32); bl.translate(0, 0.68, 0); mesh(bl, mats.blade, sword);
     mesh(new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.trim, sword, 0, 0.12, 0); mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 6), mats.leather, sword, 0, 0.03, 0); mesh(new THREE.SphereGeometry(0.035, 6, 4), mats.trim, sword, 0, -0.06, 0); }
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
@@ -404,30 +404,42 @@ export function buildKnight() {
     } else head.rotation.y = 0;
     // --- plunge: apex wind-up (sword overhead, knees tucked, leaning back) → dive (blade straight down,
     // body stretched and pitched forward) → impact (kneel, sword planted) → pull the sword out and rise ---
-    S.plTilt = 0; S.plStretch = 0;
+    // --- plunge: a straight down-thrust, reverse grip, blade pointing at the ground the whole time (no arcs,
+    // no flips). Apex: both hands lift to the face, knees tuck. Dive: hands drive straight down, legs extend,
+    // body stretches. Impact: kneel with the blade planted. Recovery: pull it out, flip the grip back, rise.
+    S.plTilt = 0; S.plStretch = 0; sword.quaternion.copy(swordQ0);
     if (st.plunge) {
       const pl = st.plunge, t = pl.t;
-      //            torsoX  armR.x armR.y  elR    armL.x armL.y  elL    hipF   kneeF  hipB   kneeB  headX  hipsDY  tilt
-      const RISE = [-0.34, -2.95, 0.22, -0.35, -2.8, -0.5, -0.6, -1.35, 1.95, -0.85, 1.75, 0.3, 0.0, -0.22];
-      const FALL = [0.32, -0.28, 0.1, -0.04, -0.42, -0.55, -0.6, 0.18, 0.22, 0.02, 0.5, 0.42, 0.0, 0.2];
-      const LAND = [0.62, -0.6, 0.12, -0.12, -0.7, -0.5, -0.62, -1.3, 1.6, 0.6, 1.75, 0.35, -0.44, 0.06];
+      //            torsoX hipF   kneeF  hipB   kneeB  headX  hipsDY  handY  handZ
+      const RISE = [0.12, -1.35, 1.95, -0.95, 1.8, 0.4, 0.0, 1.78, 0.34];
+      const FALL = [0.22, -0.25, 0.45, -0.1, 0.6, 0.45, 0.0, 0.98, 0.36];
+      const LAND = [0.55, -1.3, 1.6, 0.6, 1.75, 0.4, -0.44, 0.66, 0.5];
       const mixA = (A, B, k) => A.map((v, i) => v + (B[i] - v) * k);
-      let Q = RISE, w = 1;
-      if (pl.ph === 'rise') { w = easeOut(Math.min(1, t / 0.09)); S.plStretch = -0.06 * w; }
-      else if (pl.ph === 'fall') { const k = easeOut(Math.min(1, t / 0.07)); Q = mixA(RISE, FALL, k); S.plStretch = 0.14 * k; trailOn = true; mats.blade.emissive.set('#fff0d8').multiplyScalar(0.9); }
+      let Q = RISE, w = 1, grip = 1;
+      if (pl.ph === 'rise') { w = easeOut(Math.min(1, t / 0.1)); S.plStretch = -0.05 * w; }   // grip is reversed from the first frame: the blade never sweeps
+      else if (pl.ph === 'fall') { const k = easeOut(Math.min(1, t / 0.06)); Q = mixA(RISE, FALL, k); S.plStretch = 0.13 * k; trailOn = true; mats.blade.emissive.set('#fff0d8').multiplyScalar(0.9); }
       else {
         const k = t / 0.42;
-        Q = k < 0.07 ? mixA(FALL, LAND, easeOut(k / 0.07)) : LAND;
-        if (k > 0.55) { const r = easeInOut(Math.min(1, (k - 0.55) / 0.45)); Q = Q.slice(); Q[1] -= 0.5 * Math.sin(r * Math.PI); w = 1 - r; }   // yank the sword up out of the ground while rising
+        Q = k < 0.06 ? mixA(FALL, LAND, easeOut(k / 0.06)) : LAND;
+        if (k > 0.55) { const r = sm(Math.min(1, (k - 0.55) / 0.45)); Q = Q.slice(); Q[7] += 0.5 * Math.sin(r * Math.PI * 0.5); w = 1 - r; grip = 1 - sm(Math.min(1, (k - 0.55) / 0.3)); }   // pull the blade up, then settle
         mats.blade.emissive.set('#ffd9a8').multiplyScalar(Math.max(0, 0.8 - k * 2));
       }
       const L = (o, key, v) => { o[key] = lerp(o[key], v, w); };
-      L(torso.rotation, 'x', Q[0]); torso.rotation.y *= 1 - w; L(head.rotation, 'x', Q[11]);
-      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, Q[1], w), lerp(arms[0].sh.rotation.y, Q[2], w), lerp(arms[0].sh.rotation.z, 0, w)); L(arms[0].el.rotation, 'x', Q[3]);
-      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, Q[4], w), lerp(arms[1].sh.rotation.y, Q[5], w), lerp(arms[1].sh.rotation.z, 0.1, w)); L(arms[1].el.rotation, 'x', Q[6]);
-      L(legs[1].hip.rotation, 'x', Q[7]); L(legs[1].knee.rotation, 'x', Q[8]); L(legs[0].hip.rotation, 'x', Q[9]); L(legs[0].knee.rotation, 'x', Q[10]);
-      for (const G2 of legs) { G2.hip.rotation.z *= 1 - w; L(G2.ankle.rotation, 'x', pl.ph === 'land' ? -(G2.hip.rotation.x + G2.knee.rotation.x) * 0.9 : 0.35); }
-      hips.position.y += Q[12] * w; S.plTilt = Q[13] * w;
+      L(torso.rotation, 'x', Q[0]); torso.rotation.y *= 1 - w; L(head.rotation, 'x', Q[5]); head.rotation.y *= 1 - w;
+      L(legs[1].hip.rotation, 'x', Q[1]); L(legs[1].knee.rotation, 'x', Q[2]); L(legs[0].hip.rotation, 'x', Q[3]); L(legs[0].knee.rotation, 'x', Q[4]);
+      for (const G2 of legs) { G2.hip.rotation.z *= 1 - w; L(G2.ankle.rotation, 'x', pl.ph === 'land' ? -(G2.hip.rotation.x + G2.knee.rotation.x) * 0.9 : 0.3); }
+      hips.position.y += Q[6] * w;
+      // arms by IK: both hands on the hilt, centred in front of the body, moving on a straight vertical line
+      root.updateMatrixWorld(true);
+      const H = root.localToWorld(aHd.set(0, Q[7] + (pl.ph === 'land' ? Q[6] * 0 : 0), Q[8]));
+      const H2 = aHb.copy(H).addScaledVector(UPV, 0.11);
+      const pR = root.localToWorld(aPole.set(-0.75, Q[7] + 0.2, -0.15)); solveArm(arms[0], H, pR, 0.32, 0.3, w);
+      const pL = root.localToWorld(aT1.set(0.75, Q[7] + 0.2, -0.15)); solveArm(arms[1], H2, pL, 0.32, 0.34, w);
+      // reverse grip: turn the blade to point straight down (slightly forward), whatever the forearm does
+      arms[0].el.updateMatrixWorld(true); arms[0].el.getWorldQuaternion(kQ);
+      aT2.set(Math.sin(root.rotation.y) * 0.1, -1, Math.cos(root.rotation.y) * 0.1).normalize();
+      const want = new THREE.Quaternion().setFromUnitVectors(UPV, aT2);
+      sword.quaternion.slerp(kQ.invert().multiply(want), grip);
       sword.visible = true;
     }
     // --- dash: low lean, long stride, arms swept back, stretched along the motion ---
