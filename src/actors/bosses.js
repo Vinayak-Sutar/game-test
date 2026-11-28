@@ -301,7 +301,7 @@ export function createBosses(G) {
     // lava pools: hurt unless crusted over by frost
     for (let i = pools.length - 1; i >= 0; i--) { const p = pools[i]; p.t -= dt; p.tick -= dt; if (p.t <= 0) { scene.remove(p.m); pools.splice(i, 1); continue; }
       p.m.material.opacity = Math.min(0.95, p.t); if (!p.cooled) p.m.material.emissiveIntensity = 1.8 + Math.sin(performance.now() * 0.004 + p.x) * 0.6; if (!p.cooled && Math.random() < dt * 3) particles.add.spawn({ x: p.x + (Math.random() - 0.5) * p.r, y: p.m.position.y, z: p.z + (Math.random() - 0.5) * p.r, vy: 1, life: 0.6, size: 0.07, col: new THREE.Color('#ffb04a') });
-      if (!p.cooled && p.tick <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < p.r && P.rollT <= 0) { p.tick = 0.5; G.hurtPlayer(7, p.x, p.z); } }
+      if (!p.cooled && p.tick <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < p.r && P.dashT <= 0) { p.tick = 0.5; G.hurtPlayer(7, p.x, p.z); } }
     if (!B) return;
     const b = B, M = b.M;
     if (b.dead) { b.deathT -= dt; M.g.scale.setScalar(Math.max(0.01, b.deathT / 2.6)); M.g.rotation.y += dt * 2; if (b.deathT <= 0) { scene.remove(M.g); B = null; bar().hidden = true; } return; }

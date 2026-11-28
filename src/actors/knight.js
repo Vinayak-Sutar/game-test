@@ -298,6 +298,14 @@ export function buildKnight() {
       root.rotation.y = st.yaw + spin;
       mats.blade.emissive.set(st.trailCol || '#fff0d8').multiplyScalar(glow * 0.9);
     } else head.rotation.y = 0;
+    // --- dash: low lean, long stride, arms swept back, stretched along the motion ---
+    const dsh = st.dash > 0 ? Math.sin(Math.min(1, st.dash * 1.25) * Math.PI * 0.5) * (1 - Math.max(0, st.dash - 0.7) / 0.3) : 0;
+    if (dsh > 0) {
+      torso.rotation.x += 0.55 * dsh; head.rotation.x -= 0.25 * dsh; hips.position.y -= 0.14 * dsh;
+      legs[1].hip.rotation.x = lerp(legs[1].hip.rotation.x, -0.95, dsh); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.6, dsh);
+      legs[0].hip.rotation.x = lerp(legs[0].hip.rotation.x, 0.85, dsh); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.9, dsh);
+      for (const A of arms) { A.sh.rotation.x = lerp(A.sh.rotation.x, 0.9, dsh); A.el.rotation.x = lerp(A.el.rotation.x, -0.3, dsh); }
+    }
     // --- hurt: snap back from the hit ---
     if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
     // --- roll: crouch (anticipation) → tucked forward somersault around the centre → land and rise ---
@@ -315,10 +323,23 @@ export function buildKnight() {
       S.rollHide = tk > 0.3;
     } else S.rollHide = false;
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
-    body.scale.set(1 + (st.squash || 0), 1 - (st.squash || 0), 1 + (st.squash || 0));
+    { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; body.scale.set(1 + sq - dkz * 0.4, 1 - sq - dkz * 0.3, 1 + sq + dkz); }
     placeBow(st);
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
-    updTrail(dt, trailOn, st.trailCol);
+    updTrail(dt, trailOn, st.trailCol); updGhosts(dt);
   }
-  return { root, capeMesh, trailMesh, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
+  const ghostGroup = new THREE.Group(), src = []; root.traverse(o => src.push(o));
+  const ghosts = Array.from({ length: 5 }, () => {
+    const gm = new THREE.MeshBasicMaterial({ color: '#c8582a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const g = root.clone(true), list = []; g.traverse(o => { list.push(o); if (o.isMesh) { o.material = gm; o.castShadow = false; o.receiveShadow = false; } });
+    g.visible = false; ghostGroup.add(g); return { g, list, gm, t: 0 };
+  });
+  let gi = 0;
+  function afterimage() {
+    const G2 = ghosts[gi++ % ghosts.length];
+    for (let i = 0; i < src.length && i < G2.list.length; i++) { const a = src[i], b = G2.list[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); b.visible = a.visible && !a.isLine && !a.isSprite; }
+    G2.g.visible = true; G2.t = 0.26;
+  }
+  function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.28 * Math.max(0, G2.t / 0.26); } }
+  return { root, capeMesh, trailMesh, ghostGroup, afterimage, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
 }

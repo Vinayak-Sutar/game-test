@@ -17,7 +17,7 @@ import { buildParticles } from './render/particles.js';
 import { buildPost } from './render/post.js';
 import { buildKnight, ELEM } from './actors/knight.js';
 import { createPlayer } from './actors/player.js';
-import { createFX, createTelegraphs } from './actors/fx.js';
+import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
 import { createEnemies } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { buildDevPanel } from './ui/devpanel.js';
@@ -94,7 +94,7 @@ const treeSpots = [], rockSpots = [], fernSpots = [];
 }
 const grassAvoid = (x, z) => G.colliders.some(c => !c.tree && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.25) ** 2);
 
-const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh, knight.trailMesh);
+const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh, knight.trailMesh, knight.ghostGroup);
 const player = createPlayer(Object.assign(G, {
   knight,
   hitstop: t => { hitstopT = Math.max(hitstopT, t); },
@@ -104,9 +104,9 @@ const player = createPlayer(Object.assign(G, {
   trail: () => {},
 }));
 const P = player.P;
-G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
+G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
 G.onArrowLand = (x, z, el) => G.bosses.arrowLand(x, z, el);
-function startBoss(kind) { G.enemies.clear(); player.teleport(86, 44.5); P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
+function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
 G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
@@ -319,7 +319,7 @@ function readIntent() {
   if (input.touch) {
     if (input.aimStick.on && input.aimStick.drag) { const ax = input.aimStick.x, ay = input.aimStick.y; out.aim = { x: P.x + (rx * ax - fx * ay) * 10, z: P.z + (rz * ax - fz * ay) * 10 }; out.aimHold = true; }
     out.drawHeld = input.aimStick.on && input.aimStick.drag;
-    if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) { out.aim = { x: best.x, z: best.z }; out.fire = true; } }
+    if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) { out.aim = { x: best.x, z: best.z }; out.fire = true; } }
     if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
   } else if (gAim) { out.aim = { x: P.x + (rx * gAim[0] - fx * gAim[1]) * 10, z: P.z + (rz * gAim[0] - fz * gAim[1]) * 10 }; out.drawHeld = gDraw; out.aimHold = true; }
   else {
@@ -389,4 +389,4 @@ player.teleport(80, 118); camT.set(80, 3, 108);
 applyLook(); setGhost(!!S.ghost);
 ready.then(() => { $('#loading').hidden = true; $('#bPlay').disabled = false; }).catch(e => { console.error(e); $('#loading').textContent = 'Could not load assets: ' + e.message; });
 requestAnimationFrame(frame);
-window.__S = { get P() { return P; }, S, world, ZONES, G, spawn: k => spawnWave(k), boss: k => startBoss(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };
+window.__S = { get P() { return P; }, get arrows() { return player.arrows; }, S, world, ZONES, G, spawn: k => spawnWave(k), boss: k => startBoss(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };

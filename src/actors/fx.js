@@ -73,3 +73,23 @@ export function createTelegraphs(scene) {
     update(dt) { for (let i = list.length - 1; i >= 0; i--) { const t = list[i]; t.t += dt; t.m.material.uniforms.uFill.value = Math.min(1, t.t / t.dur); if (t.t >= t.dur || t.kill) { scene.remove(t.m); t.m.material.dispose(); list.splice(i, 1); } } },
   };
 }
+
+// Bow charge ring at the Knight's feet. state: 0 drawing, 1 perfect window, 2 over-held.
+export function createChargeRing(scene) {
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uP: { value: 0 }, uS: { value: 0 }, uT: { value: 0 }, uA: { value: 0 } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uP, uS, uT, uA; varying vec2 vP;
+      void main(){ float r = length(vP); if (r < 0.78 || r > 1.0) discard;
+        float ang = atan(vP.x, -vP.y) / 6.2831853 + 0.5; float on = step(ang, uP);
+        vec3 c = uS > 1.5 ? vec3(0.8, 0.35, 0.15) : uS > 0.5 ? mix(vec3(1.0), vec3(1.0, 0.85, 0.5), 0.5 + 0.5 * sin(uT * 40.0)) : vec3(1.0, 0.62, 0.25);
+        float edge = smoothstep(0.78, 0.82, r) * (1.0 - smoothstep(0.96, 1.0, r));
+        float a = (on * (uS > 0.5 && uS < 1.5 ? 1.0 : 0.75) + (1.0 - on) * 0.12) * edge * uA;
+        gl_FragColor = vec4(c * (uS > 0.5 && uS < 1.5 ? 2.0 : 1.0), a); }` });
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.0, 1.0, 64).rotateX(-Math.PI / 2), mat); m.renderOrder = 4; m.frustumCulled = false; scene.add(m);
+  let A = 0, T = 0;
+  return { update(x, y, z, drawing, prog, st, dt) {
+    T += dt; A += ((drawing ? 1 : 0) - A) * Math.min(1, dt * 14); m.visible = A > 0.02;
+    m.position.set(x, y + 0.06, z); m.scale.setScalar(st === 1 ? 0.95 + Math.sin(T * 30) * 0.03 : 0.9);
+    mat.uniforms.uP.value = prog; mat.uniforms.uS.value = st; mat.uniforms.uT.value = T; mat.uniforms.uA.value = A;
+  } };
+}

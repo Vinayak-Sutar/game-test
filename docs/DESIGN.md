@@ -21,10 +21,10 @@ Current direction: *inspired by* Death's Door's combat and presentation — not 
 ## Combat loop (prototype)
 | Verb | Input (PC) | Notes |
 |---|---|---|
-| Sword combo | LMB tap ×3 | 3-hit chain, last hit is heavier. Each hit that connects refills **1 Ember charge**. |
+| Sword combo (steerable mid-swing with the move stick) | LMB tap ×3 | 3-hit chain, last hit is heavier. Each hit that connects refills **1 Ember charge**. |
 | Heavy swing | hold LMB, release | Wide arc, more damage and knockback. |
-| Bow | hold RMB, release | Unlimited (like the original). Perfect release on the flash. Element by 1–4. Optional experiment: *Limited arrows* (melee hits refill 4 Ember charges). |
-| Roll | Space / Shift | Invulnerable during the roll. |
+| Bow | hold RMB, release | Unlimited. Charge ring at the feet fills; release while it flashes white (0.2 s window) = perfect: ×1.7 damage, pierces 2 enemies. Element by 1–4. Optional experiment: *Limited arrows* (melee hits refill 4 Ember charges). |
+| Dash | Space / Shift | Short invulnerable burst (0.2 s) with ember afterimages; cancels attack recovery. |
 | Deflect | swing into a projectile | Sends it back. |
 
 The *melee fuels ranged* loop is kept as an optional experiment (dev panel → Limited arrows); default is free arrows.

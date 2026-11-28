@@ -4,7 +4,7 @@ import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 
-const DRAW_T = 0.55, PERFECT_WIN = 0.18, SPEED = 5.2, MAX_CHARGES = 4, ROLL_T = 0.42, ROLL_IFRAMES = 0.32, BUFFER = 0.25;
+const DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
 // phases in seconds: [wind-up, strike, recovery]; range, half-arc, damage, knockback, smear arc (a0→a1), roll (vertical arc)
 const SWING = {
   1: { t: [0.09, 0.08, 0.26], range: 2.3, arc: 2.6, dmg: 12, knock: 3, a: [-1.4, 1.3], roll: 0, step: 0.5 },
@@ -15,8 +15,8 @@ const SWING = {
 
 export function createPlayer(G) {
   const { world, knight, particles, scene } = G;
-  const P = { x: 80, z: 116, y: 2, vx: 0, vz: 0, yaw: Math.PI, aimYaw: Math.PI, ax: 80, az: 110, draw: 0, fullT: 0, drawing: false, rollT: 0, rollCd: 0, inv: 0, elem: 0, hp: 100, max: 100, ghost: false, squash: 0, whip: 0, fireCd: 0, move: 0,
-    charges: MAX_CHARGES, atk: null, queued: false, holdT: 0, chargeT: 0, downT: 0, hurtT: 0, buf: 0, landed: false, relT: 0 };
+  const P = { x: 80, z: 116, y: 2, vx: 0, vz: 0, yaw: Math.PI, aimYaw: Math.PI, ax: 80, az: 110, draw: 0, fullT: 0, drawing: false, dashT: 0, dashCd: 0, inv: 0, elem: 0, hp: 100, max: 100, ghost: false, squash: 0, whip: 0, fireCd: 0, move: 0,
+    charges: MAX_CHARGES, atk: null, queued: false, holdT: 0, chargeT: 0, downT: 0, hurtT: 0, buf: 0, relT: 0, ghostT: 0, mvYaw: 0, moveIn: false };
   const arrows = [];
   const arrowGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.8, 4).rotateX(Math.PI / 2), tipGeo = new THREE.ConeGeometry(0.035, 0.12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.44);
   const shaftMat = new THREE.MeshStandardMaterial({ color: '#6a4a2a', roughness: 0.7, flatShading: true });
@@ -34,7 +34,7 @@ export function createPlayer(G) {
   function spawnArrow(perfect) {
     const g = new THREE.Group(), shaft = new THREE.Mesh(arrowGeo, shaftMat), tip = new THREE.Mesh(tipGeo, tipMats[P.elem]); g.add(shaft, tip); shaft.castShadow = true; scene.add(g);
     const sp = (perfect ? 44 : lerp(22, 36, P.draw)), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
-    arrows.push({ g, x: P.x + dx * 0.6, y: P.y + 1.38, z: P.z + dz * 0.6, vx: dx * sp, vy: 0.6, vz: dz * sp, el: P.elem, perfect, dmg: Math.round(lerp(10, 26, P.draw) * (perfect ? 1.7 : 1)), life: 2.2, stuck: 0 });
+    arrows.push({ g, x: P.x + dx * 0.6, y: P.y + 1.38, z: P.z + dz * 0.6, vx: dx * sp, vy: 0.6, vz: dz * sp, el: P.elem, perfect, pierce: perfect ? 2 : 0, dmg: Math.round(lerp(10, 26, P.draw) * (perfect ? 1.7 : 1)), life: 2.2, stuck: 0 });
   }
   function elemFx(x, y, z, el, big) {
     const col = ELEM[el].col;
@@ -59,10 +59,11 @@ export function createPlayer(G) {
       if (Math.random() < 0.6) particles.add.spawn({ x: a.x, y: a.y, z: a.z, life: 0.25, size: a.perfect ? 0.14 : 0.08, col: new THREE.Color(ELEM[a.el].col), a: 0.8, drag: 4 });
       if (G.bosses && G.bosses.arrowNear(a.x, a.y, a.z, a.el)) { scene.remove(a.g); arrows.splice(i, 1); continue; }
       let hit = null;
-      for (const t of targets()) { const dx = a.x - t.x, dz = a.z - t.z; if (dx * dx + dz * dz < t.r * t.r && a.y > t.y - 0.2 && a.y < t.y + t.h + 0.3) { hit = t; break; } }
+      for (const t of targets()) { if (a.passed && a.passed.has(t.ref)) continue; const dx = a.x - t.x, dz = a.z - t.z; if (dx * dx + dz * dz < t.r * t.r && a.y > t.y - 0.2 && a.y < t.y + t.h + 0.3) { hit = t; break; } }
       if (hit) {
         hit.hit(a.dmg, a.vx, a.vz, a.perfect ? 6 : 2.5, a); elemFx(a.x, a.y, a.z, a.el, a.perfect);
         G.hitstop(a.perfect ? 0.085 : 0.035); G.shake(a.perfect ? 0.35 : 0.14); sfx('hit', a.perfect);
+        if (a.perfect && hit.enemy && a.pierce > 0) { a.pierce--; (a.passed = a.passed || new Set()).add(hit.ref); continue; }   // perfect arrows pierce
         a.stuck = hit.enemy ? 0.01 : 3; a.vx = a.vz = a.vy = 0; continue;
       }
       let block = a.y < world.heightAt(a.x, a.z);
@@ -75,7 +76,7 @@ export function createPlayer(G) {
   /* ---------- sword ---------- */
   function startSwing(kind) {
     const S = SWING[kind]; P.atk = { kind, t: 0, ph: 0, hit: new Set(), S, smeared: false, charge: 0 };
-    const aimYaw = Math.atan2(P.ax - P.x, P.az - P.z); let best = null, score = 1e9;
+    const aimYaw = P.moveIn ? P.mvYaw : Math.atan2(P.ax - P.x, P.az - P.z); let best = null, score = 1e9;
     if (G.enemies) for (const e of G.enemies.list) {
       if (e.dead) continue; const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz), off = Math.abs(angDiff(Math.atan2(dx, dz), aimYaw));
       if (d < 4.2 && off < 1.25) { const sc = d + off * 2; if (sc < score) { score = sc; best = { e, d, yaw: Math.atan2(dx, dz) }; } }
@@ -107,11 +108,11 @@ export function createPlayer(G) {
     // input: press = light attack / queue combo; hold from idle = charge heavy
     if (inp.attackPress) P.buf = BUFFER;
     if (P.buf > 0) {
-      if (!P.atk && P.rollT <= 0) startSwing(1);
+      if (!P.atk && P.dashT <= 0) startSwing(1);
       else if (P.atk && P.atk.kind !== 'heavy' && P.atk.kind !== 3 && !P.atk.charging) { P.queued = true; P.buf = 0; }
     }
     P.downT = inp.attackHeld ? P.downT + dt : 0;
-    if (inp.attackHeld && P.downT > 0.32 && (!P.atk || (P.atk.ph >= 2 && !P.queued)) && P.rollT <= 0) {
+    if (inp.attackHeld && P.downT > 0.32 && (!P.atk || (P.atk.ph >= 2 && !P.queued)) && P.dashT <= 0) {
       if (!P.atk || P.atk.kind !== 'heavy') { startSwing('heavy'); P.atk.charging = true; sfx('draw'); }
     }
     const A = P.atk; if (!A) return;
@@ -122,6 +123,7 @@ export function createPlayer(G) {
       return;
     }
     A.t += dt; const [w, s, r] = A.S.t;
+    if (P.moveIn && A.ph < 1.75) P.yaw += angDiff(P.mvYaw, P.yaw) * (1 - Math.exp(-24 * dt));   // steer the swing
     A.ph = A.t < w ? A.t / w : A.t < w + s ? 1 + (A.t - w) / s : 2 + Math.min(1, (A.t - w - s) / r);
     if (A.ph >= 1 && !A.smeared) {
       A.smeared = true; const S = A.S, col = A.kind === 'heavy' ? ELEM[P.elem].col : '#ffe9c8';
@@ -161,28 +163,29 @@ export function createPlayer(G) {
   function update(dt, inp) {
     if (P.hp <= 0) { knight.update({ dt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: false, roll: 0 }); updArrows(dt); return; }
     if (inp.elem != null && inp.elem !== P.elem) { P.elem = inp.elem; sfx('ui'); }
-    P.rollCd = Math.max(0, P.rollCd - dt); P.relT = Math.max(0, P.relT - dt); P.inv = Math.max(0, P.inv - dt); P.fireCd = Math.max(0, P.fireCd - dt); P.hurtT = Math.max(0, P.hurtT - dt);
+    P.dashCd = Math.max(0, P.dashCd - dt); P.relT = Math.max(0, P.relT - dt); P.inv = Math.max(0, P.inv - dt); P.fireCd = Math.max(0, P.fireCd - dt); P.hurtT = Math.max(0, P.hurtT - dt);
     if (inp.aim) { P.ax = inp.aim.x; P.az = inp.aim.z; }
+    P.moveIn = Math.hypot(inp.mx, inp.mz) > 0.3; if (P.moveIn) P.mvYaw = Math.atan2(inp.mx, inp.mz);
     const want = Math.atan2(P.ax - P.x, P.az - P.z), loop = G.chargeLoop();
 
-    // roll (cancels attack recovery and bow draw)
-    if (inp.dash && P.rollCd <= 0 && P.rollT <= 0 && !(P.atk && P.atk.ph < 2 && !P.atk.charging)) {
+    // dash: a short burst with i-frames. Cancels attack recovery and the bow draw, not the strike itself.
+    if (inp.dash && P.dashCd <= 0 && P.dashT <= 0 && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging)) {
       let dx = inp.mx, dz = inp.mz; if (Math.hypot(dx, dz) < 0.1) { dx = Math.sin(P.yaw); dz = Math.cos(P.yaw); }
-      const l = Math.hypot(dx, dz); P.rollDir = [dx / l, dz / l]; P.rollT = ROLL_T; P.rollCd = 0.1; P.inv = ROLL_IFRAMES; P.whip = 1; P.squash = 0.1; P.atk = null; P.drawing = false; P.draw = 0; P.landed = false;
-      P.yaw = Math.atan2(dx, dz); sfx('dash'); particles.puff(P.x, P.y, P.z, 8, '#8a8478');
+      const l = Math.hypot(dx, dz); P.dashDir = [dx / l, dz / l]; P.dashT = DASH_T; P.dashCd = DASH_CD; P.inv = DASH_IFRAMES; P.whip = 1.4; P.squash = -0.05; P.atk = null; P.drawing = false; P.draw = 0; P.ghostT = 0;
+      P.yaw = Math.atan2(dx, dz); sfx('dash'); particles.puff(P.x, P.y, P.z, 8, '#8a8478', { s: 1.4 }); knight.afterimage();
     }
     P.buf = Math.max(0, P.buf - dt);
-    if (P.rollT <= 0) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
+    if (P.dashT <= 0) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
 
     // bow: costs an Ember charge when the charge loop is on
     const canShoot = !loop || P.charges >= 1;
-    if (inp.drawHeld && P.fireCd <= 0 && !P.atk && P.rollT <= 0) {
+    if (inp.drawHeld && P.fireCd <= 0 && !P.atk && P.dashT <= 0) {
       if (!P.drawing) { if (!canShoot) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; } else { P.drawing = true; P.draw = 0; P.fullT = 0; sfx('draw'); P.relT = 0;
         const hx = P.x + Math.sin(P.aimYaw) * 0.55, hz = P.z + Math.cos(P.aimYaw) * 0.55; particles.burst(hx, P.y + 1.45, hz, 10, ['#ffb050', '#ff7a2a', '#ffe2b8'], { s0: 0.3, s1: 1.4, up: 0.6, upR: 1, g: 1, size: 0.06, l1: 0.35 }); } }   // bow summoned in embers
       if (P.drawing) { const was = P.draw; P.draw = Math.min(1, P.draw + dt / DRAW_T); if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; } }
     } else if (P.drawing) {
       P.drawing = false;
-      if (P.draw > 0.15) { const perfect = P.draw >= 1 && P.fullT <= PERFECT_WIN; spawnArrow(perfect); if (loop) P.charges--; sfx('twang', P.draw); P.fireCd = 0.12; P.relT = 0.32; G.shake(perfect ? 0.12 : 0.04); P.squash = -0.06; }
+      if (P.draw > 0.15) { const perfect = P.draw >= 1 && P.fullT <= PERFECT_WIN; spawnArrow(perfect); if (perfect) { G.hitstop(0.05); G.flash(P.x + Math.sin(P.aimYaw), P.y + 1.4, P.z + Math.cos(P.aimYaw), '#fff2c8', 10, 0.25); particles.burst(P.x + Math.sin(P.aimYaw) * 0.8, P.y + 1.4, P.z + Math.cos(P.aimYaw) * 0.8, 14, ['#ffffff', '#ffe2b8', ELEM[P.elem].col], { s1: 5, up: 1, g: 2, size: 0.07 }); } if (loop) P.charges--; sfx('twang', P.draw); P.fireCd = 0.12; P.relT = 0.32; G.shake(perfect ? 0.12 : 0.04); P.squash = -0.06; }
       P.draw = 0; P.fullT = 0;
     }
     if (!inp.drawHeld) P.denied = false;
@@ -194,28 +197,28 @@ export function createPlayer(G) {
     const attacking = P.atk && (P.atk.ph < 2 || P.atk.charging);
     const sp = SPEED * (P.drawing ? 0.5 : 1) * (attacking ? 0.25 : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
     let tvx = inp.mx * sp, tvz = inp.mz * sp;
-    if (P.rollT > 0) {
-      P.rollT -= dt; const r = 1 - Math.max(0, P.rollT) / ROLL_T;
-      // burst out of the crouch, glide through the somersault, brake on landing
-      const v = r < 0.12 ? 9 : r < 0.82 ? 12.5 - (r - 0.12) * 7 : 4 * (1 - (r - 0.82) / 0.18);
-      P.vx = P.rollDir[0] * v; P.vz = P.rollDir[1] * v;
-      if (Math.random() < 0.5) particles.puff(P.x, P.y, P.z, 1, '#8a8478', { s: 0.5 });
-      if (r > 0.84 && !P.landed) { P.landed = true; P.squash = 0.16; particles.puff(P.x, P.y, P.z, 7, '#8a8478', { s: 1.2 }); sfx('thunk'); }
-      if (P.rollT <= 0) P.rollT = 0;
+    if (P.dashT > 0) {
+      P.dashT -= dt; const r = 1 - Math.max(0, P.dashT) / DASH_T, v = 21 * (1 - r * 0.7);   // explosive start, quick brake
+      P.vx = P.dashDir[0] * v; P.vz = P.dashDir[1] * v;
+      if ((P.ghostT -= dt) <= 0) { P.ghostT = 0.045; knight.afterimage(); }
+      if (Math.random() < 0.8) particles.add.spawn({ x: P.x, y: P.y + 0.3 + Math.random() * 1.2, z: P.z, vx: -P.dashDir[0] * 2, vz: -P.dashDir[1] * 2, vy: 0.3, drag: 3, life: 0.35, size: 0.07, col: new THREE.Color(Math.random() < 0.5 ? '#ff8a3d' : '#ffd27a') });
+      if (P.dashT <= 0) { P.dashT = 0; P.squash = 0.08; particles.puff(P.x, P.y, P.z, 4, '#8a8478', { s: 0.8 }); P.vx *= 0.35; P.vz *= 0.35; }
     }
     else { P.vx = damp(P.vx, tvx, 14, dt); P.vz = damp(P.vz, tvz, 14, dt); }
     const spd = Math.hypot(P.vx, P.vz);
     tryMove(P.x + P.vx * dt, P.z + P.vz * dt);
     const gy = world.heightAt(P.x, P.z); P.y = P.ghost ? Math.max(gy, 0) + 0.25 : damp(P.y, gy, 25, dt);
-    if (spd > 0.4 && !P.drawing && !P.atk && P.rollT <= 0) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
+    if (spd > 0.4 && !P.drawing && !P.atk && P.dashT <= 0) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
     if (P.drawing) P.yaw += angDiff(want, P.yaw) * (1 - Math.exp(-10 * dt));
     P.move = P.atk ? 0 : clamp(spd / SPEED, 0, 1.4);
     if (P.move > 0.5 && Math.random() < dt * 6 && !P.ghost) particles.puff(P.x, P.y, P.z, 1, '#8a8478', { s: 0.4 });
     P.squash = damp(P.squash, 0, 10, dt);
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
-    knight.update({ dt, move: P.move, speed: spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: P.rollT > 0 ? 1 - P.rollT / ROLL_T : 0, rel: P.relT > 0 ? 1 - P.relT / 0.32 : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
+    knight.update({ dt, move: P.move, speed: spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / 0.32 : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
+    // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
+    if (G.chargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);
     updArrows(dt);
   }
   function teleport(x, z) { P.x = x; P.z = z; P.y = world.heightAt(x, z); P.vx = P.vz = 0; knight.root.position.set(P.x, P.y, P.z); knight.root.updateMatrixWorld(true); knight.resetCape(); }
