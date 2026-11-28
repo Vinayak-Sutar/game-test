@@ -24,6 +24,7 @@ import { createElemental } from './actors/elemental.js';
 import { buildDevPanel } from './ui/devpanel.js';
 import { buildMap } from './ui/map.js';
 import './ui/fullscreen.js';
+import './ui/update.js';
 
 const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).

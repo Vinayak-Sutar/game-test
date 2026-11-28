@@ -1749,6 +1749,6 @@ window.__G={get P(){return P},get LVD(){return LVD},get enemies(){return enemies
  setLevel:i=>{LV=i;LVD=LEVELS[i];newGame()},setSkin:k=>{SAVE.skin=k;if(P)P.scarf=null},useTool,equip,openWheel,closeWheel,interact,nextLine,get sprouts(){return sprouts},get npcs(){return npcs},get caches(){return caches},SAVE,setTool:id=>{if(P){P.tool=id;buildToolBtn()}},get shard(){return shard},get hazards(){return hazards},completeLevel};
 }
 </script>
-<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('../sw.js',{scope:'../'}).catch(()=>{}))</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('../sw.js',{scope:'../',updateViaCache:'none'}).catch(()=>{}))</script>
 </body>
 </html>

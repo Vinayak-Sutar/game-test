@@ -22,6 +22,11 @@ Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: f
 ## Phone fullscreen
 iPhone/iPad: Safari → Share → *Add to Home Screen*, then launch from the Home Screen. Android: tap Fullscreen or install the app.
 
+## Updates (testing on a phone)
+The main menu shows the running build. **Check for updates** compares it with the build live on GitHub Pages (`version.json`); **Update now** / **Force refresh** clears the offline cache and reloads the new code. The app also checks quietly on launch and when it returns to the foreground.
+
+Before each commit run `node tools/stamp.mjs "short note"`. It writes the build id and gives every module URL a content hash in the import map, so phones never keep running stale modules.
+
 ## Layout
 - `index.html` — menu + HUD; `src/main.js` boots everything.
 - `src/logic/` — pure game logic (no Three.js), unit-tested with `npm test`.

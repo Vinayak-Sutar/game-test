@@ -21,4 +21,4 @@ for (const b of document.querySelectorAll('.bFull')) b.addEventListener('click',
 document.addEventListener('fullscreenchange', label); document.addEventListener('webkitfullscreenchange', label); label();
 if (IOS && !standalone() && !fsOK()) $('#fsMsg').textContent = 'Tip: Share, then "Add to Home Screen" to play fullscreen.';
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
