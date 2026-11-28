@@ -5,7 +5,7 @@ import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 import { createArchery } from './archery.js';
 
-const REL_T = 0.5, QUICK_POW = 0.4, QUICK_RATE = 3.6, STANCE_T = 1.1, DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
+const SPRINT_K = 1.48, REL_T = 0.5, QUICK_POW = 0.4, QUICK_RATE = 3.6, STANCE_T = 1.1, DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
 // phases in seconds: [wind-up, strike, recovery]; range, half-arc, damage, knockback, smear arc (a0→a1), roll (vertical arc)
 const SWING = {
   1: { t: [0.09, 0.08, 0.26], range: 2.3, arc: 2.6, dmg: 12, knock: 3, a: [-1.4, 1.3], roll: 0, step: 0.5 },
@@ -299,7 +299,9 @@ export function createPlayer(G) {
     // movement
     const attacking = P.atk && (P.atk.ph < 2 || P.atk.charging);
     const plg = P.plunge ? (P.plunge.ph === 'rise' ? 0.1 : P.plunge.ph === 'fall' ? 0.3 : P.plunge.t < 0.24 ? 0 : 0.45) : 1;
-    const sp = SPEED * plg * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
+    // sprint: hold Shift / B / the Dash button (a tap still dashes) while moving freely on the ground
+    P.sprinting = !!inp.sprint && Math.hypot(inp.mx, inp.mz) > 0.5 && !attacking && !P.drawing && !P.plunge && P.dashT <= 0 && !P.air && !inp.walk;
+    const sp = SPEED * plg * (P.sprinting ? SPRINT_K : 1) * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
     let tvx = inp.mx * sp, tvz = inp.mz * sp;
     if (P.dashT > 0) {
       P.dashT -= dt; const r = 1 - Math.max(0, P.dashT) / DASH_T, v = 21 * (1 - r * 0.7);   // explosive start, quick brake
@@ -341,6 +343,7 @@ export function createPlayer(G) {
     P.squash = damp(P.squash, 0, 10, dt);
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
+    if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long

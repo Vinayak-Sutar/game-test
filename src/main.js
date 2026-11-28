@@ -338,13 +338,15 @@ function readIntent() {
   let mx = 0, my = 0;
   if (input.down('w') || input.down('arrowup')) my += 1; if (input.down('s') || input.down('arrowdown')) my -= 1;
   if (input.down('d') || input.down('arrowright')) mx += 1; if (input.down('a') || input.down('arrowleft')) mx -= 1;
-  mx += input.move.x; my -= input.move.y;
+  // analog sticks (touch + gamepad): a light push walks, a full push runs (with a dead zone)
+  const curve = m => m < 0.12 ? 0 : m < 0.62 ? 0.17 + (m - 0.12) / 0.5 * 0.23 : Math.min(1, 0.4 + (m - 0.62) / 0.2 * 0.6);
+  { const tm = Math.hypot(input.move.x, input.move.y); if (tm > 0) { const k = curve(Math.min(1, tm)) / tm; mx += input.move.x * k; my -= input.move.y * k; } }
   const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false, gJump = false;
-  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed; gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
+  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, gm = Math.hypot(ax, ay); if (gm > 0.18) { const k = curve(Math.min(1, gm)) / gm; mx += ax * k; my -= ay * k; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed && !readIntent.gb; readIntent.gb = gp.buttons[1] && gp.buttons[1].pressed; /* B: press = dash, hold = sprint */ gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const gElev = gp ? ((gp.buttons[12] && gp.buttons[12].pressed ? 1 : 0) - (gp.buttons[13] && gp.buttons[13].pressed ? 1 : 0)) * 0.025 : 0;
   if (input.touch || !gp) readIntent.padAim = false;
-  const out = { elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
+  const out = { sprint: input.down('shift') || !!input.dashHeld || !!(gp && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
   const atkNow = (!input.touch && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
   out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow;

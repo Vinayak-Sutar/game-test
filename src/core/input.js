@@ -43,7 +43,7 @@ export function createInput(app) {
   stick($('#lzone'), $('#lstick i'), 56, (x, y) => { I.move.x = x; I.move.y = y; }, () => { I.move.x = I.move.y = 0; }, true);
   stick($('#aim'), $('#aim i'), 60, (x, y, start, mag) => { I.aimStick.on = true; if (start) { I.aimStick.drag = false; I.aimStick.held = false; I.aimStick.ey = 0; I.aimStick.t0 = performance.now(); } else if (I.aimStick.held) { I.aimStick.ey = -y; } else if (mag > 0.22) { I.aimStick.drag = true; I.aimStick.x = x; I.aimStick.y = y; } },
     () => { I.aimRelease = true; I.aimTap = !I.aimStick.drag && !I.aimStick.held; I.aimStick.on = false; I.aimStick.drag = false; I.aimStick.held = false; }, false);
-  $('#dashB').addEventListener('pointerdown', e => { e.preventDefault(); I.dashPress = true; });
+  { const b = $('#dashB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.dashPress = true; I.dashHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.dashHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }   // tap = dash, hold = sprint
   $('#jumpB').addEventListener('pointerdown', e => { e.preventDefault(); I.jumpPress = true; });
   { const b = $('#atkB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.atkHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.atkHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
 

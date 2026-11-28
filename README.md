@@ -7,13 +7,13 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **Move** WASD · **Strike** left click (3-hit combo, hold = charged spin; steer swings mid-attack with WASD)
 - **Bow** tap right click = quick shot (a fast snap draw, works anywhere, no target needed) · hold = draw (a thin aim line on the ground; its cone closes as the draw fills and it stops on whatever you'd hit); release when the string flashes white = perfect shot (×1.7, pierces 2). While drawing, the **mouse wheel raises or lowers the bow**: wheel down aims at the ground (down to right by your feet; frost on water there makes an ice road you can walk out on), wheel up lobs: the arrow flies a real ballistic arc (over walls, or steeply onto the water right in front of you) with a dotted arc preview and landing mark (Dev panel: full / first part only / off). Hovering an enemy aims at it. Bow taps during a swing are buffered and cancel its recovery · **Elements** 1–4
 - **Jump** Space — in the air: click = **plunge** (reverse-grip down-thrust: hands lift at the apex, drive straight down blade-first, kneel into a shockwave that cracks the ground; damage grows with the fall height; dash cancels the landing), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
-- **Dash** Shift · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
-- Touch: left thumb moves, **Strike**, **Jump**, **Dash** buttons, right stick: drag to aim and draw a flat shot; **hold still** to draw at the nearest target (left stick steers), then **slide up to raise the bow into a lob, or down to shoot at the ground near you**; tap = quick shot (straight ahead if nothing is near). 
+- **Dash** tap Shift · **Sprint** hold Shift (after the dash) · **Walk** hold Ctrl · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
+- Touch: left thumb moves (analog: a light push walks, a full push runs; hold **Dash** to sprint), **Strike**, **Jump**, **Dash** buttons, right stick: drag to aim and draw a flat shot; **hold still** to draw at the nearest target (left stick steers), then **slide up to raise the bow into a lob, or down to shoot at the ground near you**; tap = quick shot (straight ahead if nothing is near). 
 
 ## Controls (gamepad, standard layout)
-- **Left stick** move · **Right stick** aim · **RT** bow (tap = quick shot, hold = draw; with the right stick centred it aims along your movement, else at the nearest target)
+- **Left stick** move (analog: light push walks, full push runs) · **Right stick** aim · **RT** bow (tap = quick shot, hold = draw; with the right stick centred it aims along your movement, else at the nearest target)
 - **RB (hold) + right stick up/down** = set the trajectory (up = lob, down = at the ground near you; direction stays put) · **D-pad up/down** also raises/lowers it while drawing
-- **X** strike (hold = charged spin; in the air = plunge) · **A** jump · **B** dash · **Y / LB** next / previous element (also D-pad left/right)
+- **X** strike (hold = charged spin; in the air = plunge) · **A** jump · **B** dash (hold = sprint) · **Y / LB** next / previous element (also D-pad left/right)
 - **Start** menu / enter the sandbox · **Back** map
 
 ## Elements (arrows)
