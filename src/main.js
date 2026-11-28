@@ -26,8 +26,9 @@ import './ui/fullscreen.js';
 
 const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
-const DEFAULTS = { biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: true };
-const ST = store('tg_settings_v2', DEFAULTS), S = ST.data; if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
+const DEFAULTS = { biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
+if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original) if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
 const TIERS = {
   high: { pr: 2, shadow: 2048, grass: 1, post: true, fxaa: true },
   med: { pr: 1.5, shadow: 1024, grass: 0.55, post: true, fxaa: false },
@@ -93,7 +94,7 @@ const treeSpots = [], rockSpots = [], fernSpots = [];
 }
 const grassAvoid = (x, z) => G.colliders.some(c => !c.tree && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.25) ** 2);
 
-const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh);
+const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh, knight.trailMesh);
 const player = createPlayer(Object.assign(G, {
   knight,
   hitstop: t => { hitstopT = Math.max(hitstopT, t); },
@@ -106,7 +107,7 @@ const P = player.P;
 G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
 G.onArrowLand = (x, z, el) => G.bosses.arrowLand(x, z, el);
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 44.5); P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
-G.chargeLoop = () => S.chargeLoop !== false; G.god = () => !!S.god;
+G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
 G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
@@ -241,7 +242,8 @@ function buildHud() {
 let pendingElem = null, lastElem = -1;
 function updHud() {
   hpFill.style.transform = `scaleX(${P.hp / P.max})`;
-  const ch = S.chargeLoop !== false ? P.charges : 4; if (ch !== updHud.c) { updHud.c = ch; [...$('#charges').children].forEach((p, i) => p.classList.toggle('on', i < ch)); }
+  $('#charges').hidden = S.chargeLoop !== true;
+  const ch = S.chargeLoop === true ? P.charges : 4; if (ch !== updHud.c) { updHud.c = ch; [...$('#charges').children].forEach((p, i) => p.classList.toggle('on', i < ch)); }
   if (P.elem !== lastElem) { lastElem = P.elem; [...$('#elems').children].forEach((b, i) => b.classList.toggle('on', i === P.elem)); }
   $('#ghostB').classList.toggle('on', P.ghost);
 }
@@ -274,13 +276,25 @@ function startSandbox() {
 function openMenu() { state = 'menu'; $('#menu').hidden = false; $('#hud').hidden = true; $('#touch').hidden = true; document.body.classList.remove('play'); $('#bPlay').textContent = 'Resume sandbox'; }
 $('#bPlay').addEventListener('click', startSandbox);
 $('#mapB').addEventListener('click', () => ($('#map').hidden ? openMap() : closeMap()));
+// Spawn quick menu (button / B key): enemies spawn in front of the Knight, bosses take you to the arena.
+function spawnAction(a) {
+  if (a === 'ashling' || a === 'mite' || a === 'wave') spawnWave(a);
+  else if (a === 'clear') G.enemies.clear();
+  else if (a === 'thorn' || a === 'golem' || a === 'moth') { startBoss(a); $('#spawnMenu').hidden = true; }
+  else if (a === 'phase') G.bosses.nextPhase();
+  else if (a === 'endboss') G.bosses.end();
+  sfx('ui');
+}
+$('#spawnB').addEventListener('click', () => { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; });
+$('#spawnMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (b) spawnAction(b.dataset.s); });
+$('#godCk').addEventListener('change', e => { S.god = e.target.checked; ST.save(); dev.sync(); });
 $('#map').addEventListener('click', e => { if (e.target.id === 'map') closeMap(); });
 $('#ghostB').addEventListener('click', () => setGhost(!P.ghost));
 $('#devB').addEventListener('click', () => { $('#dev').hidden = !$('#dev').hidden; dev.sync(); });
 $('#menuB').addEventListener('click', openMenu);
 $('#bSound').addEventListener('click', () => { S.sound = !S.sound; setSound(S.sound); ST.save(); $('#bSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off'); });
 setSound(S.sound); $('#bSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
-for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu')]) el.addEventListener('pointerdown', e => { if (e.target.closest('button,select,input,label,.pin,canvas')) e.stopPropagation(); });
+for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu'), $('#spawnMenu')]) el.addEventListener('pointerdown', e => { if (e.target.closest('button,select,input,label,.pin,canvas')) e.stopPropagation(); });
 
 /* ---------- input → player intent ---------- */
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
@@ -312,8 +326,9 @@ function readIntent() {
   }
   if (input.hit('g')) setGhost(!P.ghost);
   if (input.hit('m')) ($('#map').hidden ? openMap() : closeMap());
+  if (input.hit('b')) { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; }
   if (input.hit('`') || input.hit('f1')) { $('#dev').hidden = !$('#dev').hidden; dev.sync(); }
-  if (input.hit('escape')) { if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
+  if (input.hit('escape')) { if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
   if (input.wheel || input.pinch) { S.dist = clamp(S.dist + (input.wheel + input.pinch) * 1.4, 8, 40); dev.sync(); }
   return out;
 }

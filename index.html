@@ -50,6 +50,11 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #tr{position:absolute;right:calc(12px + var(--sr));top:calc(10px + var(--stp));display:flex;gap:8px;pointer-events:auto}
 .ib{width:44px;height:44px;display:grid;place-items:center;font:600 12px Cinzel,serif}
 .ib.on{border-color:var(--bronze);color:#ffd890;box-shadow:0 0 14px rgba(201,162,90,.4)}
+.ib.wide{width:auto;padding:0 12px;border-color:var(--bronze)}
+#spawnMenu{position:absolute;right:calc(12px + var(--sr));top:calc(62px + var(--stp));width:min(330px,calc(100% - 24px));padding:10px 12px;pointer-events:auto;z-index:7}
+#spawnMenu h4{font:600 11px Cinzel,serif;letter-spacing:.12em;color:var(--bronze);margin:6px 0 6px}#spawnMenu h4 small{font:400 10.5px Inter;letter-spacing:0;color:var(--dim);text-transform:none}
+#spawnMenu .sg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center}#spawnMenu .sg button{flex:1 1 30%;min-height:36px;padding:6px 8px;font:600 12px Cinzel,serif;border:1px solid var(--edge);border-radius:4px;background:#221c20}
+#spawnMenu .sg button:active{filter:brightness(1.3)}#spawnMenu label{font-size:12px;color:var(--dim);display:flex;gap:5px;align-items:center}
 #elems{position:absolute;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);display:flex;gap:8px;padding:8px 10px;pointer-events:auto}
 .el{width:42px;height:42px;border-radius:50%;position:relative;border:1px solid rgba(255,255,255,.12);background:radial-gradient(circle at 40% 35%,#2a2430,#120f14)}
 .el i{position:absolute;inset:11px;border-radius:50%;background:var(--c);opacity:.55;box-shadow:0 0 10px var(--c)}
@@ -106,9 +111,16 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
   <div id="nums"></div>
   <div id="hud" hidden>
     <div id="hp" class="frame"><b>Knight</b><div class="bar"><div id="hpFill"></div></div><div id="charges" title="Ember charges: melee hits refill, arrows spend"><i></i><i></i><i></i><i></i></div></div>
-    <div id="tr"><button class="ib frame" id="mapB" title="Map (M)">Map</button><button class="ib frame" id="ghostB" title="Ghost (G)">Gh</button><button class="ib frame" id="devB" title="Dev panel (`)">Dev</button><button class="ib frame" id="menuB" title="Menu (Esc)">☰</button></div>
+    <div id="tr"><button class="ib frame wide" id="spawnB" title="Spawn enemies / bosses (B)">Spawn</button><button class="ib frame" id="mapB" title="Map (M)">Map</button><button class="ib frame" id="ghostB" title="Ghost (G)">Gh</button><button class="ib frame" id="devB" title="Dev panel (`)">Dev</button><button class="ib frame" id="menuB" title="Menu (Esc)">☰</button></div>
     <div id="elems" class="frame"></div>
     <div id="toast"><b></b><span></span></div>
+    <div id="spawnMenu" class="frame" hidden>
+      <h4>Enemies <small>(spawn in front of you)</small></h4>
+      <div class="sg"><button data-s="ashling">Ashling</button><button data-s="mite">Lantern Mite</button><button data-s="wave">Wave</button><button data-s="clear">Clear all</button></div>
+      <h4>Bosses <small>(takes you to the arena)</small></h4>
+      <div class="sg"><button data-s="thorn">Thornback</button><button data-s="golem">Cinder Golem</button><button data-s="moth">Gloom Moth</button></div>
+      <div class="sg"><button data-s="phase">Next phase</button><button data-s="endboss">End boss</button><label><input type="checkbox" id="godCk"> God mode</label></div>
+    </div>
     <div id="bossbar" hidden><div class="bn"><b>Boss</b><em></em></div><div class="bbar"><i class="fill"></i><i class="pips"></i></div></div>
   </div>
   <div id="touch" hidden>
@@ -127,7 +139,7 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
       <div class="row" style="margin-top:10px"><button class="btn bFull">Fullscreen</button><button class="btn" id="bSound">Sound: on</button></div>
       <p id="loading">Loading the island…</p>
       <small id="fsMsg"></small>
-      <small>WASD move · left click strike (hold = heavy) · right click hold bow · Space roll · 1–4 elements · M map · G ghost · ` dev panel (spawn enemies) · wheel zoom</small>
+      <small>WASD move · left click strike (hold = heavy) · right click hold bow · Space roll · 1–4 elements · <b>B / Spawn button: enemies &amp; bosses</b> · M map · G ghost · ` dev panel · wheel zoom</small>
     </div>
   </div>
 </div>

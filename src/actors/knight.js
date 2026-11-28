@@ -20,13 +20,30 @@ function capeTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
-// Swing shapes: shoulder pose [pitch, yaw] at the start and end of the strike (shoulder order YXZ).
-const ATK = {
-  1: { from: [-1.45, -1.45], to: [-1.4, 1.25] },              // forehand slash, right → left
-  2: { from: [-1.4, 1.25], to: [-1.45, -1.5] },               // backhand
-  3: { from: [-2.85, 0.15], to: [-0.45, 0.05], back: 0 },     // overhead finisher
-  heavy: { from: [-1.5, -1.6], to: [-1.5, -1.6], spin: true, back: 0.5 },  // full spin
+// Full-body strike poses. Each swing = coil (anticipation) → hit (strike end) → follow (overshoot), then back to idle.
+// Keys: ty/tp torso yaw/pitch · hy hip drop · lf/lfk front (left) leg hip/knee · lb/lbk back (right) leg · ax/ay/ae sword arm
+// (shoulder pitch/yaw, elbow) · ox/oy/oz off-hand arm · hop (overhead jump height).
+const POSE0 = { ty: 0, tp: 0.05, hy: 0, lf: 0, lfk: 0.1, lb: 0, lbk: 0.1, ax: -0.2, ay: 0, ae: -0.3, ox: 0, oy: 0, oz: 0.1 };
+const P_ = o => ({ ...POSE0, ...o });
+const POSES = {
+  1: { // forehand: coil right, uncoil across to the left with a lunge
+    coil: P_({ ty: -0.95, tp: 0.08, hy: -0.06, lf: -0.3, lfk: 0.35, lb: 0.25, lbk: 0.25, ax: -1.2, ay: -1.85, ae: -1.15, ox: -0.7, oy: 0.5, oz: 0.5 }),
+    hit: P_({ ty: 0.8, tp: 0.22, hy: -0.14, lf: -0.85, lfk: 0.65, lb: 0.55, lbk: 0.3, ax: -1.42, ay: 1.2, ae: -0.08, ox: -0.25, oy: -0.7, oz: 0.8 }),
+    follow: P_({ ty: 1.05, tp: 0.18, hy: -0.12, lf: -0.8, lfk: 0.6, lb: 0.5, lbk: 0.3, ax: -1.3, ay: 1.6, ae: -0.45, ox: -0.2, oy: -0.8, oz: 0.8 }) },
+  2: { // backhand: coil across the body, rip back out to the right, rising
+    coil: P_({ ty: 0.9, tp: 0.1, hy: -0.08, lf: -0.6, lfk: 0.5, lb: 0.4, lbk: 0.3, ax: -1.05, ay: 1.45, ae: -1.35, ox: -0.3, oy: -0.5, oz: 0.6 }),
+    hit: P_({ ty: -0.75, tp: 0.15, hy: -0.12, lf: -0.3, lfk: 0.3, lb: 0.7, lbk: 0.45, ax: -1.85, ay: -1.35, ae: -0.08, ox: -0.8, oy: 0.6, oz: 0.5 }),
+    follow: P_({ ty: -0.95, tp: 0.1, hy: -0.1, lf: -0.3, lfk: 0.3, lb: 0.65, lbk: 0.4, ax: -2.1, ay: -1.6, ae: -0.4, ox: -0.8, oy: 0.6, oz: 0.5 }) },
+  3: { // overhead finisher: rear back and hop, slam straight down
+    coil: P_({ ty: -0.25, tp: -0.32, hy: 0.04, lf: -0.25, lfk: 0.2, lb: 0.15, lbk: 0.1, ax: -3.05, ay: 0.25, ae: -1.1, ox: -2.6, oy: -0.25, oz: 0.2 }), hop: 0.28,
+    hit: P_({ ty: 0.05, tp: 0.6, hy: -0.26, lf: -1.0, lfk: 1.0, lb: 0.65, lbk: 0.55, ax: -0.4, ay: 0.08, ae: -0.04, ox: -0.7, oy: -0.2, oz: 0.3 }),
+    follow: P_({ ty: 0.05, tp: 0.66, hy: -0.28, lf: -1.0, lfk: 1.05, lb: 0.65, lbk: 0.6, ax: -0.22, ay: 0.08, ae: -0.1, ox: -0.6, oy: -0.2, oz: 0.3 }) },
+  heavy: { // charged spin: deep coil and crouch, then a full turn with the blade held out
+    coil: P_({ ty: -1.35, tp: 0.18, hy: -0.2, lf: -0.6, lfk: 0.75, lb: 0.6, lbk: 0.45, ax: -1.45, ay: -1.95, ae: -0.7, ox: -1.3, oy: 0.95, oz: 0.6 }), spin: true,
+    hit: P_({ ty: 0.25, tp: 0.12, hy: -0.16, lf: -0.5, lfk: 0.55, lb: 0.5, lbk: 0.4, ax: -1.52, ay: 0.4, ae: -0.04, ox: -1.45, oy: -0.9, oz: 0.6 }),
+    follow: P_({ ty: 0.5, tp: 0.1, hy: -0.14, lf: -0.45, lfk: 0.5, lb: 0.45, lbk: 0.35, ax: -1.45, ay: 0.9, ae: -0.3, ox: -1.2, oy: -0.9, oz: 0.6 }) },
 };
+const mixPose = (a, b, t) => { const o = {}; for (const k in POSE0) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -106,7 +123,7 @@ export function buildKnight() {
   });
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
   const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35;
-  { const bl = new THREE.CylinderGeometry(0.012, 0.045, 0.95, 4, 1); bl.rotateY(Math.PI / 4); bl.scale(1, 1, 0.35); bl.translate(0, 0.6, 0); mesh(bl, mats.blade, sword);
+  { const bl = new THREE.CylinderGeometry(0.014, 0.06, 1.08, 4, 1); bl.rotateY(Math.PI / 4); bl.scale(1, 1, 0.32); bl.translate(0, 0.68, 0); mesh(bl, mats.blade, sword);
     mesh(new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.trim, sword, 0, 0.12, 0); mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 6), mats.leather, sword, 0, 0.03, 0); mesh(new THREE.SphereGeometry(0.035, 6, 4), mats.trim, sword, 0, -0.06, 0); }
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
   const bow = grp(torso, 0, 0, 0);
@@ -127,7 +144,27 @@ export function buildKnight() {
   const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false;
   all.push(capeMat);
 
-  const S = { phase: 0, aimBlend: 0, flash: 0, ghost: false, emberPulse: 0 };
+  const S = { phase: 0, aimBlend: 0, flash: 0, ghost: false, emberPulse: 0, hop: 0 };
+  // Blade trail: a ribbon between the mid-blade and the tip, sampled every frame while striking.
+  const TN = 18, TLIFE = 0.13, trail = [], trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  trailGeo.setAttribute('a', new THREE.BufferAttribute(new Float32Array(TN * 2), 1).setUsage(THREE.DynamicDrawUsage));
+  { const idx = []; for (let i = 0; i < TN - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } trailGeo.setIndex(idx); }
+  const trailMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uCol: { value: new THREE.Color('#fff0d8') } },
+    vertexShader: 'attribute float a; varying float vA; void main(){ vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uCol; varying float vA; void main(){ gl_FragColor = vec4(mix(uCol, vec3(1.0), vA * vA * 0.6) * (0.5 + vA), vA * 0.85); }' });
+  const trailMesh = new THREE.Mesh(trailGeo, trailMat); trailMesh.frustumCulled = false; trailMesh.renderOrder = 6;
+  const vIn = new THREE.Vector3(), vTip = new THREE.Vector3();
+  function updTrail(dt, on, col) {
+    for (const h of trail) h.age += dt;
+    while (trail.length && (trail[trail.length - 1].age > TLIFE || trail.length > TN)) trail.pop();
+    if (on) { sword.updateWorldMatrix(true, false); vIn.set(0, 0.55, 0).applyMatrix4(sword.matrixWorld); vTip.set(0, 1.22, 0).applyMatrix4(sword.matrixWorld); trail.unshift({ a: vIn.clone(), b: vTip.clone(), age: 0 }); if (trail.length > TN) trail.pop(); trailMat.uniforms.uCol.value.set(col || '#fff0d8'); }
+    const P = trailGeo.attributes.position, A = trailGeo.attributes.a, n = trail.length;
+    trailMesh.visible = n > 1;
+    for (let i = 0; i < TN; i++) { const h = trail[Math.min(i, n - 1)]; if (!h) break; const k = 1 - h.age / TLIFE, f = 1 - i / Math.max(1, n - 1);
+      P.setXYZ(i * 2, h.a.x, h.a.y, h.a.z); P.setXYZ(i * 2 + 1, h.b.x, h.b.y, h.b.z); A.setX(i * 2, k * f * 0.15); A.setX(i * 2 + 1, i < n ? k * f : 0); }
+    P.needsUpdate = true; A.needsUpdate = true; trailGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
+  }
   const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
   const anchorLocal = Array.from({ length: CW }, (_, i) => new THREE.Vector3(lerp(-0.22, 0.22, i / (CW - 1)), 0.5, -0.2));
 
@@ -209,24 +246,34 @@ export function buildKnight() {
     S.flash = Math.max(0, S.flash - dt * 5);
     for (const m of [mats.iron, mats.dark]) { m.emissive.setRGB(S.flash * 1.2, S.flash * 0.15, S.flash * 0.1); }
     sword.visible = a < 0.5;
-    // --- melee: anticipation → strike → recovery (ph 0..1..2..3) ---
-    mats.blade.emissive.setRGB(0, 0, 0);
+    // --- melee: full-body coil → strike → follow-through → recover (ph 0..1..2..3) ---
+    mats.blade.emissive.setRGB(0, 0, 0); let trailOn = false; S.hop = 0;
     if (st.atk && !(a > 0.5)) {
-      const A = ATK[st.atk.kind] || ATK[1], ph = st.atk.ph, rx0 = arms[0].sh.rotation.x, ry0 = arms[0].sh.rotation.y;
-      let x, y, spin = 0, glow = 0;
-      if (ph < 1) { const t = easeInOut(ph), back = A.back || 0.3; x = lerp(rx0, A.from[0], t); y = lerp(ry0, A.from[1] - Math.sign(A.to[1] - A.from[1]) * back, t); glow = st.atk.charge || 0; }
-      else if (ph < 2) { const t = easeOut(ph - 1); x = lerp(A.from[0], A.to[0], t); y = lerp(A.from[1], A.to[1], t); spin = A.spin ? t * Math.PI * 2 : 0; glow = 1 - t * 0.5; }
-      else { const t = sstep(0.35, 1, ph - 2); x = lerp(A.to[0], rx0, t); y = lerp(A.to[1], ry0, t); glow = 0.3 * (1 - t); }
-      arms[0].sh.rotation.set(x, y, 0); arms[0].el.rotation.set(-0.12, 0, 0);
-      arms[1].sh.rotation.set(-0.6, -y * 0.3, 0.3);
-      torso.rotation.y += clamp(y, -1.6, 1.6) * 0.32; torso.rotation.x += ph > 1 && ph < 2 ? 0.18 : 0.05;
+      const K = POSES[st.atk.kind] || POSES[1], ph = st.atk.ph, ch = st.atk.charge || 0;
+      const base = { ty: torso.rotation.y, tp: torso.rotation.x, hy: 0, lf: legs[1].hip.rotation.x, lfk: legs[1].knee.rotation.x, lb: legs[0].hip.rotation.x, lbk: legs[0].knee.rotation.x,
+        ax: arms[0].sh.rotation.x, ay: arms[0].sh.rotation.y, ae: arms[0].el.rotation.x, ox: arms[1].sh.rotation.x, oy: arms[1].sh.rotation.y, oz: arms[1].sh.rotation.z };
+      let Q, spin = 0, glow = 0;
+      if (ph < 1) {   // anticipation: snap into the coil, then hold (a charged heavy trembles)
+        Q = mixPose(base, K.coil, easeOut(Math.min(1, ph * 1.6))); glow = ch * 0.9; S.hop = K.hop ? Math.sin(Math.min(1, ph) * Math.PI / 2) * K.hop : 0;
+        if (ch) { Q.ty += Math.sin(performance.now() * 0.06) * 0.025 * ch; Q.ax += Math.sin(performance.now() * 0.05) * 0.03 * ch; }
+      } else if (ph < 2) {   // strike: most of the travel in the first frames (ease-out quart)
+        const s2 = ph - 1, t = 1 - (1 - s2) ** 4; Q = mixPose(K.coil, K.hit, t); spin = K.spin ? easeOut(s2) * Math.PI * 2 : 0; glow = 1; trailOn = true; S.hop = K.hop ? (1 - t) * K.hop : 0;
+      } else {   // follow-through overshoot, then settle back to idle
+        const s3 = ph - 2;
+        if (s3 < 0.3) { Q = mixPose(K.hit, K.follow, easeOut(s3 / 0.3)); trailOn = s3 < 0.12; } else Q = mixPose(K.follow, base, easeInOut((s3 - 0.3) / 0.7));
+        glow = 0.5 * (1 - s3);
+      }
+      torso.rotation.y = Q.ty; torso.rotation.x = Q.tp; hips.position.y += Q.hy;
+      legs[1].hip.rotation.x = Q.lf; legs[1].knee.rotation.x = Q.lfk; legs[0].hip.rotation.x = Q.lb; legs[0].knee.rotation.x = Q.lbk;
+      arms[0].sh.rotation.set(Q.ax, Q.ay, 0); arms[0].el.rotation.set(Q.ae, 0, 0); arms[1].sh.rotation.set(Q.ox, Q.oy, Q.oz); arms[1].el.rotation.set(-0.5, 0, 0);
+      head.rotation.y = -Q.ty * 0.55;   // keep the eyes on the target while the body twists
       root.rotation.y = st.yaw + spin;
-      mats.blade.emissive.set(st.elemCol).multiplyScalar(glow * 1.6);
-    }
+      mats.blade.emissive.set(st.trailCol || '#fff0d8').multiplyScalar(glow * 0.9);
+    } else head.rotation.y = 0;
     // --- hurt: snap back from the hit ---
     if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
     // --- roll: crouch (anticipation) → tucked forward somersault around the centre → land and rise ---
-    tumble.rotation.x = 0; tumble.position.y = PIV;
+    tumble.rotation.x = 0; tumble.position.y = PIV + S.hop;
     if (st.roll > 0) {
       const r = st.roll; let tk, ang = 0, hop = 0;
       if (r < 0.15) tk = easeInOut(r / 0.15);
@@ -242,6 +289,7 @@ export function buildKnight() {
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
     body.scale.set(1 + (st.squash || 0), 1 - (st.squash || 0), 1 + (st.squash || 0));
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
+    updTrail(dt, trailOn, st.trailCol);
   }
-  return { root, capeMesh, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
+  return { root, capeMesh, trailMesh, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
 }

@@ -7,9 +7,9 @@ import { sfx } from '../core/audio.js';
 const DRAW_T = 0.55, PERFECT_WIN = 0.18, SPEED = 5.2, MAX_CHARGES = 4, ROLL_T = 0.42, ROLL_IFRAMES = 0.32, BUFFER = 0.25;
 // phases in seconds: [wind-up, strike, recovery]; range, half-arc, damage, knockback, smear arc (a0→a1), roll (vertical arc)
 const SWING = {
-  1: { t: [0.06, 0.08, 0.2], range: 2.3, arc: 2.6, dmg: 12, knock: 3, a: [-1.4, 1.3], roll: 0, step: 0.5 },
-  2: { t: [0.05, 0.08, 0.2], range: 2.3, arc: 2.6, dmg: 12, knock: 3, a: [1.3, -1.45], roll: 0, step: 0.5 },
-  3: { t: [0.1, 0.1, 0.34], range: 2.6, arc: 1.7, dmg: 22, knock: 7, a: [1.6, -0.35], roll: Math.PI / 2, step: 0.9 },
+  1: { t: [0.09, 0.08, 0.26], range: 2.3, arc: 2.6, dmg: 12, knock: 3, a: [-1.4, 1.3], roll: 0, step: 0.5 },
+  2: { t: [0.08, 0.08, 0.26], range: 2.3, arc: 2.6, dmg: 12, knock: 3, a: [1.3, -1.45], roll: 0, step: 0.5 },
+  3: { t: [0.16, 0.1, 0.4], range: 2.6, arc: 1.7, dmg: 22, knock: 7, a: [1.6, -0.35], roll: Math.PI / 2, step: 0.9 },
   heavy: { t: [0, 0.24, 0.4], range: 3.0, arc: 6.3, dmg: 34, knock: 9, a: [0, Math.PI * 2], roll: 0, step: 0.3 },
 };
 
@@ -125,11 +125,15 @@ export function createPlayer(G) {
     A.ph = A.t < w ? A.t / w : A.t < w + s ? 1 + (A.t - w) / s : 2 + Math.min(1, (A.t - w - s) / r);
     if (A.ph >= 1 && !A.smeared) {
       A.smeared = true; const S = A.S, col = A.kind === 'heavy' ? ELEM[P.elem].col : '#ffe9c8';
-      G.fx.slash(P.x, P.y + (A.kind === 3 ? 1.35 : 1.1), P.z, P.yaw, S.a[0], S.a[1], 0.35, S.range + 0.2, col, s + 0.1, S.roll);
+      if (A.kind === 'heavy') G.fx.slash(P.x, P.y + 0.9, P.z, P.yaw, S.a[0], S.a[1], 0.6, S.range + 0.2, col, s + 0.12, 0);   // light swings use the blade trail only
       sfx('whoosh'); P.squash = A.kind === 'heavy' ? 0.14 : 0.07;
       const step = S.step + (A.lunge || 0); P.vx += Math.sin(P.yaw) * step * 8; P.vz += Math.cos(P.yaw) * step * 8;
     }
     if (A.ph >= 1 && A.ph < 2) swingHits();
+    if (A.kind === 3 && A.ph >= 1.55 && !A.impact) {   // overhead lands: ground thump
+      A.impact = true; const ix = P.x + Math.sin(P.yaw) * 1.6, iz = P.z + Math.cos(P.yaw) * 1.6;
+      G.shake(0.32); particles.puff(ix, world.heightAt(ix, iz), iz, 12, '#8a8478', { s: 2.4 }); particles.burst(ix, world.heightAt(ix, iz) + 0.1, iz, 8, ['#d8d0c0', '#fff4e0'], { up: 3, s1: 3, size: 0.06 }); sfx('thunk');
+    }
     // combo chain as soon as the strike ends (cancel recovery) if queued
     if (P.queued && A.ph >= 2.15 && A.kind !== 3 && A.kind !== 'heavy') startSwing(A.kind + 1);
     else if (A.t >= w + s + r) P.atk = null;
@@ -210,7 +214,7 @@ export function createPlayer(G) {
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
     knight.update({ dt, move: P.move, speed: spd, aim: aiming || P.fireCd > 0.05, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: P.rollT > 0 ? 1 - P.rollT / ROLL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, charges: P.charges, elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
+      atk: P.atk ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
     updArrows(dt);
   }
   function teleport(x, z) { P.x = x; P.z = z; P.y = world.heightAt(x, z); P.vx = P.vz = 0; knight.root.position.set(P.x, P.y, P.z); knight.root.updateMatrixWorld(true); knight.resetCape(); }

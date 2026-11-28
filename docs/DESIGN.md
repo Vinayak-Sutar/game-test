@@ -23,11 +23,11 @@ Current direction: *inspired by* Death's Door's combat and presentation — not 
 |---|---|---|
 | Sword combo | LMB tap ×3 | 3-hit chain, last hit is heavier. Each hit that connects refills **1 Ember charge**. |
 | Heavy swing | hold LMB, release | Wide arc, more damage and knockback. |
-| Bow | hold RMB, release | Costs **1 Ember charge** (4 max). Perfect release on the flash. Element by 1–4. |
+| Bow | hold RMB, release | Unlimited (like the original). Perfect release on the flash. Element by 1–4. Optional experiment: *Limited arrows* (melee hits refill 4 Ember charges). |
 | Roll | Space / Shift | Invulnerable during the roll. |
 | Deflect | swing into a projectile | Sends it back. |
 
-The *melee fuels ranged* loop is the core idea we're testing (toggle it in the dev panel to compare with free arrows).
+The *melee fuels ranged* loop is kept as an optional experiment (dev panel → Limited arrows); default is free arrows.
 
 ## Enemy prototypes
 - **Ashling** — melee grunt. Approaches, telegraphs (eye flare + ground arc), lunges. Punishable after the lunge.

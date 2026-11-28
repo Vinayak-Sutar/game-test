@@ -5,7 +5,8 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 
 ## Controls (PC)
 WASD move · **left click** strike (3-hit combo; hold to charge a heavy spin) · **right click** hold the bow, release to loose (perfect on the flash) · Space/Shift roll · 1–4 elements · **M** map · **G** ghost · **`** dev panel (spawn Ashlings / Lantern Mites, toggles) · wheel zoom · Esc menu.
-Melee hits refill **Ember charges** (the diamonds under HP); each arrow spends one. Swing into an enemy orb to deflect it.
+**Spawn enemies and bosses:** press **B** or the **Spawn** button (top right): Ashling, Lantern Mite, Wave, Clear all, and Thornback / Cinder Golem / Gloom Moth (takes you to the arena), plus Next phase, End boss and God mode.
+Arrows are unlimited. (Dev panel → *Limited arrows* turns on the experimental melee-refills-arrows loop.) Swing into an enemy orb to deflect it.
 Touch: left thumb moves, **Strike** button (hold = heavy), right stick aims the bow (tap = auto-aim), **Roll**, pinch zoom. Gamepad: sticks, X strike, RT bow, A roll.
 
 Design direction and combat notes: `docs/DESIGN.md`. Art direction candidates: **Style Lab** (menu).

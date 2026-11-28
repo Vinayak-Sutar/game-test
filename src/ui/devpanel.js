@@ -23,7 +23,7 @@ export function buildDevPanel(el, S, onChange) {
     ['check', 'god', 'God mode'],
     ['check', 'ghost', 'Ghost (G)'],
     ['h', 'Combat'],
-    ['check', 'chargeLoop', 'Melee refills arrows'],
+    ['check', 'chargeLoop', 'Limited arrows (melee refills)'],
     ['check', 'passive', 'Enemies passive'],
     ['btns', [['ashling', 'Ashling'], ['mite', 'Lantern Mite'], ['wave', 'Wave'], ['clear', 'Clear']]],
     ['h', 'Bosses'],
