@@ -11,6 +11,7 @@ import { setAniso } from './assets/registry.js';
 import { buildFacetTerrain, buildFacetFlora } from './render/doorart.js';
 import { updXray } from './render/xray.js';
 import { initArmoury } from './ui/armoury.js';
+import { createAimAssist } from './core/aimassist.js';
 import { buildWater } from './render/water.js';
 import { buildGrass, FOLIAGE_U } from './render/foliage.js';
 import { buildSky } from './render/sky.js';
@@ -315,6 +316,7 @@ function spawnAction(a) {
   $('#spawnMenu').hidden = true;   // every choice closes the menu
   sfx('ui');
 }
+G.aim = createAimAssist(G, P);
 const armoury = initArmoury({ panel: $('#armoury'), knight, onToggle: on => { G.armouryOpen = on; } });
 $('#armB').addEventListener('click', () => armoury.toggle());
 $('#bArmoury').addEventListener('click', () => { if (state !== 'play') startSandbox(); armoury.open(); });
@@ -340,6 +342,7 @@ const gpPrev = [];
 function gpHit(i) { const gp = input.gp, on = !!(gp && gp.buttons[i] && gp.buttons[i].pressed), was = gpPrev[i]; gpPrev[i] = on; return on && !was; }
 function gpDown(i) { const gp = input.gp; return !!(gp && gp.buttons[i] && gp.buttons[i].pressed); }
 function readIntent() {
+  if (G.aim) G.aim.tick();
   const yaw = S.yaw * Math.PI / 180, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
   let mx = 0, my = 0;
   if (input.down('w') || input.down('arrowup')) my += 1; if (input.down('s') || input.down('arrowdown')) my -= 1;
@@ -361,16 +364,19 @@ function readIntent() {
   if (gp) { const step = (gpHit(3) || gpHit(15) ? 1 : 0) - (gpHit(4) || gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
   const padActive = gp && (gAim || gDraw || gpDown(5));
   if (input.touch && !padActive) {
-    if (input.aimStick.on && input.aimStick.drag) { const ax = input.aimStick.x, ay = input.aimStick.y; out.aim = { x: P.x + (rx * ax - fx * ay) * 10, z: P.z + (rz * ax - fz * ay) * 10 }; out.aimHold = true; }
+    if (input.aimStick.on && input.aimStick.drag) {   // hand aim; pulled gently onto a target within a few degrees
+      const ax = input.aimStick.x, ay = input.aimStick.y, wx = rx * ax - fx * ay, wz = rz * ax - fz * ay;
+      const mg = G.aim.magnet(Math.atan2(wx, wz)); out.aim = mg ? { x: mg.x, z: mg.z } : { x: P.x + wx * 10, z: P.z + wz * 10 }; out.aimTarget = mg; out.aimHold = true;
+    }
     out.drawHeld = input.aimStick.on && input.aimStick.drag;
-    // holding the aim button still (no drag) also draws, auto-aimed like a tap
-    const autoAim = () => { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) return { x: best.x, z: best.z }; const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; return { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; };
+    // no explicit aim (hold still / tap): the nearest target, else the way you move, else where you face (Ashfall)
+    const autoAim = () => { const t = G.aim.nearest(); out.aimTarget = t; if (t) return { x: t.x, z: t.z }; const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; return { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; };
     if (input.aimStick.on && !input.aimStick.drag && (input.aimStick.held || performance.now() - input.aimStick.t0 > 140)) {
       input.aimStick.held = true; out.drawHeld = true; out.aimHold = true;
-      const ml = Math.hypot(out.mx, out.mz); out.aim = ml > 0.3 ? { x: P.x + out.mx / ml * 8, z: P.z + out.mz / ml * 8 } : autoAim();   // left stick steers the held shot
+      out.aim = autoAim();
       out.elev = clamp(elevFromStick(input.aimStick.ey || 0), ELEV_MIN, ELEV_MAX);   // slide up = raise the bow (lob), down = aim at the ground near you
     }
-    if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) out.aim = { x: best.x, z: best.z }; else { const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; out.aim = { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; } out.fire = true; }
+    if (input.aimTap) { out.aim = autoAim(); out.fire = true; }
     if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
   } else if (gp && (gAim || gDraw || gpDown(5))) {
     readIntent.padAim = true; out.drawHeld = gDraw; out.aimHold = true;
@@ -380,12 +386,13 @@ function readIntent() {
       out.aim = { x: P.x + readIntent.gAimV[0] * 10, z: P.z + readIntent.gAimV[1] * 10 };
     } else if (gAim) {
       const wx = rx * gAim[0] - fx * gAim[1], wz = rz * gAim[0] - fz * gAim[1], wl = Math.hypot(wx, wz) || 1;
-      readIntent.gAimV = [wx / wl, wz / wl]; out.aim = { x: P.x + wx / wl * 10, z: P.z + wz / wl * 10 };
-    } else {   // RT with the stick centred: along the move direction, else the nearest target, else straight ahead
-      const ml = Math.hypot(out.mx, out.mz);
-      if (ml > 0.3) out.aim = { x: P.x + out.mx / ml * 8, z: P.z + out.mz / ml * 8 };
-      else { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } }
-        out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 8, z: P.z + Math.cos(P.yaw) * 8 }; }
+      readIntent.gAimV = [wx / wl, wz / wl]; const mg = G.aim.magnet(Math.atan2(wx, wz)); out.aimTarget = mg;
+      out.aim = mg ? { x: mg.x, z: mg.z } : { x: P.x + wx / wl * 10, z: P.z + wz / wl * 10 };
+    } else {   // RT with the stick centred: the nearest target, else the way you move, else straight ahead (Ashfall)
+      const t = G.aim.nearest(), ml = Math.hypot(out.mx, out.mz); out.aimTarget = t;
+      if (t) out.aim = { x: t.x, z: t.z };
+      else if (ml > 0.3) out.aim = { x: P.x + out.mx / ml * 8, z: P.z + out.mz / ml * 8 };
+      else out.aim = { x: P.x + Math.sin(P.yaw) * 8, z: P.z + Math.cos(P.yaw) * 8 };
       if (!P.drawing) readIntent.gAimV = null;
     }
   }
@@ -394,11 +401,11 @@ function readIntent() {
     if (ray.ray.intersectPlane(plane, hitP)) out.aim = { x: hitP.x, z: hitP.z };
     // hover targeting (ARPG style): a cursor over an enemy, boss or dummy aims at it, not at the ground behind it
     let best = null, bd = 1e9;
-    const consider = (x, y, z, r, h) => { for (const f of [0.35, 0.65]) { hv.set(x, y + h * f, z); const d = ray.ray.distanceToPoint(hv) - r - 0.45; if (d < 0 && d < bd) { bd = d; best = { x, z }; } } };
-    for (const e of G.enemies.list) if (!e.dead) consider(e.x, e.y, e.z, e.r || 0.6, e.type === 'mite' ? 1.2 : 1.8);
-    for (const t of G.bosses.targets()) consider(t.x, t.y, t.z, t.r, t.h);
-    for (const d of G.dummies) consider(d.x, d.y, d.z, d.target ? 0.8 : 0.4, 2.1);
-    if (best) out.aim = best;
+    const consider = (x, y, z, r, h, ref) => { for (const f of [0.35, 0.65]) { hv.set(x, y + h * f, z); const d = ray.ray.distanceToPoint(hv) - r - 0.45; if (d < 0 && d < bd) { bd = d; best = { x, z, ref }; } } };
+    for (const e of G.enemies.list) if (!e.dead) consider(e.x, e.y, e.z, e.r || 0.6, e.type === 'mite' ? 1.2 : 1.8, e);
+    for (const t of G.bosses.targets()) consider(t.x, t.y, t.z, t.r, t.h, t.ref);
+    for (const d of G.dummies) consider(d.x, d.y, d.z, d.target ? 0.8 : 0.4, 2.1, d);
+    if (best) { out.aim = { x: best.x, z: best.z }; out.aimTarget = best; }
     out.drawHeld = input.mouse.r; if (input.mouse.rTap && !input.mouse.r) out.fire = true;
     if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }

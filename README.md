@@ -16,6 +16,11 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **X** strike (hold = charged spin; in the air = plunge) · **A** jump · **B** dash (hold = sprint) · **Y / LB** next / previous element (also D-pad left/right)
 - **Start** menu / enter the sandbox · **Back** map
 
+## Bow aim assist (Ashfall-style)
+- **No explicit aim** (touch tap or hold-still, gamepad RT with the right stick centred): the bow targets the **nearest valid enemy** in range, else the way you move, else where you face. Dead, hidden or burrowed enemies and boss armour flagged *noTarget* are skipped; the lock is sticky so it doesn't flicker between two foes.
+- **Hand aim** (touch drag, right stick): pulled gently onto an enemy within a few degrees; further off it stays manual. The mouse is fully manual (hovering an enemy aims at it).
+- Assisted shots **lead moving targets**; a quick tap keeps the aim and target it had when pressed. The aim line's dot gets lock ticks on an assisted target.
+
 ## Elements (arrows)
 | | On enemies | In the world |
 |---|---|---|

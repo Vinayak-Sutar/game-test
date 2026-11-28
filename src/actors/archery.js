@@ -234,11 +234,16 @@ export function createArchery(G, opts) {
         gl_FragColor = vec4(c, a);
       }` });
   const guide = new THREE.Mesh(gGeo, gMat); guide.frustumCulled = false; guide.renderOrder = 3; scene.add(guide);
-  const dotMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { uCol: { value: new THREE.Color() }, uA: { value: 0 } },
+  const dotMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { uCol: { value: new THREE.Color() }, uA: { value: 0 }, uTick: { value: 0 }, uR: { value: 0.6 }, uT: { value: 0 } },
     vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 uCol; uniform float uA; varying vec2 vP; void main(){ float r = length(vP) / 0.32; float a = (1.0 - smoothstep(0.25, 1.0, r)) * uA; gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.5), a); }' });
-  const dot = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7).rotateX(-Math.PI / 2), dotMat); dot.renderOrder = 3; dot.frustumCulled = false; scene.add(dot);
-  let gA = 0, gLen = 4, gLock = 0;
+    fragmentShader: `uniform vec3 uCol; uniform float uA, uTick, uR, uT; varying vec2 vP;
+      void main(){ float r = length(vP);
+        float disc = 1.0 - smoothstep(0.08, 0.3, r);
+        float ang = atan(vP.y, vP.x), q = abs(mod(ang + uT * 0.6, 1.5707963) - 0.785398);   // four ticks (Ashfall-style lock)
+        float ring = (1.0 - smoothstep(0.03, 0.055, abs(r - uR))) * smoothstep(0.42, 0.5, q) * uTick;
+        gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.5), max(disc * 0.9, ring) * uA); }` });
+  const dot = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), dotMat); dot.renderOrder = 3; dot.frustumCulled = false; scene.add(dot);
+  let gA = 0, gLen = 4, gLock = 0, gTick = 0;
   const gy = (x, z) => { const w = world.waterAt(x, z); return Math.max(world.heightAt(x, z), w ? w.level : -99) + 0.06; };
 
   // flat arrow flight (same numbers as spawn/update): distance until it meets the ground
@@ -273,6 +278,7 @@ export function createArchery(G, opts) {
     const ex = st.x + dx * L, ez = st.z + dz * L;
     if (st.active) { aimEnd.set(ex, gy(ex, ez), ez); aimEndOn = 'flat'; } else if (aimEndOn === 'flat') aimEndOn = false;
     dot.position.set(ex, gy(ex, ez) + 0.01, ez); dotMat.uniforms.uCol.value.set(ELEM[st.el].col); dotMat.uniforms.uA.value = gA * gLock * 0.9;
+    gTick += ((st.assist && lock ? 1 : 0) - gTick) * (1 - Math.exp(-12 * dt)); dotMat.uniforms.uTick.value = gTick; dotMat.uniforms.uR.value = 0.55 + (1 - gTick) * 0.35; dotMat.uniforms.uT.value = performance.now() / 1000;
   }
 
   /* ---------- lob arc preview ---------- */
