@@ -478,13 +478,39 @@ export function buildKnight() {
     torso.rotation.set(lean + breathe * 0.015 - bob * 0.6, twist - pelvisYaw * 1.15, -S.bank - 0.025 * m * Math.cos(ph));
     head.rotation.set(-0.05 * S.aimBlend - torso.rotation.x * 0.6, -torso.rotation.y * 0.35 * (1 - S.aimBlend), 0);
     S.legHip = legHip; S.run = run; S.sprint = sprint; S.m = m;
-    // airborne: tuck knees on the way up, reach for the ground on the way down
+    // ---- jump ------------------------------------------------------------------------------------------
+    // push-off (legs extend through the toes, arms drive up) → rise (standing: both knees tuck; running: the
+    // forward leg drives its knee up, the other trails back, like a leap) → apex float → fall (legs reach for
+    // the ground as it gets close, arms out for balance) → landing (knees and hips absorb by impact speed).
+    if (st.air && !S.wasAir) S.jumpLead = (S.legHip && S.legHip[1] < S.legHip[0]) ? 1 : 0;   // the leg that was forward leads
+    S.wasAir = !!st.air;
     if (st.air) {
-      const up = clamp(st.air.vy / 8, -1, 1), tuck = Math.max(0, up), reach = Math.max(0, -up);
-      legs[1].hip.rotation.x = lerp(-0.9, -0.35, reach); legs[1].knee.rotation.x = lerp(1.5, 0.35, reach); legs[1].ankle.rotation.x = 0.35;
-      legs[0].hip.rotation.x = lerp(-0.25, 0.1, reach) - tuck * 0.2; legs[0].knee.rotation.x = lerp(1.1, 0.45, reach); legs[0].ankle.rotation.x = 0.45;
-      hips.position.y = 0.95; torso.rotation.x += 0.12 * tuck - 0.05 * reach;
-    }
+      const J = st.air, t = J.t || 0, up = clamp(J.vy / 9, -1, 1), rise = Math.max(0, up), fall = Math.max(0, -up);
+      const runK = clamp((J.run || 0) / 0.9, 0, 1), push = J.jumped ? clamp(1 - t / 0.11, 0, 1) : 0;
+      const reach = fall * (1 - clamp(((J.h ?? 2) - 0.15) / 1.1, 0, 1));            // legs extend as the ground nears
+      const tuck = 0.55 + 0.45 * Math.max(rise, 1 - Math.abs(up) * 1.5);              // tightest rising and at the apex
+      // [lead hip, lead knee, trail hip, trail knee]
+      const stand = [-0.85 * tuck, 1.55 * tuck, -0.72 * tuck, 1.45 * tuck], leap = [-1.05, 1.3 - 0.3 * fall, 0.5 - 0.25 * fall, 0.6];
+      let Lp = stand.map((v2, i) => lerp(v2, leap[i], runK));
+      const land = [-0.38, 0.32, -0.12 + 0.2 * runK, 0.42];
+      Lp = Lp.map((v2, i) => lerp(v2, land[i], reach));
+      Lp = Lp.map((v2, i) => lerp(v2, [0.0, 0.08, 0.25, 0.12][i], push));             // push-off: legs straight, trail leg back
+      const Ld = legs[S.jumpLead ?? 0], Lt = legs[1 - (S.jumpLead ?? 0)];
+      Ld.hip.rotation.set(Lp[0], 0, 0); Ld.knee.rotation.x = Lp[1]; Lt.hip.rotation.set(Lp[2], 0, 0); Lt.knee.rotation.x = Lp[3];
+      const toes = lerp(lerp(0.35, -0.12, reach), 0.65, push);                         // pointed toes on take-off, flexed to land
+      for (const L of legs) L.ankle.rotation.x = toes - (L.hip.rotation.x + L.knee.rotation.x) * 0.35;
+      hips.position.y = 0.95 + 0.04 * push; hips.rotation.set(0, 0, 0);
+      torso.rotation.x += 0.08 * rise + 0.12 * runK - 0.06 * fall - 0.08 * push; head.rotation.x += 0.12 * fall;
+      S.jumpArms = { push, rise, fall, runK, lead: S.jumpLead ?? 0 };
+    } else S.jumpArms = null;
+    // landing absorb: a quick dip (knees + hips), then recover; lighter when landing into a run
+    if (!st.air && st.land) {
+      const tt = 1 - st.land.k, amt = clamp(st.land.v / 13, 0.25, 1) * (1 - 0.5 * clamp(st.land.moving, 0, 1));
+      const depth = amt * (tt < 0.22 ? easeOut(tt / 0.22) : 1 - easeInOut((tt - 0.22) / 0.78));
+      hips.position.y -= 0.24 * depth; torso.rotation.x += 0.3 * depth; head.rotation.x -= 0.15 * depth;
+      for (const L of legs) { L.hip.rotation.x -= 0.45 * depth; L.knee.rotation.x += 0.85 * depth; }
+      S.landDepth = depth;
+    } else S.landDepth = 0;
     const a = S.aimBlend, d = st.draw;
     // --- bow: archer stance. Torso opens sideways (left shoulder to the target), head stays on target,
     // bow arm locks out toward the aim, draw hand travels from the string to the cheek. On release the
@@ -501,6 +527,15 @@ export function buildKnight() {
     arms[1].el.rotation.set(-(0.22 + lerp(0, 1.15, run) * m + 0.25 * sprint) + Math.min(0, swL) * 0.35, 0, 0);
     arms[0].sh.rotation.set(swR - airArms * 0.9, 0, -0.06 * run * m - airArms * 0.5);
     arms[0].el.rotation.set(-(0.25 + lerp(0, 0.55, run) * m) + Math.min(0, swR) * 0.25, 0, 0);
+    if (S.jumpArms) {
+      const J = S.jumpArms, fwdArm = J.lead === 0 ? 1 : 0;   // arm opposite the lead leg swings forward
+      for (let i = 0; i < 2; i++) {
+        const side = i ? 1 : -1, fwd = i === fwdArm ? 1 : 0;
+        const x = lerp(lerp(-0.55 - 0.35 * J.rise, -0.3, J.fall), lerp(-0.2, -1.25 + 0.6 * (1 - fwd), J.runK), J.runK * (1 - J.fall)) - 0.9 * J.push;
+        arms[i].sh.rotation.set(x, 0, side * (0.25 + 0.45 * J.fall + 0.2 * J.rise) * (1 - 0.5 * J.runK));
+        arms[i].el.rotation.set(-0.35 - 0.6 * J.runK * fwd - 0.2 * J.rise, 0, 0);
+      }
+    } else if (S.landDepth > 0.01) { for (const A2 of arms) { A2.sh.rotation.x -= 0.35 * S.landDepth; A2.el.rotation.x -= 0.3 * S.landDepth; } }
     if (rel > 0 && !(S.rel > 0)) S.relFrom = S.draw;   // draw amount at the moment of release (follow-through starts there)
     S.strain = strain;
     S.draw = d; S.rel = rel; S.relK = relK;

@@ -319,7 +319,8 @@ export function createPlayer(G) {
       // jump: buffered press + coyote time so it never feels like it ate the input
       P.jumpBuf = inp.jump ? 0.12 : Math.max(0, P.jumpBuf - dt); P.coyote = P.air ? Math.max(0, P.coyote - dt) : 0.1;
       if (P.jumpBuf > 0 && P.coyote > 0 && !(P.atk && P.atk.ph < 2 && P.atk.kind !== 'air') && P.dashT <= 0) {
-        P.jumpBuf = 0; P.coyote = 0; P.air = true; P.vy = 9.2; P.airDash = false; P.airSlash = 0; P.hover = 0; P.squash = -0.1; P.atk = null;
+        P.jumpBuf = 0; P.coyote = 0; P.air = true; P.vy = 9.2; P.airDash = false; P.airSlash = 0; P.hover = 0; P.squash = -0.06; P.atk = null;
+        P.airT = 0; P.jumped = true; P.jumpRun = clamp(spd / SPEED, 0, 1.5);   // for the jump animation: standing vs running take-off
         sfx('dash'); particles.puff(P.x, gy, P.z, 6, '#8a8478', { s: 0.9 });
       }
       if (P.air) {
@@ -329,13 +330,14 @@ export function createPlayer(G) {
         if (aimHover) P.vy = Math.max(P.vy, -1.6);
         P.y += P.vy * dt;
         if (P.y <= gy && P.vy <= 0) {   // landing
-          P.y = gy; P.air = false; P.vy = 0; P.squash = 0.14; particles.puff(P.x, gy, P.z, 6, '#8a8478', { s: 1 });
+          const impact = -P.vy; P.landT = 0.34; P.landV = impact;   // landing absorb (legs bend by how hard we hit)
+          P.y = gy; P.air = false; P.vy = 0; P.squash = 0.05 + clamp(impact / 14, 0, 1) * 0.06; particles.puff(P.x, gy, P.z, 4 + Math.round(clamp(impact / 14, 0, 1) * 8), '#8a8478', { s: 0.8 + clamp(impact / 14, 0, 1) });
           if (P.atk && P.atk.kind === 'plunge') { plungeLand(gy); P.squash = 0.24; } else sfx('thunk');
         }
-      } else if (gy < P.y - 0.6) { P.air = true; P.vy = 0; P.airDash = false; P.airSlash = 0; }   // walked off a ledge
+      } else if (gy < P.y - 0.6) { P.air = true; P.vy = 0; P.airDash = false; P.airSlash = 0; P.airT = 0; P.jumped = false; P.jumpRun = clamp(spd / SPEED, 0, 1.5); }   // walked off a ledge
       else P.y = damp(P.y, gy, 25, dt);
     }
-    P.h = Math.max(0, P.y - gy);
+    P.h = Math.max(0, P.y - gy); if (P.air) P.airT = (P.airT || 0) + dt; P.landT = Math.max(0, (P.landT || 0) - dt);
     if (spd > 0.4 && !P.drawing && !P.atk && P.dashT <= 0) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
     if (P.drawing || P.relT > 0) P.yaw += angDiff(P.drawing ? want : P.aimYaw, P.yaw) * (1 - Math.exp(-(P.autoRel ? 20 : 10) * dt));
     P.move = P.atk && !P.atk.charging ? 0 : clamp(spd / SPEED, 0, 1.4);   // charging a heavy still walks (crouched shuffle)   // knight reads speed for stride length
@@ -344,7 +346,7 @@ export function createPlayer(G) {
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
-    knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
+    knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const lobbing = P.drawing && Math.abs(P.elev || 0) > 0.03;
