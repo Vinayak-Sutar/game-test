@@ -299,7 +299,7 @@ export function createPlayer(G) {
     // movement
     const attacking = P.atk && (P.atk.ph < 2 || P.atk.charging);
     const plg = P.plunge ? (P.plunge.ph === 'rise' ? 0.1 : P.plunge.ph === 'fall' ? 0.3 : P.plunge.t < 0.24 ? 0 : 0.45) : 1;
-    const sp = SPEED * plg * (P.drawing ? 0.5 : 1) * (attacking ? 0.25 : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
+    const sp = SPEED * plg * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
     let tvx = inp.mx * sp, tvz = inp.mz * sp;
     if (P.dashT > 0) {
       P.dashT -= dt; const r = 1 - Math.max(0, P.dashT) / DASH_T, v = 21 * (1 - r * 0.7);   // explosive start, quick brake

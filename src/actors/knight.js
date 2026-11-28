@@ -412,15 +412,19 @@ export function buildKnight() {
           Q.ty -= 0.25 * ch; Q.hy -= 0.08 * ch + Math.sin(now * 0.006) * 0.012; Q.ax -= 0.25 * ch; Q.ay -= 0.2 * ch;
           // moving while charging: short crouched steps in the direction of travel (forward/back = stride,
           // sideways = side-steps), feet lifting clear, knees kept bent; stance blends back in when standing
-          const mv = clamp((st.speed || 0) / 0.7, 0, 1);
-          S.shPh = (S.shPh || 0) + (st.speed || 0) * dt / 0.36 * Math.PI;
+          // ~0.5 m per step at the slow charge pace (≈1.7 steps/s): deliberate, weighty steps; the phase is
+          // driven by distance, so the stride always matches the ground covered (no running on the spot)
+          const mv = clamp((st.speed || 0) / 0.45, 0, 1);
+          S.shPh = (S.shPh || 0) + (st.speed || 0) * dt / 0.5 * Math.PI;
           const rel = (st.mvYaw ?? st.yaw) - st.yaw, fw = Math.cos(rel), sd = Math.sin(rel), sph = Math.sin(S.shPh), cph = Math.cos(S.shPh);
           if (mv > 0.01) {
-            Q.lf = lerp(Q.lf, Q.lf * 0.55 - sph * 0.5 * fw, mv); Q.lfk = lerp(Q.lfk, 0.75 + Math.max(0, cph) * 0.9, mv);
-            Q.lb = lerp(Q.lb, Q.lb * 0.55 + sph * 0.5 * fw, mv); Q.lbk = lerp(Q.lbk, 0.7 + Math.max(0, -cph) * 0.9, mv);
-            Q.hy -= 0.03 * Math.abs(cph) * mv;
+            const liftF = Math.pow(Math.max(0, cph), 1.6), liftB = Math.pow(Math.max(0, -cph), 1.6);   // a foot lifts only mid-swing, stays planted otherwise
+            Q.lf = lerp(Q.lf, Q.lf * 0.6 - sph * 0.3 * fw, mv); Q.lfk = lerp(Q.lfk, 0.7 + liftF * 0.55, mv);
+            Q.lb = lerp(Q.lb, Q.lb * 0.6 + sph * 0.3 * fw, mv); Q.lbk = lerp(Q.lbk, 0.65 + liftB * 0.55, mv);
+            Q.hy += 0.025 * (liftF + liftB) * mv - 0.02 * mv;   // rise slightly as a foot passes, settle on plant
+            Q.ty += sph * 0.06 * fw * mv;   // shoulders counter the stepping a little
           }
-          S.shZ = [(-sph * 0.32 * sd - 0.08) * mv, (sph * 0.32 * sd + 0.08) * mv];   // hip abduction for side-steps (legs[0], legs[1])
+          S.shZ = [(-sph * 0.26 * sd - 0.08) * mv, (sph * 0.26 * sd + 0.08) * mv];   // hip abduction for side-steps (legs[0], legs[1])
           glow = 0.25 + ch * 0.75 + (ch >= 1 ? Math.sin(now * 0.03) * 0.25 : 0);
         } else { Q = mixPose(base, K.coil, easeOut(Math.min(1, ph * 1.6))); glow = ch * 0.9; }
         S.hop = K.hop ? Math.sin(Math.min(1, ph) * Math.PI / 2) * K.hop : 0;
