@@ -3,8 +3,8 @@
 // - impacts: arrows stick into targets / ground / walls at the hit angle and quiver, sparks fly back along
 //   the shot, a shock ring pops, splash in water; misses arc down and land instead of vanishing
 // - release: muzzle shock ring, air streaks, dust at the feet (the caller adds recoil + camera kick)
-// - aim guide: ground chevrons along the shot that grow with the draw, flash at the perfect window and
-//   snap onto whatever the shot would hit
+// - aim guide: a thin ground line along the shot; a cone that closes as the draw fills, white flash at the
+//   perfect window, stops at whatever the shot would hit
 import * as THREE from 'three';
 import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
@@ -205,55 +205,60 @@ export function createArchery(G, opts) {
   function inScene(o) { while (o) { if (o === scene) return true; o = o.parent; } return false; }
 
   /* ---------- aim guide ---------- */
-  const SEG = 28;
+  // One thin line along the shot, hugging the ground, as twin-stick / top-down action games do. While the
+  // draw is still building, two faint edges open out from the bow like a cone; they close into the line as
+  // the draw fills, so the line itself shows charge. Perfect window: the line flashes white. If the shot
+  // would hit something, the line stops there and a small soft dot marks it.
+  const SEG = 32;
   const gGeo = new THREE.BufferGeometry(), gu = [], gIdx = [];
   for (let i = 0; i <= SEG; i++) gu.push(i / SEG, -1, i / SEG, 1);
-  for (let i = 0; i < SEG; i++) { const a = i * 2; gIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  for (let i = 0; i < SEG; i++) { const k = i * 2; gIdx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   gGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SEG + 1) * 6), 3));
   gGeo.setAttribute('uv', new THREE.Float32BufferAttribute(gu, 2)); gGeo.setIndex(gIdx);
   const gMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { uCol: { value: new THREE.Color() }, uA: { value: 0 }, uT: { value: 0 }, uLen: { value: 10 }, uP: { value: 0 }, uLock: { value: 0 } },
+    uniforms: { uCol: { value: new THREE.Color() }, uA: { value: 0 }, uLen: { value: 10 }, uTan: { value: 0.1 }, uOpen: { value: 1 }, uP: { value: 0 } },
     vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 uCol; uniform float uA, uT, uLen, uP, uLock; varying vec2 vU;
+    fragmentShader: `uniform vec3 uCol; uniform float uA, uLen, uTan, uOpen, uP; varying vec2 vU;
       void main(){
-        float d = vU.x * uLen, side = abs(vU.y);
-        float chev = fract(d / 0.85 - side * 0.45 - uT * 2.4);          // chevrons marching outward
-        float band = smoothstep(0.0, 0.12, chev) * (1.0 - smoothstep(0.32, 0.46, chev));
-        float edge = smoothstep(1.0, 0.75, side);
-        float fadeIn = smoothstep(0.0, 1.2, d), fadeOut = 1.0 - smoothstep(0.75, 1.0, vU.x);
-        float core = (1.0 - smoothstep(0.0, 0.18, side)) * 0.25;          // faint centre line
-        float a = (band * 0.9 + core) * edge * fadeIn * fadeOut * uA;
-        vec3 c = mix(uCol, vec3(1.0), 0.3 + uP * 0.6 + uLock * 0.2);
-        gl_FragColor = vec4(c * (1.15 + uP * 1.2), a);
+        float d = vU.x * uLen, hw = 0.07 + d * uTan + 0.04, x = abs(vU.y) * hw;   // metres across the strip
+        float line = 1.0 - smoothstep(0.012, 0.035 + uP * 0.02, x);                 // crisp core
+        float glow = (1.0 - smoothstep(0.0, 0.12, x)) * 0.35;                        // soft halo
+        float edge = (1.0 - smoothstep(0.0, 0.022, abs(x - d * uTan))) * uOpen * 0.55;   // closing cone edges
+        float fade = smoothstep(0.35, 1.3, d) * (1.0 - smoothstep(0.55, 1.0, vU.x));
+        float a = max(line + glow, edge) * fade * uA;
+        vec3 c = mix(uCol, vec3(1.0), 0.45 + uP * 0.55);
+        gl_FragColor = vec4(c, a);
       }` });
   const guide = new THREE.Mesh(gGeo, gMat); guide.frustumCulled = false; guide.renderOrder = 3; scene.add(guide);
-  const retMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
-  const ret = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 4, 1), retMat); ret.rotation.x = -Math.PI / 2; ret.renderOrder = 3; scene.add(ret);
-  let gA = 0, gT = 0, gLen = 4;
-  const gy = (x, z) => { const w = world.waterAt(x, z); return Math.max(world.heightAt(x, z), w ? w.level : -99) + 0.08; };
+  const dotMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { uCol: { value: new THREE.Color() }, uA: { value: 0 } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uCol; uniform float uA; varying vec2 vP; void main(){ float r = length(vP) / 0.32; float a = (1.0 - smoothstep(0.25, 1.0, r)) * uA; gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.5), a); }' });
+  const dot = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7).rotateX(-Math.PI / 2), dotMat); dot.renderOrder = 3; dot.frustumCulled = false; scene.add(dot);
+  let gA = 0, gLen = 4, gLock = 0;
+  const gy = (x, z) => { const w = world.waterAt(x, z); return Math.max(world.heightAt(x, z), w ? w.level : -99) + 0.06; };
 
   // st: { x, z, yaw, active, draw, perfect (in window), over (held too long), el }
   function updGuide(dt, st) {
-    gA += ((st.active ? 1 : 0) - gA) * (1 - Math.exp(-(st.active ? 18 : 10) * dt)); gT += dt;
-    guide.visible = ret.visible = gA > 0.01; if (!guide.visible) return;
-    const dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), want = 5 + st.draw * 11 + (st.perfect ? 4 : 0);
-    gLen += (want - gLen) * (1 - Math.exp(-14 * dt));
-    // stop at the first thing the shot would hit: a target (lock on) or a wall
+    gA += ((st.active ? 1 : 0) - gA) * (1 - Math.exp(-(st.active ? 16 : 10) * dt));
+    guide.visible = gA > 0.01; dot.visible = guide.visible && gLock > 0.02; if (!guide.visible) return;
+    const dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), want = 8 + st.draw * 10;   // about the arrow's flat flight before it drops
+    gLen += (want - gLen) * (1 - Math.exp(-12 * dt));
     let L = gLen, lock = 0;
     for (const t of targets()) { const rx = t.x - st.x, rz = t.z - st.z, al = rx * dx + rz * dz; if (al < 0.5 || al > L + t.r) continue; const pp = Math.abs(rx * dz - rz * dx); if (pp < t.r + 0.15) { L = Math.max(0.8, al - Math.sqrt(Math.max(0, t.r * t.r - pp * pp))); lock = 1; } }
     for (const c of G.colliders) { const rx = c.x - st.x, rz = c.z - st.z, al = rx * dx + rz * dz; if (al < 0.5 || al > L + c.r) continue; const pp = Math.abs(rx * dz - rz * dx); if (pp < c.r) { L = Math.min(L, Math.max(0.8, al - Math.sqrt(Math.max(0, c.r * c.r - pp * pp)))); lock = 0; } }
-    const pos = gGeo.attributes.position, w0 = 0.42 - st.draw * 0.16, px = dz, pz = -dx;
+    gLock += (lock - gLock) * (1 - Math.exp(-14 * dt));
+    const open = 1 - Math.min(1, st.draw), tn = 0.13 * open;   // cone half-angle closes with the draw
+    const pos = gGeo.attributes.position, px = dz, pz = -dx;
     for (let i = 0; i <= SEG; i++) {
-      const s = 0.6 + (L - 0.6) * i / SEG, x = st.x + dx * s, z = st.z + dz * s, w = w0 * (1 - 0.35 * i / SEG);
+      const sd = 0.5 + (L - 0.5) * i / SEG, x = st.x + dx * sd, z = st.z + dz * sd, w = 0.07 + sd * tn + 0.04;
       pos.setXYZ(i * 2, x - px * w, gy(x - px * w, z - pz * w), z - pz * w); pos.setXYZ(i * 2 + 1, x + px * w, gy(x + px * w, z + pz * w), z + pz * w);
     }
     pos.needsUpdate = true;
-    const U = gMat.uniforms; U.uCol.value.set(ELEM[st.el].col); U.uLen.value = L; U.uT.value = gT; U.uP.value = st.perfect ? 0.6 + Math.sin(gT * 40) * 0.4 : 0; U.uLock.value = lock;
-    U.uA.value = gA * (0.55 + st.draw * 0.4) * (st.over ? 0.45 : 1);
+    const U = gMat.uniforms, perf = st.perfect ? 0.6 + Math.sin(performance.now() * 0.04) * 0.4 : 0;
+    U.uCol.value.set(ELEM[st.el].col); U.uLen.value = L - 0.5; U.uTan.value = tn; U.uOpen.value = open; U.uP.value = perf;
+    U.uA.value = gA * (0.55 + st.draw * 0.35) * (st.over ? 0.4 : 1);
     const ex = st.x + dx * L, ez = st.z + dz * L;
-    ret.position.set(ex, gy(ex, ez) + 0.01, ez); ret.rotation.z = st.yaw + gT * (lock ? 3 : 1);
-    ret.scale.setScalar((lock ? 1.25 : 0.8) * (1 + (st.perfect ? Math.sin(gT * 40) * 0.12 : 0)));
-    retMat.color.set(st.perfect ? '#ffffff' : ELEM[st.el].col); retMat.opacity = gA * (lock ? 1 : 0.6) * (st.over ? 0.5 : 1);
+    dot.position.set(ex, gy(ex, ez) + 0.01, ez); dotMat.uniforms.uCol.value.set(ELEM[st.el].col); dotMat.uniforms.uA.value = gA * gLock * 0.9;
   }
 
   return { list, spawn, update, updGuide, ring };

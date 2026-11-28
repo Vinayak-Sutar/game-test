@@ -402,6 +402,34 @@ export function buildKnight() {
       root.rotation.y = st.yaw + spin;
       mats.blade.emissive.set(st.trailCol || '#fff0d8').multiplyScalar(glow * 0.9);
     } else head.rotation.y = 0;
+    // --- plunge: apex wind-up (sword overhead, knees tucked, leaning back) → dive (blade straight down,
+    // body stretched and pitched forward) → impact (kneel, sword planted) → pull the sword out and rise ---
+    S.plTilt = 0; S.plStretch = 0;
+    if (st.plunge) {
+      const pl = st.plunge, t = pl.t;
+      //            torsoX  armR.x armR.y  elR    armL.x armL.y  elL    hipF   kneeF  hipB   kneeB  headX  hipsDY  tilt
+      const RISE = [-0.34, -2.95, 0.22, -0.35, -2.8, -0.5, -0.6, -1.35, 1.95, -0.85, 1.75, 0.3, 0.0, -0.22];
+      const FALL = [0.32, -0.28, 0.1, -0.04, -0.42, -0.55, -0.6, 0.18, 0.22, 0.02, 0.5, 0.42, 0.0, 0.2];
+      const LAND = [0.62, -0.6, 0.12, -0.12, -0.7, -0.5, -0.62, -1.3, 1.6, 0.6, 1.75, 0.35, -0.44, 0.06];
+      const mixA = (A, B, k) => A.map((v, i) => v + (B[i] - v) * k);
+      let Q = RISE, w = 1;
+      if (pl.ph === 'rise') { w = easeOut(Math.min(1, t / 0.09)); S.plStretch = -0.06 * w; }
+      else if (pl.ph === 'fall') { const k = easeOut(Math.min(1, t / 0.07)); Q = mixA(RISE, FALL, k); S.plStretch = 0.14 * k; trailOn = true; mats.blade.emissive.set('#fff0d8').multiplyScalar(0.9); }
+      else {
+        const k = t / 0.42;
+        Q = k < 0.07 ? mixA(FALL, LAND, easeOut(k / 0.07)) : LAND;
+        if (k > 0.55) { const r = easeInOut(Math.min(1, (k - 0.55) / 0.45)); Q = Q.slice(); Q[1] -= 0.5 * Math.sin(r * Math.PI); w = 1 - r; }   // yank the sword up out of the ground while rising
+        mats.blade.emissive.set('#ffd9a8').multiplyScalar(Math.max(0, 0.8 - k * 2));
+      }
+      const L = (o, key, v) => { o[key] = lerp(o[key], v, w); };
+      L(torso.rotation, 'x', Q[0]); torso.rotation.y *= 1 - w; L(head.rotation, 'x', Q[11]);
+      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, Q[1], w), lerp(arms[0].sh.rotation.y, Q[2], w), lerp(arms[0].sh.rotation.z, 0, w)); L(arms[0].el.rotation, 'x', Q[3]);
+      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, Q[4], w), lerp(arms[1].sh.rotation.y, Q[5], w), lerp(arms[1].sh.rotation.z, 0.1, w)); L(arms[1].el.rotation, 'x', Q[6]);
+      L(legs[1].hip.rotation, 'x', Q[7]); L(legs[1].knee.rotation, 'x', Q[8]); L(legs[0].hip.rotation, 'x', Q[9]); L(legs[0].knee.rotation, 'x', Q[10]);
+      for (const G2 of legs) { G2.hip.rotation.z *= 1 - w; L(G2.ankle.rotation, 'x', pl.ph === 'land' ? -(G2.hip.rotation.x + G2.knee.rotation.x) * 0.9 : 0.35); }
+      hips.position.y += Q[12] * w; S.plTilt = Q[13] * w;
+      sword.visible = true;
+    }
     // --- dash: low lean, long stride, arms swept back, stretched along the motion ---
     const dsh = st.dash > 0 ? Math.sin(Math.min(1, st.dash * 1.25) * Math.PI * 0.5) * (1 - Math.max(0, st.dash - 0.7) / 0.3) : 0;
     if (dsh > 0) {
@@ -413,7 +441,7 @@ export function buildKnight() {
     // --- hurt: snap back from the hit ---
     if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
     // --- roll: crouch (anticipation) → tucked forward somersault around the centre → land and rise ---
-    tumble.rotation.x = 0; tumble.position.y = PIV + S.hop;
+    tumble.rotation.x = S.plTilt || 0; tumble.position.y = PIV + S.hop;
     if (st.roll > 0) {
       const r = st.roll; let tk, ang = 0, hop = 0;
       if (r < 0.15) tk = easeInOut(r / 0.15);
@@ -427,8 +455,8 @@ export function buildKnight() {
       S.rollHide = tk > 0.3;
     } else S.rollHide = false;
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
-    { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; body.scale.set(1 + sq - dkz * 0.4, 1 - sq - dkz * 0.3, 1 + sq + dkz); }
-    if (a > 0.01 && !S.rollHide && !(st.atk && a <= 0.5)) archerIK(st, a, d, rel);
+    { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; const pst = S.plStretch || 0; body.scale.set(1 + sq - dkz * 0.4 - pst * 0.5, 1 - sq - dkz * 0.3 + pst, 1 + sq + dkz - pst * 0.5); }
+    if (a > 0.01 && !S.rollHide && !st.plunge && !(st.atk && a <= 0.5)) archerIK(st, a, d, rel);
     placeBow(st);
     if (st.ground != null) { const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);

@@ -22,7 +22,7 @@ export function createPlayer(G) {
     charges: MAX_CHARGES, atk: null, queued: false, holdT: 0, chargeT: 0, downT: 0, hurtT: 0, buf: 0, relT: 0, ghostT: 0, mvYaw: 0, moveIn: false, vy: 0, air: false, h: 0, coyote: 0, jumpBuf: 0, airDash: false, airSlash: 0, hover: 0 };
   const targets = () => {
     const out = [];
-    for (const d of G.dummies) out.push({ ref: d, x: d.x, z: d.z, y: d.y, r: d.target ? 0.8 : 0.4, h: 2.1, hit: (dmg, dx, dz, k, a) => hitDummy(d, dmg, a) });
+    for (const d of G.dummies) out.push({ ref: d, x: d.x, z: d.z, y: d.y, r: d.target ? 0.8 : 0.4, h: 2.1, hit: (dmg, dx, dz, k, a) => hitDummy(d, dmg, a, dx, dz, k) });
     if (G.bosses) for (const t of G.bosses.targets()) out.push(t);
     if (G.enemies) for (const e of G.enemies.list) if (!e.dead) out.push({ ref: e, x: e.x, z: e.z, y: e.y + (e.type === 'mite' ? 1 : 0), r: e.r, h: e.type === 'mite' ? 1.2 : 1.8, hit: (dmg, dx, dz, k, meta) => G.enemies.hit(e, dmg, dx, dz, k, meta), enemy: true });
     return out;
@@ -49,9 +49,13 @@ export function createPlayer(G) {
     if (el === 2) particles.puff(x, y - 0.6, z, 10, '#7fbf4a', { s: 1.2 });
     if (el === 3) { G.flash(x, y, z, '#ffe27a', 14, 0.5); particles.burst(x, y, z, 20, ['#fff6c0', '#ffe27a'], { s1: 6, g: 1, size: 0.09 }); }
   }
-  function hitDummy(d, dmg, a) {
-    d.hp -= dmg; d.flash = 1; d.wobV += (a && a.perfect ? 7 : 4); d.wobDir = a ? Math.atan2(a.vx, a.vz) : P.yaw;
-    G.num(d.x, d.y + 2, d.z, dmg, a && a.perfect, a ? ELEM[a.el].col : '#fff4e0');
+  // dummies take every hit: arrows (meta = the arrow), sword swings and plunges (meta = { melee, heavy, ... })
+  function hitDummy(d, dmg, a, dx, dz, k) {
+    const arrow = a && a.el != null && a.vx != null, melee = a && a.melee;
+    d.hp -= dmg; d.flash = 1; d.wobV += arrow ? (a.perfect ? 7 : 4) : 3 + Math.min(6, (k || 3) * 0.6);
+    d.wobDir = arrow ? Math.atan2(a.vx, a.vz) : (dx || dz) ? Math.atan2(dx || 0, dz || 0) : P.yaw;
+    G.num(d.x, d.y + 2, d.z, dmg, arrow ? a.perfect : !!(a && (a.heavy || a.finisher)), arrow ? ELEM[a.el].col : '#fff4e0');
+    if (melee) { particles.burst(d.x, d.y + 1.2, d.z, 8, ['#d8c08a', '#a8946a'], { s1: 4, size: 0.07, l1: 0.4 }); sfx('thunk'); }
     if (d.hp <= 0) { d.hp = d.max; d.wobV += 10; particles.burst(d.x, d.y + 1.2, d.z, 30, ['#a8946a', '#d8c08a'], { s1: 6, size: 0.09, l1: 0.9 }); }
   }
   const archery = createArchery(G, { targets, onHitFx: elemFx }); G.archery = archery;
@@ -103,9 +107,9 @@ export function createPlayer(G) {
   function updSword(dt, inp) {
     // input: press = light attack / queue combo; hold from idle = charge heavy
     if (P.air) {   // aerial: tap = slash with a little hang (2 per jump), hold = plunge
-      // attack in the air = plunge: a short hang at the top, then slam down (shockwave on landing)
-      if (inp.attackPress && !(P.atk && P.atk.kind === 'plunge')) { startSwing('plunge'); P.vy = Math.max(P.vy, 1.5); P.plungeHang = 0.07; P.inv = 0.5; sfx('whoosh'); }
-      if (P.plungeHang > 0) { P.plungeHang -= dt; if (P.plungeHang <= 0) P.vy = -26; }
+      // attack in the air = plunge (see updPlunge): stall at the apex, then a committed dive and a slam
+      if (inp.attackPress && !P.plunge) startPlunge();
+      if (P.plunge) return;
       const A0 = P.atk; if (!A0) return;
       A0.t += dt; const [w0, s0, r0] = A0.S.t; A0.ph = A0.t < w0 ? A0.t / w0 : A0.t < w0 + s0 ? 1 + (A0.t - w0) / s0 : 2 + Math.min(1, (A0.t - w0 - s0) / r0);
       if (P.moveIn && A0.ph < 1.75 && A0.kind === 'air') P.yaw += angDiff(P.mvYaw, P.yaw) * (1 - Math.exp(-24 * dt));
@@ -151,12 +155,57 @@ export function createPlayer(G) {
   }
 
   function plungeLand(gy) {
-    P.atk = null; G.shake(0.55); G.hitstop(0.08); sfx('hit', true);
-    G.fx.slash(P.x, gy + 0.15, P.z, 0, 0, Math.PI * 2, 0.4, 3.2, '#ffd9a8', 0.25, 0);
-    particles.puff(P.x, gy, P.z, 18, '#8a8478', { s: 3 }); particles.burst(P.x, gy + 0.2, P.z, 18, ['#ffd27a', '#fff4e0'], { up: 4, s1: 6, size: 0.08 });
-    for (const t of targets()) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d - t.r < 3.2) t.hit(30, dx || 1, dz, 10, { melee: true, heavy: true }); }
+    const L = P.plunge || { h0: 1.5 }, fall = clamp(L.h0, 0.5, 5), dmg = Math.round(22 + fall * 5), R = 2.6 + fall * 0.25;
+    P.atk = null; P.plunge = { ph: 'land', t: 0, h0: L.h0 }; P.vx = P.vz = 0;
+    G.shake(0.35 + fall * 0.05); G.hitstop(0.06); sfx('slam', fall);
+    G.fx.slash(P.x, gy + 0.15, P.z, 0, 0, Math.PI * 2, 0.4, R, '#e8c8a0', 0.25, 0);
+    crackDecal(P.x, gy, P.z, 2.4 + fall * 0.35);
+    particles.puff(P.x, gy, P.z, 22, '#8a8478', { s: 3.4 });
+    particles.burst(P.x, gy + 0.1, P.z, 22, ['#5e5040', '#7a6a52', '#9a8a6a'], { up: 5, upR: 4, s1: 4, g: 22, size: 0.1, l1: 0.6 });   // ground chunks
+    particles.burst(P.x, gy + 0.3, P.z, 14, ['#ffd27a', '#fff4e0'], { up: 3, s1: 7, size: 0.07, l1: 0.3 });
+    for (const t of targets()) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d - t.r < R) t.hit(dmg, dx || 1, dz, 10, { melee: true, heavy: true }); }
     if (G.elemental) G.elemental.groundBlast(P.x, P.z, 3.2);
   }
+  // Plunge, built like the classic down-thrusts: a brief stall at the apex (anticipation: sword overhead,
+  // knees tucked), a committed fast dive (blade down, stretched body, afterimages), a heavy impact (kneel,
+  // sword planted, shockwave, cracks) and a short landing lag that a dash can cancel.
+  const PL_RISE = 0.16, PL_LAND = 0.42;
+  function startPlunge() {
+    P.plunge = { ph: 'rise', t: 0, h0: P.h }; P.atk = { kind: 'plunge', t: 0, ph: 0, hit: new Set(), S: SWING.plunge, charge: 0 };
+    P.drawing = false; P.draw = 0; P.autoRel = false; P.vy = Math.max(P.vy * 0.3, 2.2); P.inv = 0.7; sfx('draw');
+  }
+  function updPlunge(dt) {
+    const L = P.plunge; if (!L) return; L.t += dt;
+    if (L.ph === 'rise') {
+      P.vy *= Math.exp(-9 * dt);   // stall: hang in the air (gravity is skipped during the rise)
+      if (L.t >= PL_RISE) { L.ph = 'fall'; L.t = 0; L.h0 = Math.max(L.h0, P.h); P.vy = -9; sfx('whoosh'); G.shake(0.06); }
+    } else if (L.ph === 'fall') {
+      P.vy = Math.max(P.vy - 120 * dt, -34);
+      if ((L.gt = (L.gt || 0) - dt) <= 0) { L.gt = 0.05; knight.afterimage(); }
+      if (Math.random() < 0.7) particles.add.spawn({ x: P.x + (Math.random() - 0.5) * 0.6, y: P.y + 0.4 + Math.random() * 1.4, z: P.z + (Math.random() - 0.5) * 0.6, vy: 6, drag: 2, life: 0.18, size: 0.05, a: 0.7, col: new THREE.Color('#fff0d8') });   // speed streaks rushing up
+    } else if (L.ph === 'land') {
+      if (L.t >= PL_LAND) P.plunge = null;
+    }
+  }
+  const crackTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(20,14,10,.55)'); g.addColorStop(0.35, 'rgba(20,14,10,.25)'); g.addColorStop(1, 'rgba(20,14,10,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256); x.strokeStyle = 'rgba(14,10,8,.85)'; x.lineCap = 'round';
+    for (let i = 0; i < 11; i++) {
+      let a = i / 11 * Math.PI * 2 + Math.random() * 0.3, r = 14, px = 128 + Math.cos(a) * r, py = 128 + Math.sin(a) * r, w = 5;
+      const end = 100 + Math.random() * 20;
+      while (r < end) { const qx = px, qy = py; r += 12 + Math.random() * 14; a += (Math.random() - 0.5) * 0.5; px = 128 + Math.cos(a) * r; py = 128 + Math.sin(a) * r; x.lineWidth = w; x.beginPath(); x.moveTo(qx, qy); x.lineTo(px, py); x.stroke(); w = Math.max(1, w - 0.7); }
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const cracks = [];
+  function crackDecal(x, y, z, size) {
+    let c = cracks.find(o => o.t <= 0);
+    if (!c) { c = { m: new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })), t: 0 }; scene.add(c.m); cracks.push(c); }
+    c.m.position.set(x, y + 0.03, z); c.m.rotation.y = Math.random() * 6.28; c.m.scale.setScalar(size); c.t = 3; c.m.visible = true; c.m.material.opacity = 1;
+  }
+  function updCracks(dt) { for (const c of cracks) { if (c.t <= 0) continue; c.t -= dt; c.m.material.opacity = Math.min(1, c.t / 0.8); if (c.t <= 0) c.m.visible = false; } }
+
   /* ---------- damage taken ---------- */
   G.hurtPlayer = (dmg, fx, fz, kind) => {
     if (P.inv > 0 || P.ghost || G.god() || P.hp <= 0) return false;
@@ -186,26 +235,28 @@ export function createPlayer(G) {
     if (P.hp <= 0) { knight.update({ dt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: false, roll: 0 }); archery.update(dt); return; }
     if (inp.elem != null && inp.elem !== P.elem) { P.elem = inp.elem; sfx('ui'); G.num(P.x, P.y + 2.6, P.z, ELEM[P.elem].name, false, ELEM[P.elem].col); }
     P.dashCd = Math.max(0, P.dashCd - dt); P.relT = Math.max(0, P.relT - dt); P.inv = Math.max(0, P.inv - dt); P.fireCd = Math.max(0, P.fireCd - dt); P.hurtT = Math.max(0, P.hurtT - dt);
+    updPlunge(dt); updCracks(dt);
     if (inp.aim) { P.ax = inp.aim.x; P.az = inp.aim.z; }
     P.moveIn = Math.hypot(inp.mx, inp.mz) > 0.3; if (P.moveIn) P.mvYaw = Math.atan2(inp.mx, inp.mz);
     const want = Math.atan2(P.ax - P.x, P.az - P.z), loop = G.chargeLoop();
 
     // dash: a short burst with i-frames. Cancels attack recovery and the bow draw, not the strike itself.
-    if (inp.dash && P.dashCd <= 0 && P.dashT <= 0 && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging) && !(P.air && P.airDash) && !(P.atk && P.atk.kind === 'plunge')) {
+    if (inp.dash && P.dashCd <= 0 && P.dashT <= 0 && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging) && !(P.air && P.airDash) && !(P.atk && P.atk.kind === 'plunge') && !(P.plunge && P.plunge.t < 0.1)) {
+      P.plunge = null;   // a dash cancels the plunge's landing lag
       if (P.air) { P.airDash = true; P.vy = 0; }
       let dx = inp.mx, dz = inp.mz; if (Math.hypot(dx, dz) < 0.1) { dx = Math.sin(P.yaw); dz = Math.cos(P.yaw); }
       const l = Math.hypot(dx, dz); P.dashDir = [dx / l, dz / l]; P.dashT = DASH_T; P.dashCd = DASH_CD; P.inv = DASH_IFRAMES; P.whip = 1.4; P.squash = -0.05; P.atk = null; P.drawing = false; P.draw = 0; P.ghostT = 0;
       P.yaw = Math.atan2(dx, dz); sfx('dash'); particles.puff(P.x, P.y, P.z, 8, '#8a8478', { s: 1.4 }); knight.afterimage();
     }
     P.buf = Math.max(0, P.buf - dt);
-    if (P.dashT <= 0) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
+    if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'land')) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
 
     // bow: hold = draw (full draw + release in the window = perfect shot). A tap still draws visibly:
     // the Knight snaps the string back to a quick-shot draw (about 0.1 s) and looses, so taps feel like a bow,
     // not a trigger. Presses during a swing or dash are buffered; drawing cancels a swing's recovery.
     const canShoot = !loop || P.charges >= 1, press = (inp.drawHeld && !P.prevDraw) || inp.fire; P.prevDraw = inp.drawHeld;
     if ((inp.drawHeld || P.bowBuf > 0 || press) && P.atk && P.atk.kind !== 'plunge' && (P.atk.ph >= 2 || P.atk.ph < 1 || P.atk.charging)) P.atk = null;   // the bow wins over a wind-up, a charging spin or recovery (not a swing already landing)
-    const free = !P.atk && P.dashT <= 0;
+    const free = !P.atk && P.dashT <= 0 && !P.plunge;
     if (press) P.bowBuf = 0.3; else P.bowBuf = Math.max(0, (P.bowBuf || 0) - dt);
     if (!canShoot && press) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; P.bowBuf = 0; }
     if (free && canShoot && P.fireCd <= 0 && !P.drawing && (inp.drawHeld || P.bowBuf > 0)) {
@@ -229,7 +280,8 @@ export function createPlayer(G) {
 
     // movement
     const attacking = P.atk && (P.atk.ph < 2 || P.atk.charging);
-    const sp = SPEED * (P.drawing ? 0.5 : 1) * (attacking ? 0.25 : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
+    const plg = P.plunge ? (P.plunge.ph === 'rise' ? 0.1 : P.plunge.ph === 'fall' ? 0.3 : P.plunge.t < 0.24 ? 0 : 0.45) : 1;
+    const sp = SPEED * plg * (P.drawing ? 0.5 : 1) * (attacking ? 0.25 : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
     let tvx = inp.mx * sp, tvz = inp.mz * sp;
     if (P.dashT > 0) {
       P.dashT -= dt; const r = 1 - Math.max(0, P.dashT) / DASH_T, v = 21 * (1 - r * 0.7);   // explosive start, quick brake
@@ -253,12 +305,12 @@ export function createPlayer(G) {
       if (P.air) {
         const aimHover = P.drawing && P.hover < 1.1;   // drawing the bow mid-air slows the fall (aerial perfect shots)
         if (aimHover) P.hover += dt;
-        if (P.dashT <= 0) P.vy -= (aimHover ? 7 : P.vy > 0 ? 26 : 34) * dt;
+        if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'rise')) P.vy -= (aimHover ? 7 : P.vy > 0 ? 26 : 34) * dt;
         if (aimHover) P.vy = Math.max(P.vy, -1.6);
         P.y += P.vy * dt;
         if (P.y <= gy && P.vy <= 0) {   // landing
           P.y = gy; P.air = false; P.vy = 0; P.squash = 0.14; particles.puff(P.x, gy, P.z, 6, '#8a8478', { s: 1 });
-          P.plungeHang = 0; if (P.atk && P.atk.kind === 'plunge') plungeLand(gy); else sfx('thunk');
+          if (P.atk && P.atk.kind === 'plunge') { plungeLand(gy); P.squash = 0.24; } else sfx('thunk');
         }
       } else if (gy < P.y - 0.6) { P.air = true; P.vy = 0; P.airDash = false; P.airSlash = 0; }   // walked off a ledge
       else P.y = damp(P.y, gy, 25, dt);
@@ -272,7 +324,7 @@ export function createPlayer(G) {
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
+      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     archery.updGuide(dt, { x: P.x, z: P.z, yaw: P.aimYaw, active: P.drawing || (inp.aimHold && !P.atk), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
     if (G.chargeRing && G.showChargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);

@@ -28,6 +28,7 @@ const SFX = {
   creak: p => { noise(0.05, { f: 380 + p * 900, ft: 'bandpass', q: 9, vol: 0.03 + p * 0.03 }); tone(90 + p * 70, 0.05, { type: 'square', vol: 0.008 }); },
   pierce: crit => { noise(0.04, { f: 4200, ft: 'highpass', vol: crit ? 0.16 : 0.1 }); tone(crit ? 520 : 360, 0.09, { type: 'triangle', slide: 0.45, vol: 0.08 }); },
   thwack: p => { tone(80 + (p || 0.5) * 30, 0.1, { type: 'triangle', slide: 0.5, vol: 0.22 }); noise(0.05, { f: 1100, vol: 0.14 }); tone(210, 0.22, { type: 'triangle', slide: 0.9, vol: 0.035, delay: 0.02 }); },
+  slam: h => { tone(52, 0.5, { type: 'triangle', slide: 0.5, vol: 0.34 }); tone(95, 0.18, { type: 'square', slide: 0.4, vol: 0.06 }); noise(0.4, { f: 900, f2: 120, vol: 0.26 }); noise(0.12, { f: 2600, ft: 'highpass', vol: 0.12, delay: 0.02 }); tone(30 + (h || 1) * 4, 0.35, { slide: 0.7, vol: 0.2, delay: 0.01 }); },
   splash: () => { noise(0.3, { f: 2200, f2: 380, vol: 0.14 }); tone(420, 0.08, { slide: 1.8, vol: 0.04 }); },
   hit: crit => { tone(crit ? 110 : 150, 0.14, { slide: 0.5, vol: 0.3 }); noise(0.08, { f: crit ? 1800 : 900, vol: 0.18 }); },
   thunk: () => { tone(95, 0.1, { type: 'square', slide: 0.6, vol: 0.06 }); noise(0.05, { f: 600, vol: 0.1 }); },
