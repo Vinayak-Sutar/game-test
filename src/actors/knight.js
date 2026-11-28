@@ -266,7 +266,7 @@ export function buildKnight() {
     const m = clamp(st.move, 0, 1.3), run = clamp((st.speed - 2.5) / 3, 0, 1);
     const stride = lerp(0.62, 0.95, run);                               // metres per step
     if (!st.air) S.phase += (st.speed * dt / stride) * Math.PI;          // distance-driven: feet plant, no sliding
-    S.aimBlend = lerp(S.aimBlend, st.aim ? 1 : 0, 1 - Math.exp(-14 * dt));
+    S.aimBlend = lerp(S.aimBlend, st.aim ? 1 : 0, 1 - Math.exp(-(st.aim ? 12 : 5) * dt));   // raise quickly, lower gently
     const turn = Math.atan2(Math.sin(st.yaw - (S.prevYaw ?? st.yaw)), Math.cos(st.yaw - (S.prevYaw ?? st.yaw))) / Math.max(dt, 1e-3); S.prevYaw = st.yaw;
     S.bank = lerp(S.bank || 0, clamp(turn * 0.04, -0.25, 0.25) * m, 1 - Math.exp(-8 * dt));
     root.rotation.y = st.yaw;

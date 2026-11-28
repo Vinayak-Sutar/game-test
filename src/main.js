@@ -101,8 +101,6 @@ const player = createPlayer(Object.assign(G, {
   knight,
   hitstop: t => { hitstopT = Math.max(hitstopT, t); },
   shake: a => { trauma = Math.min(1, trauma + a); },
-  kick: (dx, dz, a) => { kickV.x += dx * a * 9; kickV.z += dz * a * 9; },   // directional camera kick (spring)
-  camPunch: a => { punch += a; },   // brief zoom-out pop (bow release)
   num: (x, y, z, n, crit, col) => damageNumber(x, y, z, n, crit, col),
   flash: (x, y, z, col, intensity, dur) => flashes.push({ x, y, z, col: new THREE.Color(col), i: intensity, t: dur, max: dur }),
   trail: () => {},
@@ -188,21 +186,22 @@ function applyDark() {
   knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
 }
 /* ---------- camera ---------- */
-let trauma = 0, kickP = new THREE.Vector3(), kickV = new THREE.Vector3(), punch = 0, drawZ = 1, hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
+let trauma = 0, look = new THREE.Vector2(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 function updCamera(dt) {
   const yaw = S.yaw * Math.PI / 180, pitch = S.pitch * Math.PI / 180;
   let tx = P.x, tz = P.z, ty = P.y + 0.8;
   if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
   else if (G.bosses.active && !G.bosses.active.dead) { const b = G.bosses.active; tx = lerp(P.x, b.x, 0.32); tz = lerp(P.z, b.z, 0.32); }   // frame the duel
-  else if (P.drawing || P.fireCd > 0) { tx += (P.ax - P.x) * 0.22; tz += (P.az - P.z) * 0.22; }
+  // aim look-ahead (as in the 2D build): lean gently toward where the bow points, eased in and out, never
+  // jumping per shot. Touch/gamepad only: with a mouse the cursor is the aim, and moving the camera would drag it.
+  { const on = state !== 'menu' && (input.touch || readIntent.padAim) && (P.drawing || P.relT > 0 || P.stanceT > 0), la = on ? 1.6 : 0;
+    look.x = damp(look.x, Math.sin(P.aimYaw) * la, 2.5, dt); look.y = damp(look.y, Math.cos(P.aimYaw) * la, 2.5, dt);
+    if (!(G.bosses.active && !G.bosses.active.dead)) { tx += look.x; tz += look.y; } }
   camT.x = damp(camT.x, tx, 6, dt); camT.y = damp(camT.y, ty, 6, dt); camT.z = damp(camT.z, tz, 6, dt);
-  // drawing the bow eases the camera in (tension); the release pops it back out
-  drawZ = damp(drawZ, P.drawing ? 1 - 0.075 * Math.min(1, P.draw * 1.3) : 1, P.drawing ? 3 : 9, dt); punch = Math.max(0, punch - punch * Math.min(1, dt * 10));
-  const d = (state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * (drawZ + punch);
+  const d = (state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1));
   camera.fov = S.fov; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
-  kickV.addScaledVector(kickP, -220 * dt); kickV.multiplyScalar(Math.max(0, 1 - 16 * dt)); kickP.addScaledVector(kickV, dt); camera.position.add(kickP);
   camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; camera.position.z += (Math.random() - 0.5) * sh;
   camera.lookAt(camT);
   // shadow frustum follows the view
@@ -319,6 +318,7 @@ function readIntent() {
   const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false, gJump = false;
   if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed; gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
+  if (input.touch || !gp) readIntent.padAim = false;
   const out = { mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
   const atkNow = (!input.touch && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
@@ -330,7 +330,7 @@ function readIntent() {
     out.drawHeld = input.aimStick.on && input.aimStick.drag;
     if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.bosses.targets().map(t => t.ref), ...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) out.aim = { x: best.x, z: best.z }; else { const ml = Math.hypot(out.mx, out.mz), fy = ml > 0.3 ? Math.atan2(out.mx, out.mz) : P.yaw; out.aim = { x: P.x + Math.sin(fy) * 8, z: P.z + Math.cos(fy) * 8 }; } out.fire = true; }
     if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
-  } else if (gAim) { out.aim = { x: P.x + (rx * gAim[0] - fx * gAim[1]) * 10, z: P.z + (rz * gAim[0] - fz * gAim[1]) * 10 }; out.drawHeld = gDraw; out.aimHold = true; }
+  } else if (gAim) { readIntent.padAim = true; out.aim = { x: P.x + (rx * gAim[0] - fx * gAim[1]) * 10, z: P.z + (rz * gAim[0] - fz * gAim[1]) * 10 }; out.drawHeld = gDraw; out.aimHold = true; }
   else {
     ndc.set(input.mouse.x / W * 2 - 1, -(input.mouse.y / H) * 2 + 1); ray.setFromCamera(ndc, camera); plane.constant = -(P.y + 1.3);
     if (ray.ray.intersectPlane(plane, hitP)) out.aim = { x: hitP.x, z: hitP.z };

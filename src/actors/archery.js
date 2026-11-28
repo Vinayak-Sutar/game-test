@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 
-const TRAIL_N = 14, MAX_STUCK = 40, GRAV_EARLY = 2.5, GRAV_LATE = 22, DROP_T = 0.85;
+const TRAIL_N = 10, MAX_STUCK = 40, GRAV_EARLY = 2.5, GRAV_LATE = 20;
 
 export function createArchery(G, opts) {
   const { scene, particles, world } = G;
@@ -51,7 +51,7 @@ export function createArchery(G, opts) {
   function drawTrail(a) {
     const pos = a.trail.geometry.attributes.position, cl = a.trail.geometry.attributes.color, H = a.hist, cam = G.camera;
     col.set(ELEM[a.el].col).lerp(new THREE.Color('#ffffff'), a.perfect ? 0.35 : 0.1);
-    const w0 = a.perfect ? 0.2 : 0.07 + a.power * 0.08, bright = a.perfect ? 1.6 : 0.6 + a.power * 0.6;
+    const w0 = a.perfect ? 0.1 : 0.035 + a.power * 0.04, bright = a.perfect ? 1.0 : 0.35 + a.power * 0.4;
     for (let i = 0; i < TRAIL_N; i++) {
       const p = H[Math.min(i, H.length - 1)], pa = H[Math.max(0, i - 1)], pb = H[Math.min(H.length - 1, i + 1)];
       tv.subVectors(pa, pb); if (tv.lengthSq() < 1e-8) tv.set(a.vx, a.vy, a.vz);
@@ -85,22 +85,16 @@ export function createArchery(G, opts) {
   // o: { x, y, z, yaw, power 0..1, perfect, el, dmg, quick }
   function spawn(o) {
     const { g, spin } = arrowModel(o.el); scene.add(g);
-    const sp = o.perfect ? 58 : 30 + o.power * 16, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
+    const sp = o.perfect ? 34 : 16 + o.power * 14, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
     const a = { g, spin, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp, vy: 0.5, vz: dz * sp, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
-      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: 3.2 };
+      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
     for (let i = 0; i < TRAIL_N; i++) a.hist.push(new THREE.Vector3(a.x, a.y, a.z));
     list.push(a); place(a);
-    // release: shock ring at the bow, air streaks along the shot, dust kicked up at the feet
-    const c = ELEM[o.el].col, mx = o.x + dx * 0.9, mz = o.z + dz * 0.9;
-    ring(mx, o.y, mz, dx, 0, dz, o.perfect ? '#fff4d8' : c, o.perfect ? 1.1 : 0.45 + o.power * 0.35, o.perfect ? 0.32 : 0.2);
-    if (o.perfect) ring(mx + dx * 1.2, o.y, mz + dz * 1.2, dx, 0, dz, c, 0.7, 0.4);
-    const n = o.perfect ? 14 : 5 + Math.round(o.power * 5);
-    for (let i = 0; i < n; i++) {
-      const s = sp * (0.25 + Math.random() * 0.35), j = (Math.random() - 0.5) * 0.5;
-      particles.add.spawn({ x: mx, y: o.y + (Math.random() - 0.5) * 0.2, z: mz, vx: (dx + dz * j) * s, vy: (Math.random() - 0.3) * 1.5, vz: (dz - dx * j) * s, drag: 9, life: 0.12 + Math.random() * 0.12, size: 0.05 + Math.random() * 0.05, a: 1, col: new THREE.Color(Math.random() < 0.5 ? '#fff4d8' : c) });
-    }
-    if (o.ground != null && o.y - o.ground < 1.7) particles.puff(o.x - dx * 0.3, o.ground, o.z - dz * 0.3, o.perfect ? 5 : 2, '#b8a68a', { s: o.perfect ? 2.2 : 1.2 });
-    sfx('twang', o.power); sfx('loose', o.perfect ? 1 : o.power);
+    // release: a few embers shaken off the string; a perfect shot adds a soft ring and a chime
+    const c = ELEM[o.el].col, mx = o.x + dx * 0.8, mz = o.z + dz * 0.8;
+    for (let i = 0; i < 3 + (o.perfect ? 5 : 0); i++) particles.add.spawn({ x: mx, y: o.y + (Math.random() - 0.5) * 0.3, z: mz, vx: dx * (1 + Math.random() * 2) + (Math.random() - 0.5), vy: 0.4 + Math.random(), vz: dz * (1 + Math.random() * 2) + (Math.random() - 0.5), g: -0.5, drag: 3, life: 0.35 + Math.random() * 0.3, size: 0.05 + Math.random() * 0.04, a: 0.9, col: new THREE.Color(Math.random() < 0.5 ? '#fff4d8' : c) });
+    if (o.perfect) ring(mx, o.y, mz, dx, 0, dz, '#fff4d8', 0.8, 0.4);
+    sfx('twang', o.power, o.perfect);
     return a;
   }
 
@@ -134,11 +128,11 @@ export function createArchery(G, opts) {
     const c = ELEM[a.el].col, big = a.perfect;
     t.hit(a.dmg, a.vx, a.vz, big ? 6 : 2 + a.power * 1.5, a);
     onHitFx(a.x, a.y, a.z, a.el, big);
-    sparks(a.x, a.y, a.z, ux, 0, uz, c, big ? 18 : 10, big ? 9 : 6);
-    ring(a.x, a.y, a.z, -ux, 0, -uz, big ? '#ffffff' : c, big ? 1.4 : 0.7, big ? 0.3 : 0.2);
-    G.flash(a.x, a.y, a.z, big ? '#fff2c8' : c, big ? 12 : 5, big ? 0.3 : 0.18);
-    G.hitstop(big ? 0.09 : 0.03 + a.power * 0.025); G.shake(big ? 0.36 : 0.12 + a.power * 0.08); sfx('hit', big); sfx('pierce', big);
-    if (G.kick) G.kick(ux, uz, big ? 0.35 : 0.12);
+    sparks(a.x, a.y, a.z, ux, 0, uz, c, big ? 12 : 6, big ? 5 : 3.5);
+    if (big) ring(a.x, a.y, a.z, -ux, 0, -uz, '#fff4d8', 1, 0.3);
+    G.flash(a.x, a.y, a.z, big ? '#fff2c8' : c, big ? 8 : 3, big ? 0.3 : 0.18);
+    if (big) G.hitstop(0.035);   // only perfect hits pause, and barely
+    G.shake(big ? 0.18 : 0.05 + a.power * 0.05); sfx('hit', big);
   }
 
   function landFx(a, x, y, z) {
@@ -168,7 +162,7 @@ export function createArchery(G, opts) {
       let done = false;
       for (let s = 0; s < steps && !done; s++) {
         const ox = a.x, oy = a.y, oz = a.z;
-        a.vy -= (a.t < DROP_T ? GRAV_EARLY : GRAV_LATE) * h;
+        a.vy -= (a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h;
         a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h;
         const sp = Math.hypot(a.vx, a.vz) || 1, ux = a.vx / sp, uz = a.vz / sp;
         if (G.bosses && G.bosses.arrowNear(a.x, a.y, a.z, a.el)) { sparks(a.x, a.y, a.z, ux, 0, uz, ELEM[a.el].col, 8, 4); remove(a); done = true; break; }

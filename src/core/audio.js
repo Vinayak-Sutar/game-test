@@ -24,8 +24,7 @@ function noise(dur, o = {}) {
 const SFX = {
   draw: () => noise(0.5, { f: 300, f2: 1400, ft: 'bandpass', q: 3, vol: 0.05, att: 0.2 }),
   perfect: () => { tone(1320, 0.3, { vol: 0.08 }); tone(1980, 0.35, { vol: 0.05, delay: 0.03 }); },
-  twang: p => { tone(120 + p * 70, 0.34, { type: 'triangle', slide: 0.55, vol: 0.24 }); tone(240 + p * 140, 0.12, { type: 'sawtooth', slide: 0.5, vol: 0.035 }); noise(0.05, { f: 3800, ft: 'highpass', vol: 0.12 }); },
-  loose: p => { noise(0.16 + p * 0.12, { f: 2600 + p * 1400, f2: 500, ft: 'bandpass', q: 0.9, vol: 0.07 + p * 0.07 }); if (p >= 1) { tone(1760, 0.28, { vol: 0.045, delay: 0.01 }); tone(2640, 0.22, { vol: 0.03, delay: 0.03 }); noise(0.35, { f: 1800, f2: 300, ft: 'bandpass', q: 2, vol: 0.06, delay: 0.05 }); } },
+  twang: (p, perf) => { tone(170 + p * 130, 0.2, { type: 'triangle', slide: 0.45, vol: 0.24 }); noise(0.07, { f: 3200, ft: 'highpass', vol: 0.12 }); if (perf) { tone(1320, 0.4, { vol: 0.1 }); tone(1980, 0.4, { vol: 0.05, delay: 0.03 }); } },   // the 2D build's twang
   creak: p => { noise(0.05, { f: 380 + p * 900, ft: 'bandpass', q: 9, vol: 0.03 + p * 0.03 }); tone(90 + p * 70, 0.05, { type: 'square', vol: 0.008 }); },
   pierce: crit => { noise(0.04, { f: 4200, ft: 'highpass', vol: crit ? 0.16 : 0.1 }); tone(crit ? 520 : 360, 0.09, { type: 'triangle', slide: 0.45, vol: 0.08 }); },
   thwack: p => { tone(80 + (p || 0.5) * 30, 0.1, { type: 'triangle', slide: 0.5, vol: 0.22 }); noise(0.05, { f: 1100, vol: 0.14 }); tone(210, 0.22, { type: 'triangle', slide: 0.9, vol: 0.035, delay: 0.02 }); },
@@ -37,5 +36,5 @@ const SFX = {
   whoosh: () => noise(0.4, { f: 400, f2: 1600, ft: 'bandpass', q: 1.2, vol: 0.1 }),
 };
 const last = {};
-export function sfx(n, a) { if (!AU.ctx) return; const now = performance.now(); if (last[n] && now - last[n] < 40) return; last[n] = now; try { SFX[n](a); } catch (_) {} }
+export function sfx(n, a, b) { if (!AU.ctx) return; const now = performance.now(); if (last[n] && now - last[n] < 40) return; last[n] = now; try { SFX[n](a, b); } catch (_) {} }
 export function setSound(on) { AU.on = on; if (AU.master) AU.master.gain.value = on ? 0.5 : 0; }

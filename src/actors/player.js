@@ -5,7 +5,7 @@ import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 import { createArchery } from './archery.js';
 
-const REL_T = 0.42, QUICK_POW = 0.45, DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
+const REL_T = 0.5, QUICK_POW = 0.4, QUICK_RATE = 3.6, STANCE_T = 1.1, DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
 // phases in seconds: [wind-up, strike, recovery]; range, half-arc, damage, knockback, smear arc (a0→a1), roll (vertical arc)
 const SWING = {
   1: { t: [0.09, 0.08, 0.26], range: 2.3, arc: 2.6, dmg: 12, knock: 3, a: [-1.4, 1.3], roll: 0, step: 0.5 },
@@ -29,18 +29,17 @@ export function createPlayer(G) {
   };
 
   /* ---------- bow ---------- */
-  // power: 0..1 draw (quick shots fire at QUICK_POW). Damage, speed, trail and feedback all scale with it.
+  // power: 0..1 draw. Feedback follows the 2D build: a small shove back, a light shake that grows with the
+  // draw, nothing that stops or yanks the camera. Perfect shots get a flash and a tiny pause only.
   function shoot(power, perfect) {
     const dmg = Math.round(lerp(8, 26, power) * (perfect ? 1.7 : 1)), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
     archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, ground: world.heightAt(P.x, P.z) });
-    if (perfect) { G.hitstop(0.05); G.flash(P.x + dx, P.y + 1.4, P.z + dz, '#fff2c8', 10, 0.25); }
+    if (perfect) { G.hitstop(0.03); G.flash(P.x + dx * 1.8, P.y + 1.4, P.z + dz * 1.8, '#fff2c8', 2.5, 0.25); G.num(P.x, P.y + 2.7, P.z, 'Perfect', true, '#fff3c4'); }
     if (G.chargeLoop()) P.charges--;
-    // recoil: a small shove back, the body squashes, the camera kicks against the shot
-    const rec = perfect ? 3.2 : 0.8 + power * 1.4; P.vx -= dx * rec; P.vz -= dz * rec;
-    P.squash = perfect ? -0.1 : -0.04 - power * 0.04; P.relT = REL_T; P.fireCd = power < 0.5 ? 0.15 : 0.12;
-    G.shake(perfect ? 0.14 : 0.03 + power * 0.05); if (G.kick) G.kick(-dx, -dz, perfect ? 0.5 : 0.12 + power * 0.2);
-    if (G.camPunch) G.camPunch(perfect ? 0.07 : 0.02 + power * 0.03);
-    P.drawing = false; P.draw = 0; P.fullT = 0; P.bowBuf = 0;
+    const rec = 1.2 * power + (perfect ? 0.6 : 0); P.vx -= dx * rec; P.vz -= dz * rec;
+    P.squash = -0.03 - power * 0.04; P.relT = REL_T; P.stanceT = STANCE_T; P.fireCd = 0.16;
+    G.shake(0.02 + power * 0.06);
+    P.drawing = false; P.autoRel = false; P.draw = 0; P.fullT = 0;   // keep bowBuf: a tap made during this draw fires next
   }
   function elemFx(x, y, z, el, big) {
     const col = ELEM[el].col;
@@ -201,32 +200,31 @@ export function createPlayer(G) {
     P.buf = Math.max(0, P.buf - dt);
     if (P.dashT <= 0) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
 
-    // bow: tap = instant quick shot, hold = draw (full draw + release in the window = perfect shot).
-    // Presses during a swing or dash are buffered; drawing cancels a swing's recovery. Costs an Ember charge
-    // only when the charge loop is on.
+    // bow: hold = draw (full draw + release in the window = perfect shot). A tap still draws visibly:
+    // the Knight snaps the string back to a quick-shot draw (about 0.1 s) and looses, so taps feel like a bow,
+    // not a trigger. Presses during a swing or dash are buffered; drawing cancels a swing's recovery.
     const canShoot = !loop || P.charges >= 1, press = (inp.drawHeld && !P.prevDraw) || inp.fire; P.prevDraw = inp.drawHeld;
     if ((inp.drawHeld || P.bowBuf > 0 || press) && P.atk && P.atk.ph >= 2 && P.atk.kind !== 'plunge' && !P.atk.charging) P.atk = null;
     const free = !P.atk && P.dashT <= 0;
     if (press) P.bowBuf = 0.3; else P.bowBuf = Math.max(0, (P.bowBuf || 0) - dt);
     if (!canShoot && press) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; P.bowBuf = 0; }
-    if (free && canShoot && P.fireCd <= 0) {
-      if (!P.drawing && (inp.drawHeld || P.bowBuf > 0)) {
-        P.aimYaw = want; P.relT = 0;
-        if (inp.drawHeld && !inp.fire) {   // start drawing: bow summoned in embers
-          P.drawing = true; P.draw = 0; P.fullT = 0; P.creakT = 0; P.bowBuf = 0; sfx('draw');
-          const hx = P.x + Math.sin(want) * 0.55, hz = P.z + Math.cos(want) * 0.55; particles.burst(hx, P.y + 1.45, hz, 10, ['#ffb050', '#ff7a2a', '#ffe2b8'], { s0: 0.3, s1: 1.4, up: 0.6, upR: 1, g: 1, size: 0.06, l1: 0.35 });
-        } else shoot(QUICK_POW, false);   // tapped (or buffered tap): fire right away
-      }
-      if (P.drawing) {
-        const was = P.draw; P.draw = Math.min(1, P.draw + dt / DRAW_T); P.aimYaw = want;
-        if (P.draw >= 1) { if (was < 1) { sfx('perfect'); const tp = tipPos(); archery.ring(tp.x, tp.y, tp.z, Math.sin(want), 0, Math.cos(want), '#ffffff', 0.55, 0.25); } P.fullT += dt; }
-        else if ((P.creakT = (P.creakT || 0) - dt) <= 0) { P.creakT = 0.11; sfx('creak', P.draw); }
-        gather(dt);
-        if (!inp.drawHeld) { const perfect = P.draw >= 1 && P.fullT <= PERFECT_WIN; shoot(Math.max(QUICK_POW, P.draw), perfect); }
-      }
-    } else if (P.drawing && !inp.drawHeld) shoot(Math.max(QUICK_POW, P.draw), P.draw >= 1 && P.fullT <= PERFECT_WIN);
+    if (free && canShoot && P.fireCd <= 0 && !P.drawing && (inp.drawHeld || P.bowBuf > 0)) {
+      P.drawing = true; P.draw = 0; P.fullT = 0; P.creakT = 0; P.relT = 0; P.bowBuf = 0; P.aimYaw = want;
+      P.autoRel = !inp.drawHeld || inp.fire;   // a tap: quick draw, then loose by itself
+      sfx('draw');
+    }
+    if (P.drawing && (P.atk || P.dashT > 0)) { P.drawing = false; P.draw = 0; P.autoRel = false; }
+    if (P.drawing) {
+      if (!inp.drawHeld && P.draw < QUICK_POW) P.autoRel = true;   // let go early: finish the quick draw first
+      const was = P.draw; P.draw = Math.min(1, P.draw + dt * (P.autoRel ? QUICK_RATE : 1 / DRAW_T)); P.aimYaw = want;
+      if (P.draw >= 1) { if (was < 1) { sfx('perfect'); const tp = tipPos(); archery.ring(tp.x, tp.y, tp.z, Math.sin(want), 0, Math.cos(want), '#fff3c4', 0.45, 0.3); } P.fullT += dt; }
+      else if (!P.autoRel && (P.creakT = (P.creakT || 0) - dt) <= 0) { P.creakT = 0.13; sfx('creak', P.draw); }
+      if (!P.autoRel) gather(dt);
+      if (P.autoRel ? P.draw >= QUICK_POW : !inp.drawHeld) shoot(P.autoRel ? QUICK_POW : Math.max(QUICK_POW, P.draw), !P.autoRel && P.draw >= 1 && P.fullT <= PERFECT_WIN);
+    }
     if (!inp.drawHeld) P.denied = false;
-    const aiming = P.drawing || inp.aimHold || P.relT > 0.12;
+    P.stanceT = Math.max(0, (P.stanceT || 0) - dt);
+    const aiming = P.drawing || inp.aimHold || P.relT > 0 || (P.stanceT > 0 && !P.atk && P.dashT <= 0 && !P.moveIn);
     P.aimYaw = aiming || P.fireCd > 0 ? want : P.aimYaw;
 
     // movement
@@ -267,7 +265,7 @@ export function createPlayer(G) {
     }
     P.h = Math.max(0, P.y - gy);
     if (spd > 0.4 && !P.drawing && !P.atk && P.dashT <= 0) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
-    if (P.drawing) P.yaw += angDiff(want, P.yaw) * (1 - Math.exp(-10 * dt));
+    if (P.drawing || P.relT > 0) P.yaw += angDiff(P.drawing ? want : P.aimYaw, P.yaw) * (1 - Math.exp(-(P.autoRel ? 20 : 10) * dt));
     P.move = P.atk ? 0 : clamp(spd / SPEED, 0, 1.4);   // knight reads speed for stride length
     if (P.move > 0.5 && Math.random() < dt * 6 && !P.ghost) particles.puff(P.x, P.y, P.z, 1, '#8a8478', { s: 0.4 });
     P.squash = damp(P.squash, 0, 10, dt);

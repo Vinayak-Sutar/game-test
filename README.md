@@ -5,7 +5,7 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 
 ## Controls (PC)
 - **Move** WASD · **Strike** left click (3-hit combo, hold = charged spin; steer swings mid-attack with WASD)
-- **Bow** tap right click = instant quick shot (works anywhere, no target needed) · hold = draw (guide on the ground grows, locks onto what you'd hit); release when the ring flashes white = perfect shot (×1.7, pierces 2). Hovering an enemy aims at it. Bow taps during a swing are buffered and cancel its recovery · **Elements** 1–4
+- **Bow** tap right click = quick shot (a fast snap draw, works anywhere, no target needed) · hold = draw (guide on the ground grows, locks onto what you'd hit); release when the ring flashes white = perfect shot (×1.7, pierces 2). Hovering an enemy aims at it. Bow taps during a swing are buffered and cancel its recovery · **Elements** 1–4
 - **Jump** Space — in the air: click = air slash (hangs you), hold click = **plunge** (shockwave), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
 - **Dash** Shift · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
 - Touch: left thumb moves, **Strike**, **Jump**, **Dash** buttons, right stick aims and draws the bow (tap = quick shot at the nearest target, or straight ahead if there is none). Gamepad: sticks, X strike, A jump, B dash, RT bow.
