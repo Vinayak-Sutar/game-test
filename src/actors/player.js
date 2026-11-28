@@ -119,6 +119,7 @@ export function createPlayer(G) {
       if (A0.t >= w0 + s0 + r0) P.atk = null;
       return;
     }
+    if (P.atkLock) { if (!inp.attackHeld) P.atkLock = false; else { P.downT = 0; return; } }   // still holding the plunge press
     if (inp.attackPress) P.buf = BUFFER;
     if (P.buf > 0) {
       if (!P.atk && P.dashT <= 0) startSwing(1);
@@ -158,7 +159,8 @@ export function createPlayer(G) {
     const L = P.plunge || { h0: 1.5 }, fall = clamp(L.h0, 0.5, 5), dmg = Math.round(22 + fall * 5), R = 2.6 + fall * 0.25;
     P.atk = null; P.plunge = { ph: 'land', t: 0, h0: L.h0 }; P.vx = P.vz = 0;
     G.shake(0.35 + fall * 0.05); G.hitstop(0.06); sfx('slam', fall);
-    G.fx.slash(P.x, gy + 0.15, P.z, 0, 0, Math.PI * 2, 0.4, R, '#e8c8a0', 0.25, 0);
+    // radial shockwave: rings that expand evenly from the impact (no sweeping smear: that read as a spin)
+    if (G.archery) { G.archery.ring(P.x, gy + 0.08, P.z, 0, 1, 0, '#ffe2b8', R / 1.25, 0.32); G.archery.ring(P.x, gy + 0.06, P.z, 0, 1, 0, '#a08a68', (R + 1) / 1.25, 0.55); }
     crackDecal(P.x, gy, P.z, 2.4 + fall * 0.35);
     particles.puff(P.x, gy, P.z, 22, '#8a8478', { s: 3.4 });
     particles.burst(P.x, gy + 0.1, P.z, 22, ['#5e5040', '#7a6a52', '#9a8a6a'], { up: 5, upR: 4, s1: 4, g: 22, size: 0.1, l1: 0.6 });   // ground chunks
@@ -172,7 +174,7 @@ export function createPlayer(G) {
   const PL_RISE = 0.16, PL_LAND = 0.42;
   function startPlunge() {
     P.plunge = { ph: 'rise', t: 0, h0: P.h }; P.atk = { kind: 'plunge', t: 0, ph: 0, hit: new Set(), S: SWING.plunge, charge: 0 };
-    P.drawing = false; P.draw = 0; P.autoRel = false; P.vy = Math.max(P.vy * 0.3, 2.2); P.inv = 0.7; sfx('draw');
+    P.drawing = false; P.draw = 0; P.autoRel = false; P.vy = Math.max(P.vy * 0.3, 2.2); P.inv = 0.7; P.atkLock = true; sfx('draw');
   }
   function updPlunge(dt) {
     const L = P.plunge; if (!L) return; L.t += dt;
