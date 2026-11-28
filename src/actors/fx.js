@@ -1,0 +1,66 @@
+// Combat VFX: crisp slash smears (arc ribbons revealed along the swing) and ground telegraphs.
+import * as THREE from 'three';
+
+function arcGeometry(segs = 28) {
+  // strip along angle s∈[0,1] (attribute), inner→outer r∈[0,1]
+  const pos = [], att = [], idx = [];
+  for (let i = 0; i <= segs; i++) for (let j = 0; j < 2; j++) { pos.push(0, 0, 0); att.push(i / segs, j); }
+  for (let i = 0; i < segs; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('sr', new THREE.Float32BufferAttribute(att, 2)); g.setIndex(idx); return g;
+}
+// The arc lies in the mesh's local XZ plane (angle 0 = forward +Z); rotating the mesh (pitch) makes overhead arcs.
+const SLASH_V = `attribute vec2 sr; uniform float uA0, uA1, uR0, uR1, uTilt; varying vec2 vSR;
+  void main(){ vSR = sr; float a = mix(uA0, uA1, sr.x), r = mix(uR0, uR1, sr.y);
+    vec3 p = vec3(sin(a) * r, sin(a) * r * uTilt, cos(a) * r);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`;
+const SLASH_F = `uniform float uHead, uLife; uniform vec3 uCol; varying vec2 vSR;
+  void main(){ float s = vSR.x; if (s > uHead) discard;
+    float tail = smoothstep(uHead - 0.75, uHead, s);
+    float edge = smoothstep(0.0, 0.35, vSR.y) * (1.0 - smoothstep(0.82, 1.0, vSR.y));
+    float core = smoothstep(0.62, 0.95, vSR.y) * 0.7;
+    float a = tail * (edge * 0.55 + core) * uLife;
+    gl_FragColor = vec4(mix(uCol, vec3(1.0), core * 0.6), a); }`;
+
+export function createFX(scene) {
+  const geo = arcGeometry(), pool = [], live = [];
+  function get() {
+    let m = pool.pop();
+    if (!m) {
+      m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: SLASH_V, fragmentShader: SLASH_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        uniforms: { uA0: { value: 0 }, uA1: { value: 1 }, uR0: { value: 0.5 }, uR1: { value: 1.8 }, uTilt: { value: 0 }, uHead: { value: 0 }, uLife: { value: 1 }, uCol: { value: new THREE.Color() } } }));
+      m.frustumCulled = false; m.renderOrder = 6;
+    }
+    scene.add(m); return m;
+  }
+  return {
+    // yaw: facing; a0/a1: arc relative to facing (radians, + = to the knight's left); roll π/2 turns it into a vertical (overhead) arc
+    slash(x, y, z, yaw, a0, a1, r0, r1, col, dur = 0.16, roll = 0) {
+      const m = get(), u = m.material.uniforms; m.position.set(x, y, z); m.rotation.set(0, yaw, roll, 'YXZ');
+      u.uA0.value = a0; u.uA1.value = a1; u.uR0.value = r0; u.uR1.value = r1; u.uHead.value = 0; u.uLife.value = 1; u.uCol.value.set(col);
+      live.push({ m, t: 0, dur });
+    },
+    update(dt) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const s = live[i]; s.t += dt; const u = s.m.material.uniforms, k = s.t / s.dur;
+        u.uHead.value = Math.min(1, k * 1.6); u.uLife.value = 1 - Math.max(0, (k - 0.6) / 0.4);
+        if (k >= 1) { scene.remove(s.m); pool.push(s.m); live.splice(i, 1); }
+      }
+    },
+  };
+}
+
+// Ground telegraph: a flat sector/circle that fills up, red-orange, for enemy wind-ups.
+export function createTelegraphs(scene) {
+  const mat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFill: { value: 0 }, uArc: { value: 6.3 }, uCol: { value: new THREE.Color('#ff5a3a') } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uFill, uArc; uniform vec3 uCol; varying vec2 vP;
+      void main(){ float r = length(vP); float a = abs(atan(vP.x, vP.y)); if (r > 1.0 || a > uArc * 0.5) discard;
+        float ring = smoothstep(0.9, 1.0, r) + smoothstep(uFill - 0.04, uFill, r) * (1.0 - smoothstep(uFill, uFill + 0.01, r)) * 0.0;
+        float fill = r < uFill ? 0.32 : 0.08; float edge = smoothstep(0.86, 0.98, r);
+        gl_FragColor = vec4(uCol, fill + edge * 0.7); }` });
+  const geo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), list = [];
+  return {
+    add(x, y, z, yaw, radius, arc, dur, col = '#ff5a3a') { const m = new THREE.Mesh(geo, mat()); m.position.set(x, y + 0.06, z); m.rotation.y = yaw; m.scale.setScalar(radius); m.material.uniforms.uArc.value = arc; m.material.uniforms.uCol.value.set(col); m.renderOrder = 3; scene.add(m); const t = { m, t: 0, dur }; list.push(t); return t; },
+    update(dt) { for (let i = list.length - 1; i >= 0; i--) { const t = list[i]; t.t += dt; t.m.material.uniforms.uFill.value = Math.min(1, t.t / t.dur); if (t.t >= t.dur || t.kill) { scene.remove(t.m); t.m.material.dispose(); list.splice(i, 1); } } },
+  };
+}

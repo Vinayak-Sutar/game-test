@@ -22,11 +22,16 @@ export function buildDevPanel(el, S, onChange) {
     ['range', 'timeScale', 'Time scale', 0.1, 1.5, 0.05],
     ['check', 'god', 'God mode'],
     ['check', 'ghost', 'Ghost (G)'],
+    ['h', 'Combat'],
+    ['check', 'chargeLoop', 'Melee refills arrows'],
+    ['check', 'passive', 'Enemies passive'],
+    ['btns', [['ashling', 'Ashling'], ['mite', 'Lantern Mite'], ['wave', 'Wave'], ['clear', 'Clear']]],
     ['h', 'Performance'],
     ['select', 'quality', 'Quality', [['auto', 'Auto'], ['high', 'High'], ['med', 'Medium'], ['low', 'Low']]],
   ];
   const html = rows.map(r => {
     if (r[0] === 'h') return `<h4>${r[1]}</h4>`;
+    if (r[0] === 'btns') return `<div class="row">${r[1].map(([a, n]) => `<button data-act="${a}">${n}</button>`).join('')}</div>`;
     if (r[0] === 'select') return `<label><span>${r[2]}</span><select data-k="${r[1]}">${r[3].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>`;
     if (r[0] === 'check') return `<label class="ck"><input type="checkbox" data-k="${r[1]}"><span>${r[2]}</span></label>`;
     return `<label><span>${r[2]} <b data-v="${r[1]}"></b></span><input type="range" data-k="${r[1]}" min="${r[3]}" max="${r[4]}" step="${r[5]}"></label>`;

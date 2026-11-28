@@ -5,15 +5,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../core/util.js';
 
 const M = {
-  wood: new THREE.MeshStandardMaterial({ color: '#7a5a3c', roughness: 0.9 }),
-  darkwood: new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.9 }),
-  straw: new THREE.MeshStandardMaterial({ color: '#c9a55a', roughness: 1 }),
+  wood: new THREE.MeshStandardMaterial({ color: '#6a5646', roughness: 0.9, flatShading: true }),
+  darkwood: new THREE.MeshStandardMaterial({ color: '#3e3230', roughness: 0.9, flatShading: true }),
+  straw: new THREE.MeshStandardMaterial({ color: '#a8946a', roughness: 1, flatShading: true }),
   cloth: new THREE.MeshStandardMaterial({ color: '#8a2e2a', roughness: 0.95 }),
-  canvas: new THREE.MeshStandardMaterial({ color: '#d8c8a8', roughness: 0.95, side: THREE.DoubleSide }),
-  marble: new THREE.MeshStandardMaterial({ color: '#e6ded0', roughness: 0.55 }),
+  canvas: new THREE.MeshStandardMaterial({ color: '#b0a690', roughness: 0.95, side: THREE.DoubleSide, flatShading: true }),
+  marble: new THREE.MeshStandardMaterial({ color: '#b8b2a6', roughness: 0.8, flatShading: true }),
   iron: new THREE.MeshStandardMaterial({ color: '#3a3a40', roughness: 0.4, metalness: 0.85 }),
   gold: new THREE.MeshStandardMaterial({ color: '#d8a84a', roughness: 0.28, metalness: 1 }),
-  stone: new THREE.MeshStandardMaterial({ color: '#8d877e', roughness: 0.9 }),
+  stone: new THREE.MeshStandardMaterial({ color: '#7d7a76', roughness: 0.9, flatShading: true }),
   ember: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff6a1a', emissiveIntensity: 3 }),
   coal: new THREE.MeshStandardMaterial({ color: '#1c1410', roughness: 1, emissive: '#ff4a10', emissiveIntensity: 0.6 }),
 };

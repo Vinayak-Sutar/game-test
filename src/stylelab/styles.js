@@ -25,7 +25,7 @@ function toneRamp(steps) { const d = new Uint8Array(steps.length * 4); steps.for
 /* ---------- material models ---------- */
 let BRUSH = null;
 // brush: scale = world-space stroke size (smaller = bigger strokes), k = value contrast, hue = warm/cool shift per stroke
-function painterlyMat(extra = {}, brush = { scale: 0.33, k: 0.62, hue: 0 }) {
+export function painterlyMat(extra = {}, brush = { scale: 0.33, k: 0.62, hue: 0 }) {
   BRUSH = BRUSH || brushTex();
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, ...extra });
   m.onBeforeCompile = sh => {

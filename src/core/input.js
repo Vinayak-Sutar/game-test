@@ -42,6 +42,7 @@ export function createInput(app) {
   stick($('#aim'), $('#aim i'), 60, (x, y, start, mag) => { I.aimStick.on = true; if (start) I.aimStick.drag = false; else if (mag > 0.22) { I.aimStick.drag = true; I.aimStick.x = x; I.aimStick.y = y; } },
     () => { I.aimRelease = true; I.aimTap = !I.aimStick.drag; I.aimStick.on = false; I.aimStick.drag = false; }, false);
   $('#dashB').addEventListener('pointerdown', e => { e.preventDefault(); I.dashPress = true; });
+  { const b = $('#atkB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.atkHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.atkHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
 
   // pinch zoom on touch (two fingers outside the controls)
   const pts = new Map(); let pinchD = 0;

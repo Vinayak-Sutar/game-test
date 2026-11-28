@@ -20,12 +20,23 @@ function capeTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+// Swing shapes: shoulder pose [pitch, yaw] at the start and end of the strike (shoulder order YXZ).
+const ATK = {
+  1: { from: [-1.45, -1.45], to: [-1.4, 1.25] },              // forehand slash, right → left
+  2: { from: [-1.4, 1.25], to: [-1.45, -1.5] },               // backhand
+  3: { from: [-2.85, 0.15], to: [-0.45, 0.05], back: 0 },     // overhead finisher
+  heavy: { from: [-1.5, -1.6], to: [-1.5, -1.6], spin: true, back: 0.5 },  // full spin
+};
+const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
 export function buildKnight() {
   const mats = {
-    iron: new THREE.MeshStandardMaterial({ color: '#6a6a72', metalness: 0.85, roughness: 0.32 }),
-    dark: new THREE.MeshStandardMaterial({ color: '#2c2b31', metalness: 0.7, roughness: 0.42 }),
-    leather: new THREE.MeshStandardMaterial({ color: '#3b2a22', roughness: 0.85 }),
-    trim: new THREE.MeshStandardMaterial({ color: '#b8873a', metalness: 1, roughness: 0.3 }),
+    iron: new THREE.MeshStandardMaterial({ color: '#7a7a84', metalness: 0.8, roughness: 0.36, flatShading: true }),
+    dark: new THREE.MeshStandardMaterial({ color: '#2c2b31', metalness: 0.6, roughness: 0.45, flatShading: true }),
+    leather: new THREE.MeshStandardMaterial({ color: '#3b2a22', roughness: 0.85, flatShading: true }),
+    trim: new THREE.MeshStandardMaterial({ color: '#b8873a', metalness: 1, roughness: 0.3, flatShading: true }),
+    blade: new THREE.MeshStandardMaterial({ color: '#d4d8e0', metalness: 0.9, roughness: 0.22, flatShading: true, emissive: '#000000' }),
     ember: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff5a14', emissiveIntensity: 3.5 }),
     eye: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffb050', emissiveIntensity: 7 }),
     wood: new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.6 }),
@@ -34,7 +45,7 @@ export function buildKnight() {
   const all = Object.values(mats);
   // Rim light so the dark armour reads against any ground (top-down cameras flatten silhouettes).
   const RIM = { uRim: { value: new THREE.Color('#ffd7a8').multiplyScalar(0.5) } };
-  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood]) {
+  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade]) {
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, RIM);
       sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -69,7 +80,7 @@ export function buildKnight() {
   crack(torso, [[-0.12, 0.55], [-0.06, 0.45], [-0.1, 0.37], [-0.02, 0.27]], 0.265);
   crack(torso, [[0.1, 0.52], [0.05, 0.43], [0.11, 0.34]], 0.262);
   // head: great-helm
-  const head = grp(torso, 0, 0.6, 0);
+  const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(1.25);   // chunkier helm = clearer silhouette from far away
   mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);
   const prof = [[0, 0.02], [0.155, 0.02], [0.17, 0.07], [0.175, 0.22], [0.165, 0.29], [0.12, 0.335], [0.0, 0.35]].map(([x, y]) => new THREE.Vector2(x, y));
   const helm = mesh(new THREE.LatheGeometry(prof, 18), mats.iron, head, 0, 0.03, 0); helm.scale.set(1, 1, 1.06);
@@ -87,8 +98,13 @@ export function buildKnight() {
     const el = grp(sh, 0, -0.32, 0);
     mesh(new THREE.CapsuleGeometry(0.065, 0.18, 4, 8), mats.iron, el, 0, -0.13, 0);
     mesh(new THREE.BoxGeometry(0.1, 0.12, 0.11), mats.dark, el, 0, -0.3, 0);
+    sh.rotation.order = 'YXZ';   // yaw last → clean horizontal sword sweeps
     return { sh, el };
   });
+  // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
+  const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35;
+  { const bl = new THREE.CylinderGeometry(0.012, 0.045, 0.95, 4, 1); bl.rotateY(Math.PI / 4); bl.scale(1, 1, 0.35); bl.translate(0, 0.6, 0); mesh(bl, mats.blade, sword);
+    mesh(new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.trim, sword, 0, 0.12, 0); mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 6), mats.leather, sword, 0, 0.03, 0); mesh(new THREE.SphereGeometry(0.035, 6, 4), mats.trim, sword, 0, -0.06, 0); }
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
   const bow = grp(torso, 0, 0, 0);
   const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0.38, 0.02), new THREE.Vector3(0, 0, 0.06), new THREE.Vector3(0, -0.38, 0.02), new THREE.Vector3(0, -0.72, -0.12)]);
@@ -189,6 +205,28 @@ export function buildKnight() {
     mats.eye.emissiveIntensity = 7 + S.emberPulse * 10;
     S.flash = Math.max(0, S.flash - dt * 5);
     for (const m of [mats.iron, mats.dark]) { m.emissive.setRGB(S.flash * 1.2, S.flash * 0.15, S.flash * 0.1); }
+    sword.visible = a < 0.5;
+    // --- melee: anticipation → strike → recovery (ph 0..1..2..3) ---
+    mats.blade.emissive.setRGB(0, 0, 0);
+    if (st.atk && !(a > 0.5)) {
+      const A = ATK[st.atk.kind] || ATK[1], ph = st.atk.ph, rx0 = arms[0].sh.rotation.x, ry0 = arms[0].sh.rotation.y;
+      let x, y, spin = 0, glow = 0;
+      if (ph < 1) { const t = easeInOut(ph), back = A.back || 0.3; x = lerp(rx0, A.from[0], t); y = lerp(ry0, A.from[1] - Math.sign(A.to[1] - A.from[1]) * back, t); glow = st.atk.charge || 0; }
+      else if (ph < 2) { const t = easeOut(ph - 1); x = lerp(A.from[0], A.to[0], t); y = lerp(A.from[1], A.to[1], t); spin = A.spin ? t * Math.PI * 2 : 0; glow = 1 - t * 0.5; }
+      else { const t = sstep(0.35, 1, ph - 2); x = lerp(A.to[0], rx0, t); y = lerp(A.to[1], ry0, t); glow = 0.3 * (1 - t); }
+      arms[0].sh.rotation.set(x, y, 0); arms[0].el.rotation.set(-0.12, 0, 0);
+      arms[1].sh.rotation.set(-0.6, -y * 0.3, 0.3);
+      torso.rotation.y += clamp(y, -1.6, 1.6) * 0.32; torso.rotation.x += ph > 1 && ph < 2 ? 0.18 : 0.05;
+      root.rotation.y = st.yaw + spin;
+      mats.blade.emissive.set(st.elemCol).multiplyScalar(glow * 1.6);
+    }
+    // --- roll: tuck and flip, i-frames handled by the controller ---
+    if (st.roll > 0) {
+      const r = st.roll; body.rotation.x = r * Math.PI * 2; hips.position.y = 0.95 - Math.sin(r * Math.PI) * 0.45;
+      for (const L of legs) { L.hip.rotation.x = -1.3; L.knee.rotation.x = 1.8; }
+      for (const A of arms) { A.sh.rotation.set(-1.2, 0, 0); A.el.rotation.set(-1.4, 0, 0); }
+    } else body.rotation.x = 0;
+    S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
     body.scale.set(1 + (st.squash || 0), 1 - (st.squash || 0), 1 + (st.squash || 0));
     simCape(dt, st.wind, st.yaw, st.whip || 0);
   }

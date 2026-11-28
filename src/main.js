@@ -7,23 +7,26 @@ import { audioInit, sfx, setSound } from './core/audio.js';
 import { createWorld } from './logic/world.js';
 import { WORLD_N, ISLAND, ZONES, PATHS, PONDS, PROPS } from './sandbox/island.js';
 import { BIOMES } from './render/biomes.js';
-import { loadTerrainSet, gltf, MODELS, setAniso } from './assets/registry.js';
-import { buildTerrain } from './render/terrain.js';
+import { setAniso } from './assets/registry.js';
+import { buildFacetTerrain, buildFacetFlora } from './render/doorart.js';
 import { buildWater } from './render/water.js';
-import { buildGrass, buildTrees, scatterModel, FOLIAGE_U } from './render/foliage.js';
+import { buildGrass, FOLIAGE_U } from './render/foliage.js';
 import { buildSky } from './render/sky.js';
 import { makeProp } from './render/props.js';
 import { buildParticles } from './render/particles.js';
 import { buildPost } from './render/post.js';
 import { buildKnight, ELEM } from './actors/knight.js';
 import { createPlayer } from './actors/player.js';
+import { createFX, createTelegraphs } from './actors/fx.js';
+import { createEnemies } from './actors/enemies.js';
 import { buildDevPanel } from './ui/devpanel.js';
 import { buildMap } from './ui/map.js';
 import './ui/fullscreen.js';
 
 const $ = s => document.querySelector(s);
-const DEFAULTS = { biome: 'meadow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 44, fov: 40, dist: 15, yaw: 30, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true };
-const ST = store('tg_settings', DEFAULTS), S = ST.data;
+// Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
+const DEFAULTS = { biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: true };
+const ST = store('tg_settings_v2', DEFAULTS), S = ST.data; if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
 const TIERS = {
   high: { pr: 2, shadow: 2048, grass: 1, post: true, fxaa: true },
   med: { pr: 1.5, shadow: 1024, grass: 0.55, post: true, fxaa: false },
@@ -99,16 +102,24 @@ const player = createPlayer(Object.assign(G, {
   trail: () => {},
 }));
 const P = player.P;
+G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.enemies = createEnemies(G);
+G.chargeLoop = () => S.chargeLoop !== false; G.god = () => !!S.god;
+let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
+G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
+G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
+function spawnWave(kind) {
+  const ahead = (d, s) => [P.x + Math.sin(P.yaw) * d + Math.cos(P.yaw) * s, P.z + Math.cos(P.yaw) * d - Math.sin(P.yaw) * s];
+  const put = (t, d, s) => { const [x, z] = ahead(d, s); if (!world.isVoid(x, z) && !world.waterAt(x, z)) G.enemies.spawn(t, x, z); };
+  if (kind === 'ashling') put('ashling', 7, 0); else if (kind === 'mite') put('mite', 9, 0);
+  else { put('ashling', 7, -2); put('ashling', 8, 2); put('ashling', 10, 0); put('mite', 11, -4); put('mite', 11, 4); }
+}
 
 /* ---------- async asset layers ---------- */
-let terrain = null, grass = null, trees = null;
+let terrain = null, grass = null, flora = null, artPal = null;
 const ready = (async () => {
-  const tex = await loadTerrainSet();
-  terrain = buildTerrain(world, tex); scene.add(terrain);
-  trees = buildTrees(world, treeSpots); scene.add(trees);
-  const [rocks, fern] = await Promise.all([gltf(MODELS.rocks), gltf(MODELS.fern)]);
-  scene.add(scatterModel(rocks, rockSpots), scatterModel(fern, fernSpots, { cast: false }));
-  if (fern) fern.traverse(o => { if (o.isMesh) { o.material.alphaTest = 0.5; o.material.side = THREE.DoubleSide; } });
+  await new Promise(r => setTimeout(r, 0));   // let the module finish initialising (and the menu paint) first
+  terrain = buildFacetTerrain(world); scene.add(terrain);
+  flora = buildFacetFlora(world, treeSpots, rockSpots); scene.add(flora);
   applyTier(true); applyLook();
 })();
 
@@ -136,10 +147,10 @@ function applyLook() {
   sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
   sun.color.set(b.sun.color); sun.intensity = b.sun.intensity;
   hemi.color.set(b.hemi.sky); hemi.groundColor.set(b.hemi.ground); hemi.intensity = b.hemi.intensity;
-  scene.fog.color.set(b.fog.color); scene.fog.density = b.fog.density * S.fogMul;
+  scene.fog.color.set(b.fog.color); scene.fog.density = b.fog.density * S.fogMul * 0.42;   // telephoto camera sits ~30 m away: thin the fog so contrast survives
   renderer.toneMappingExposure = b.exposure * S.exposure;
   scene.environmentIntensity = 0.15 + b.hemi.intensity * 0.25;
-  if (terrain) { terrain.userData.uniforms.uTint.value.set(b.terrainTint); terrain.userData.uniforms.uGrassTint.value.set(b.grass[1]).lerp(new THREE.Color('#ffffff'), 0.55); }
+  if (terrain && artPal !== b.pal) { artPal = b.pal; terrain.userData.recolor(b.pal); flora.userData.rebuild(b.pal); }
   if (grass) { const U = grass.userData.mat.userData.U; U.uBase.value.set(b.grass[0]); U.uTip.value.set(b.grass[1]); }
   water.userData.setLook(b, sunDir); sky.userData.setLook(b, sunDir); post.setLook(b, S);
   const wa = 0.4 + (S.biome === 'ember' ? 1.2 : 0); G.wind.set(Math.cos(wa) * S.wind * 0.9, Math.sin(wa) * S.wind * 0.9); FOLIAGE_U.uWind.value.copy(G.wind);
@@ -165,7 +176,7 @@ function updCamera(dt) {
   if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
   else if (P.drawing || P.fireCd > 0) { tx += (P.ax - P.x) * 0.22; tz += (P.az - P.z) * 0.22; }
   camT.x = damp(camT.x, tx, 6, dt); camT.y = damp(camT.y, ty, 6, dt); camT.z = damp(camT.z, tz, 6, dt);
-  const d = state === 'menu' ? 26 : S.dist;
+  const d = state === 'menu' ? 44 : S.dist * (G.combatT > 0 ? 0.92 : 1);
   camera.fov = S.fov; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
@@ -173,7 +184,7 @@ function updCamera(dt) {
   camera.lookAt(camT);
   // shadow frustum follows the view
   sun.target.position.copy(camT); sun.position.copy(camT).addScaledVector(sunDir, 70);
-  const sz = clamp(d * 1.15, 14, 34); Object.assign(sun.shadow.camera, { left: -sz, right: sz, top: sz, bottom: -sz }); sun.shadow.camera.updateProjectionMatrix();
+  const sz = clamp(d * Math.tan(S.fov * Math.PI / 360) * 1.9, 12, 34); Object.assign(sun.shadow.camera, { left: -sz, right: sz, top: sz, bottom: -sz }); sun.shadow.camera.updateProjectionMatrix();
 }
 
 /* ---------- UI ---------- */
@@ -216,12 +227,15 @@ function buildHud() {
 let pendingElem = null, lastElem = -1;
 function updHud() {
   hpFill.style.transform = `scaleX(${P.hp / P.max})`;
+  const ch = S.chargeLoop !== false ? P.charges : 4; if (ch !== updHud.c) { updHud.c = ch; [...$('#charges').children].forEach((p, i) => p.classList.toggle('on', i < ch)); }
   if (P.elem !== lastElem) { lastElem = P.elem; [...$('#elems').children].forEach((b, i) => b.classList.toggle('on', i === P.elem)); }
   $('#ghostB').classList.toggle('on', P.ghost);
 }
 const dev = buildDevPanel($('#dev'), S, k => {
   if (k === '@close') { $('#dev').hidden = true; return; }
-  if (k === '@reset') { Object.assign(S, { exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, wind: 1, pitch: 44, fov: 40, dist: 15, yaw: 30, timeScale: 1 }); dev.sync(); }
+  if (k === '@ashling' || k === '@mite' || k === '@wave') { spawnWave(k.slice(1)); return; }
+  if (k === '@clear') { G.enemies.clear(); return; }
+  if (k === '@reset') { Object.assign(S, { exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1 }); dev.sync(); }
   if (k === 'quality') { if (S.quality !== 'auto') tierName = S.quality; tierUps = 0; applyTier(); }
   if (k === 'ghost') setGhost(S.ghost);
   ST.save(); applyLook();
@@ -259,21 +273,25 @@ function readIntent() {
   if (input.down('w') || input.down('arrowup')) my += 1; if (input.down('s') || input.down('arrowdown')) my -= 1;
   if (input.down('d') || input.down('arrowright')) mx += 1; if (input.down('a') || input.down('arrowleft')) mx -= 1;
   mx += input.move.x; my -= input.move.y;
-  const gp = input.gp; let gAim = null, gDraw = false, gDash = false;
-  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gDash = gp.buttons[0] && gp.buttons[0].pressed; }
+  const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false;
+  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gDash = gp.buttons[0] && gp.buttons[0].pressed; gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const out = { mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit(' ') || input.hit('shift') || input.dashPress || gDash, elem: null, walk: input.down('control') };
+  // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
+  const atkNow = (!input.touch && input.mouse.l) || input.down('j') || input.atkHeld || gAtk;
+  out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow;
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
   if (input.touch) {
     if (input.aimStick.on && input.aimStick.drag) { const ax = input.aimStick.x, ay = input.aimStick.y; out.aim = { x: P.x + (rx * ax - fx * ay) * 10, z: P.z + (rz * ax - fz * ay) * 10 }; out.aimHold = true; }
     out.drawHeld = input.aimStick.on && input.aimStick.drag;
-    if (input.aimTap) { let best = null, bd = 26; for (const d of G.dummies) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) { out.aim = { x: best.x, z: best.z }; out.fire = true; } }
+    if (input.aimTap) { let best = null, bd = 26; for (const d of [...G.enemies.list.filter(e => !e.dead), ...G.dummies]) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) { out.aim = { x: best.x, z: best.z }; out.fire = true; } }
+    if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
   } else if (gAim) { out.aim = { x: P.x + (rx * gAim[0] - fx * gAim[1]) * 10, z: P.z + (rz * gAim[0] - fz * gAim[1]) * 10 }; out.drawHeld = gDraw; out.aimHold = true; }
   else {
     ndc.set(input.mouse.x / W * 2 - 1, -(input.mouse.y / H) * 2 + 1); ray.setFromCamera(ndc, camera); plane.constant = -(P.y + 1.3);
     if (ray.ray.intersectPlane(plane, hitP)) out.aim = { x: hitP.x, z: hitP.z };
-    out.drawHeld = input.mouse.l;
+    out.drawHeld = input.mouse.r;
   }
   if (input.hit('g')) setGhost(!P.ghost);
   if (input.hit('m')) ($('#map').hidden ? openMap() : closeMap());
@@ -285,12 +303,13 @@ function readIntent() {
 
 /* ---------- ambient particles ---------- */
 function updAmbient(dt) {
-  const kind = BIOMES[S.biome].particles, rate = { pollen: 14, motes: 10, fireflies: 6, embers: 18 }[kind] || 0;
+  const kind = BIOMES[S.biome].particles, rate = { pollen: 14, motes: 10, fireflies: 6, embers: 18, ash: 12 }[kind] || 0;
   for (let i = 0; i < rate * dt * (tierName === 'low' ? 0.4 : 1); i++) {
     const x = camT.x + (Math.random() - 0.5) * 34, z = camT.z + (Math.random() - 0.5) * 26, y = world.heightAt(x, z) + 0.3 + Math.random() * 3;
     if (kind === 'pollen') particles.add.spawn({ x, y, z, vx: G.wind.x * 0.5, vz: G.wind.y * 0.5, vy: 0.05, drag: 0.2, life: 4, size: 0.05, a: 0.55, col: new THREE.Color('#fff6d8') });
     else if (kind === 'motes') particles.add.spawn({ x, y, z, vx: G.wind.x * 0.3, vz: G.wind.y * 0.3, vy: 0.1, drag: 0.2, life: 5, size: 0.06, a: 0.6, col: new THREE.Color('#ffd090') });
     else if (kind === 'fireflies') particles.add.spawn({ x, y: y * 0.6, z, vx: (Math.random() - 0.5) * 0.5, vz: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.3, drag: 0.1, life: 3 + Math.random() * 3, size: 0.09, a: 1, col: new THREE.Color('#c8ff8a') });
+    else if (kind === 'ash') particles.add.spawn({ x, y: y + 2, z, vx: G.wind.x * 0.4, vz: G.wind.y * 0.4, vy: -0.25, drag: 0.3, life: 6, size: 0.05, a: 0.45, col: new THREE.Color('#e8e4dc') });
     else if (kind === 'embers') particles.add.spawn({ x, y: world.heightAt(x, z) + 0.2, z, vx: G.wind.x, vz: G.wind.y, vy: 0.8 + Math.random(), g: -0.2, drag: 0.4, life: 3, size: 0.06, a: 0.9, col: new THREE.Color(Math.random() < 0.5 ? '#ff7a2a' : '#ffb04a') });
   }
 }
@@ -311,17 +330,19 @@ function frame(now) {
   if (raw < 150) autoQuality(raw, rdt);
   input.poll();
   T += rdt;
-  let dt = rdt * S.timeScale;
+  if (slowT > 0) { slowT -= rdt; if (slowT <= 0) slowK = 1; }
+  let dt = rdt * S.timeScale * (slowT > 0 ? slowK : 1);
   if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
   if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
+  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.fx.update(dt); G.tele.update(dt);
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);
   water.userData.tick(T); sky.userData.tick(T, camera);
   if (grass) { const R = (state === 'menu' ? 60 : S.dist * 2.4 + 8) ** 2; for (const c of grass.children) c.visible = (c.userData.c[0] - camT.x) ** 2 + (c.userData.c[1] - camT.z) ** 2 < R; }
   updAmbient(rdt); particles.update(dt || rdt * 0.05); updLights(rdt, T); updCamera(rdt); updNums(rdt);
   if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
-  post.grade.uniforms.uHurt.value = 0;
+  post.grade.uniforms.uHurt.value = Math.min(1, P.hurtT * 2.2 + (P.hp > 0 && P.hp < 30 ? 0.25 + Math.sin(T * 6) * 0.1 : 0));
   if (TIERS[tierName].post) post.composer.render(rdt); else renderer.render(scene, camera);
   input.endFrame();
 }
@@ -332,4 +353,4 @@ player.teleport(80, 118); camT.set(80, 3, 108);
 applyLook(); setGhost(!!S.ghost);
 ready.then(() => { $('#loading').hidden = true; $('#bPlay').disabled = false; }).catch(e => { console.error(e); $('#loading').textContent = 'Could not load assets: ' + e.message; });
 requestAnimationFrame(frame);
-window.__S = { get P() { return P; }, S, world, ZONES, G, get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };
+window.__S = { get P() { return P; }, S, world, ZONES, G, spawn: k => spawnWave(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };
