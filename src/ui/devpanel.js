@@ -19,6 +19,7 @@ export function buildDevPanel(el, S, onChange) {
     ['range', 'dist', 'Distance', 8, 40, 0.1],
     ['range', 'yaw', 'Yaw°', 0, 359, 1],
     ['range', 'drawZoom', 'Draw zoom (− in / + out)', -0.3, 0.3, 0.01],
+    ['select', 'occlusion', 'Knight behind objects', [['silhouette', 'Silhouette'], ['both', 'Silhouette + see-through'], ['cutout', 'See-through only']]],
     ['h', 'Sim'],
     ['range', 'timeScale', 'Time scale', 0.1, 1.5, 0.05],
     ['check', 'god', 'God mode'],

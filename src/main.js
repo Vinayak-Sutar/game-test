@@ -31,7 +31,7 @@ const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
 const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
 const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
-const DEFAULTS = { drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const DEFAULTS = { occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original) if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
 const TIERS = {
@@ -189,7 +189,7 @@ function applyDark() {
   knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
 }
 /* ---------- camera ---------- */
-let trauma = 0, look = new THREE.Vector2(), viewK = 1, hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
+let trauma = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 function updCamera(dt) {
   const yaw = S.yaw * Math.PI / 180, pitch = S.pitch * Math.PI / 180;
   let tx = P.x, tz = P.z, ty = P.y + 0.8;
@@ -200,13 +200,23 @@ function updCamera(dt) {
   { const on = state !== 'menu' && (input.touch || readIntent.padAim) && (P.drawing || P.relT > 0 || P.stanceT > 0), la = on ? 1.6 : 0;
     look.x = damp(look.x, Math.sin(P.aimYaw) * la, 2.5, dt); look.y = damp(look.y, Math.cos(P.aimYaw) * la, 2.5, dt);
     if (!(G.bosses.active && !G.bosses.active.dead)) { tx += look.x; tz += look.y; } }
+  // while drawing, slide the view toward the predicted landing point (frames shooter + landing together).
+  // The slide runs along the aim direction, so a mouse cursor's aim direction doesn't drift.
+  { const end = state === 'play' && P.drawing && G.archery ? G.archery.aimEnd : null;
+    const fx2 = end ? (end.x - P.x) * 0.45 : 0, fz2 = end ? (end.z - P.z) * 0.45 : 0;
+    frameV.x = damp(frameV.x, fx2, end ? 3 : 2.4, dt); frameV.y = damp(frameV.y, fz2, end ? 3 : 2.4, dt);
+    if (!(G.bosses.active && !G.bosses.active.dead)) { tx += frameV.x; tz += frameV.y; } }
   camT.x = damp(camT.x, tx, 6, dt); camT.y = damp(camT.y, ty, 6, dt); camT.z = damp(camT.z, tz, 6, dt);
-  const d = (state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1));
-  // the view follows the bow: it eases in as the draw builds (focus; Dev 'Draw zoom'), opens up for lobs so the
-  // landing is on screen, and tightens a little when aiming at your feet. Smooth both ways, never per shot.
-  { const dr = state === 'play' && P.drawing, ev = dr ? P.elev || 0 : 0;
-    const want = dr ? 1 + (S.drawZoom ?? -0.12) * Math.min(1, P.draw * 1.2) + 0.32 * Math.min(1, Math.max(0, ev) / 0.9) - 0.06 * Math.min(1, Math.max(0, -ev) / 0.8) : 1;
-    viewK = damp(viewK, want, dr ? 3.2 : 2.6, dt); }
+  // The view follows the bow. While drawing, the lens eases in a little (focus; Dev 'Draw zoom'), and the camera
+  // pulls back just far enough that the predicted landing point (flat line end or lob landing) stays on screen.
+  // Pulling back (not widening the lens) keeps the telephoto look. Smooth both ways, never per shot.
+  { const dr = state === 'play' && P.drawing;
+    viewK = damp(viewK, dr ? 1 + (S.drawZoom ?? -0.12) * Math.min(1, P.draw * 1.2) : 1, dr ? 3.2 : 2.6, dt);
+    const end = dr && G.archery ? G.archery.aimEnd : null; let wantD = 1;
+    if (end) { lv.copy(end).applyMatrix4(camera.matrixWorldInverse);
+      if (lv.z < -0.5) { const t = Math.max(Math.abs(lv.y), Math.abs(lv.x) / camera.aspect) / -lv.z, r = t / (0.8 * Math.tan(camera.fov * Math.PI / 360)); wantD = clamp(distK * r, 1, 1.9); } }
+    distK = damp(distK, Math.max(1, wantD), dr ? 3 : 2.2, dt); }
+  const d = (state === 'menu' ? 44 : S.dist * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK;
   camera.fov = S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
@@ -434,11 +444,13 @@ function frame(now) {
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);
   water.userData.tick(T); sky.userData.tick(T, camera);
-  if (grass) { const R = (state === 'menu' ? 60 : S.dist * 2.4 + 8) ** 2; for (const c of grass.children) c.visible = (c.userData.c[0] - camT.x) ** 2 + (c.userData.c[1] - camT.z) ** 2 < R; }
+  if (grass) { const R = (state === 'menu' ? 60 : S.dist * distK * 2.4 + 8) ** 2; for (const c of grass.children) c.visible = (c.userData.c[0] - camT.x) ** 2 + (c.userData.c[1] - camT.z) ** 2 < R; }
   updAmbient(rdt); particles.update(dt || rdt * 0.05); updLights(rdt, T); updCamera(rdt); updNums(rdt);
   if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
   post.grade.uniforms.uHurt.value = Math.min(1, P.hurtT * 2.2 + (P.hp > 0 && P.hp < 30 ? 0.25 + Math.sin(T * 6) * 0.1 : 0));
-  updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray);
+  const occ = S.occlusion || 'silhouette';
+  updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray && occ !== 'silhouette');
+  knight.setSilhouette(state === 'play' && !P.ghost && !G.noXray && occ !== 'cutout');
   if (TIERS[tierName].post) post.composer.render(rdt); else renderer.render(scene, camera);
   input.endFrame();
 }
@@ -449,4 +461,4 @@ player.teleport(80, 118); camT.set(80, 3, 108);
 applyLook(); setGhost(!!S.ghost);
 ready.then(() => { $('#loading').hidden = true; $('#bPlay').disabled = false; }).catch(e => { console.error(e); $('#loading').textContent = 'Could not load assets: ' + e.message; });
 requestAnimationFrame(frame);
-window.__S = { get P() { return P; }, get arrows() { return player.arrows; }, S, world, ZONES, G, spawn: k => spawnWave(k), boss: k => startBoss(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };
+window.__S = { legs: () => knight.dbgLegs(), get distK() { return distK; }, get P() { return P; }, get arrows() { return player.arrows; }, S, world, ZONES, G, spawn: k => spawnWave(k), boss: k => startBoss(k), get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };

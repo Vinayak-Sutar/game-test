@@ -318,6 +318,22 @@ export function buildKnight() {
     }
     sp.needsUpdate = true; updStrands(sp);
   }
+  // ---- silhouette through occluders (Torchlight-2-style ghosting) ----
+  // Every Knight mesh gets a twin drawn with an inverted depth test (GreaterDepth): it only shows where
+  // something is already in front of him. The twins draw after the world but before the Knight himself
+  // (renderOrder 1 vs 2), so his own body never triggers it. Look: solid ember-gold rim + checkered fill.
+  const silMat = new THREE.ShaderMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: false,
+    uniforms: { uFill: { value: new THREE.Color('#d9822b') }, uRim: { value: new THREE.Color('#ffe0a0') }, uFeet: { value: -1e5 }, uOn: { value: 0 } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vY = wp.y; vec4 mv = viewMatrix * wp; vV = -mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform vec3 uFill, uRim; uniform float uFeet, uOn; varying vec3 vN; varying vec3 vV; varying float vY;
+      void main(){ if (uOn < 0.5 || vY < uFeet) discard;
+        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4);
+        vec2 q = mod(floor(gl_FragCoord.xy), 2.0);
+        if (f < 0.42 && mod(q.x + q.y, 2.0) < 0.5) discard;           // checkered fill, solid rim
+        gl_FragColor = vec4(mix(uFill, uRim, smoothstep(0.35, 0.75, f)), 1.0); }` });
+  root.traverse(o => { if (!o.isMesh || o.userData.sil) return; o.renderOrder = 2; const sm = new THREE.Mesh(o.geometry, silMat); sm.userData.sil = true; sm.renderOrder = 1; sm.castShadow = sm.receiveShadow = false; sm.frustumCulled = false; o.add(sm); });
+  for (const m of strands) m.renderOrder = 2;
+  function setSilhouette(on) { silMat.uniforms.uOn.value = on ? 1 : 0; silMat.uniforms.uFeet.value = (S.groundY ?? -1e5) + 0.55; }
   function setGhost(on) { S.ghost = on; for (const m of all) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
 
   // st: { move, speed, aim(bool), aimYaw, yaw, draw(0..1), perfect(bool), dashT, elemCol, dt, wind, whip, hurt }
@@ -394,8 +410,17 @@ export function buildKnight() {
           const coilK = 0.62 + 0.38 * easeInOut(ch), now = performance.now();
           Q = mixPose(base, K.coil, Math.min(1, easeOut(Math.min(1, ph * 4))) * coilK);
           Q.ty -= 0.25 * ch; Q.hy -= 0.08 * ch + Math.sin(now * 0.006) * 0.012; Q.ax -= 0.25 * ch; Q.ay -= 0.2 * ch;
-          const mv = Math.min(1, m * 1.6);
-          if (mv > 0.01) { Q.lf = lerp(Q.lf, base.lf * 0.75 - 0.35, mv); Q.lfk = lerp(Q.lfk, base.lfk + 0.5, mv); Q.lb = lerp(Q.lb, base.lb * 0.75 + 0.1, mv); Q.lbk = lerp(Q.lbk, base.lbk + 0.45, mv); }
+          // moving while charging: short crouched steps in the direction of travel (forward/back = stride,
+          // sideways = side-steps), feet lifting clear, knees kept bent; stance blends back in when standing
+          const mv = clamp((st.speed || 0) / 0.7, 0, 1);
+          S.shPh = (S.shPh || 0) + (st.speed || 0) * dt / 0.36 * Math.PI;
+          const rel = (st.mvYaw ?? st.yaw) - st.yaw, fw = Math.cos(rel), sd = Math.sin(rel), sph = Math.sin(S.shPh), cph = Math.cos(S.shPh);
+          if (mv > 0.01) {
+            Q.lf = lerp(Q.lf, Q.lf * 0.55 - sph * 0.5 * fw, mv); Q.lfk = lerp(Q.lfk, 0.75 + Math.max(0, cph) * 0.9, mv);
+            Q.lb = lerp(Q.lb, Q.lb * 0.55 + sph * 0.5 * fw, mv); Q.lbk = lerp(Q.lbk, 0.7 + Math.max(0, -cph) * 0.9, mv);
+            Q.hy -= 0.03 * Math.abs(cph) * mv;
+          }
+          S.shZ = [(-sph * 0.32 * sd - 0.08) * mv, (sph * 0.32 * sd + 0.08) * mv];   // hip abduction for side-steps (legs[0], legs[1])
           glow = 0.25 + ch * 0.75 + (ch >= 1 ? Math.sin(now * 0.03) * 0.25 : 0);
         } else { Q = mixPose(base, K.coil, easeOut(Math.min(1, ph * 1.6))); glow = ch * 0.9; }
         S.hop = K.hop ? Math.sin(Math.min(1, ph) * Math.PI / 2) * K.hop : 0;
@@ -409,6 +434,7 @@ export function buildKnight() {
       }
       torso.rotation.y = Q.ty; torso.rotation.x = Q.tp; hips.position.y += Q.hy;
       legs[1].hip.rotation.x = Q.lf; legs[1].knee.rotation.x = Q.lfk; legs[0].hip.rotation.x = Q.lb; legs[0].knee.rotation.x = Q.lbk;
+      if (S.shZ && st.atk.kind === 'heavy' && st.atk.ph < 1) { legs[0].hip.rotation.z = S.shZ[0]; legs[1].hip.rotation.z = S.shZ[1]; for (const L2 of legs) L2.ankle.rotation.x = -(L2.hip.rotation.x + L2.knee.rotation.x) * 0.85; } else S.shZ = null;
       arms[0].sh.rotation.set(Q.ax, Q.ay, 0); arms[0].el.rotation.set(Q.ae, 0, 0); arms[1].sh.rotation.set(Q.ox, Q.oy, Q.oz); arms[1].el.rotation.set(-0.5, 0, 0);
       head.rotation.y = -Q.ty * 0.55;   // keep the eyes on the target while the body twists
       root.rotation.y = st.yaw + spin;
@@ -482,7 +508,7 @@ export function buildKnight() {
     { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; const pst = S.plStretch || 0; body.scale.set(1 + sq - dkz * 0.4 - pst * 0.5, 1 - sq - dkz * 0.3 + pst, 1 + sq + dkz - pst * 0.5); }
     if (a > 0.01 && !S.rollHide && !st.plunge && !(st.atk && a <= 0.5)) archerIK(st, a, d, rel);
     placeBow(st);
-    if (st.ground != null) { const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
+    if (st.ground != null) { S.groundY = st.ground; const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
     updTrail(dt, trailOn, st.trailCol); updGhosts(dt);
   }
@@ -495,9 +521,9 @@ export function buildKnight() {
   let gi = 0;
   function afterimage() {
     const G2 = ghosts[gi++ % ghosts.length];
-    for (let i = 0; i < src.length && i < G2.list.length; i++) { const a = src[i], b = G2.list[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); b.visible = a.visible && !a.isLine && !a.isSprite; }
+    for (let i = 0; i < src.length && i < G2.list.length; i++) { const a = src[i], b = G2.list[i]; b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); b.visible = a.visible && !a.isLine && !a.isSprite && !a.userData.sil; }
     G2.g.visible = true; G2.t = 0.26;
   }
   function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.28 * Math.max(0, G2.t / 0.26); } }
-  return { root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
+  return { dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]), root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
 }

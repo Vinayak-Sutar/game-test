@@ -26,7 +26,8 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: fire into a spore cloud) · Ember + Glow = **Flare** (stuns) · hit a frozen foe = **Shatter**.
 
 ## Camera and visibility
-The view eases in while you draw (Dev panel *Draw zoom*), opens up for lobs so the landing is on screen, and eases back afterwards. Trees, rocks, props and cliffs between the camera and the Knight go see-through in a soft circle around him.
+- While you draw, the lens eases in a little (Dev panel *Draw zoom*) and the camera slides toward and, if needed, pulls back to keep **where the arrow will land** on screen (flat line end or lob landing). It eases back after the shot.
+- **Behind trees, rocks, props or cliffs** the Knight shows as an ember-gold **silhouette** through them (Torchlight-style occlusion ghosting). Dev panel *Knight behind objects*: silhouette (default), silhouette + see-through circle, or see-through only.
 
 ## Phone fullscreen
 iPhone/iPad: Safari → Share → *Add to Home Screen*, then launch from the Home Screen. Android: tap Fullscreen or install the app.

@@ -241,11 +241,20 @@ export function createArchery(G, opts) {
   let gA = 0, gLen = 4, gLock = 0;
   const gy = (x, z) => { const w = world.waterAt(x, z); return Math.max(world.heightAt(x, z), w ? w.level : -99) + 0.06; };
 
+  // flat arrow flight (same numbers as spawn/update): distance until it meets the ground
+  function flatRange(st) {
+    const pw = Math.max(0.4, st.draw), sp = st.perfect ? 34 : 16 + pw * 14, dropT = st.perfect ? 0.9 : 0.4 + pw * 0.45, dx = Math.sin(st.yaw), dz = Math.cos(st.yaw);
+    let x = st.x + dx * 0.7, z = st.z + dz * 0.7, y = (st.y ?? world.heightAt(st.x, st.z)) + 1.38, vy = 0.5, t = 0, d = 0.7; const H = 1 / 60;
+    for (let k = 0; k < 240; k++) { t += H; vy -= (t < dropT ? GRAV_EARLY : GRAV_LATE) * H; x += dx * sp * H; z += dz * sp * H; y += vy * H; d += sp * H; if (y < world.heightAt(x, z)) break; }
+    return clamp01(d, 2, 40);
+  }
+  const clamp01 = (v, a, b) => Math.max(a, Math.min(b, v));
+  const aimEnd = new THREE.Vector3(); let aimEndOn = false;
   // st: { x, z, yaw, active, draw, perfect (in window), over (held too long), el }
   function updGuide(dt, st) {
     gA += ((st.active ? 1 : 0) - gA) * (1 - Math.exp(-(st.active ? 16 : 10) * dt));
     guide.visible = gA > 0.01; dot.visible = guide.visible && gLock > 0.02; if (!guide.visible) return;
-    const dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), want = 8 + st.draw * 10;   // about the arrow's flat flight before it drops
+    const dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), want = flatRange(st);   // where the flat arrow really comes down
     gLen += (want - gLen) * (1 - Math.exp(-12 * dt));
     let L = gLen, lock = 0;
     for (const t of targets()) { const rx = t.x - st.x, rz = t.z - st.z, al = rx * dx + rz * dz; if (al < 0.5 || al > L + t.r) continue; const pp = Math.abs(rx * dz - rz * dx); if (pp < t.r + 0.15) { L = Math.max(0.8, al - Math.sqrt(Math.max(0, t.r * t.r - pp * pp))); lock = 1; } }
@@ -262,6 +271,7 @@ export function createArchery(G, opts) {
     U.uCol.value.set(ELEM[st.el].col); U.uLen.value = L - 0.5; U.uTan.value = tn; U.uOpen.value = open; U.uP.value = perf;
     U.uA.value = gA * (0.55 + st.draw * 0.35) * (st.over ? 0.4 : 1);
     const ex = st.x + dx * L, ez = st.z + dz * L;
+    if (st.active) { aimEnd.set(ex, gy(ex, ez), ez); aimEndOn = 'flat'; } else if (aimEndOn === 'flat') aimEndOn = false;
     dot.position.set(ex, gy(ex, ez) + 0.01, ez); dotMat.uniforms.uCol.value.set(ELEM[st.el].col); dotMat.uniforms.uA.value = gA * gLock * 0.9;
   }
 
@@ -293,6 +303,7 @@ export function createArchery(G, opts) {
   // st: { active, x, y, z (launch), yaw, pitch, power, el, mode }
   function updArc(dt, st) {
     arcA += ((st.active && st.mode !== 'off' ? 1 : 0) - arcA) * (1 - Math.exp(-14 * dt)); arcT += dt;
+    if (!st.active && aimEndOn === 'arc') aimEndOn = false;
     arc.visible = land.visible = arcA > 0.01; if (!arc.visible) return;
     const sp = lobSpeed(st.power), dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), ch = Math.cos(st.pitch);
     let x = st.x + dx * 0.7, y = st.y, z = st.z + dz * 0.7, vx = dx * sp * ch, vy = sp * Math.sin(st.pitch), vz = dz * sp * ch;
@@ -320,9 +331,10 @@ export function createArchery(G, opts) {
     }
     pos.needsUpdate = true; dist.needsUpdate = true; arcGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
     const U = arcMat.uniforms; U.uCol.value.set(ELEM[st.el].col); U.uA.value = arcA * 0.9; U.uCut.value = st.mode === 'partial' ? D * 0.45 : D + 1; U.uLen.value = D;
+    if (st.active && end) { aimEnd.copy(end); aimEndOn = 'arc'; }
     land.visible = arc.visible && st.mode === 'full' && !!end;
     if (end) { land.position.set(end.x, end.y + 0.05, end.z); land.scale.setScalar(hitT ? 1.3 : 1); landMat.uniforms.uCol.value.set(ELEM[st.el].col); landMat.uniforms.uA.value = arcA; landMat.uniforms.uT.value = arcT; }
   }
 
-  return { list, spawn, update, updGuide, updArc, ring };
+  return { list, spawn, update, updGuide, updArc, ring, get aimEnd() { return aimEndOn ? aimEnd : null; } };
 }
