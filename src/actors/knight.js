@@ -104,7 +104,9 @@ export function buildKnight() {
   const arms = [-1, 1].map(s => { const sh = grp(torso, s * 0.33, 0.47, 0), el = grp(sh, 0, -0.32, 0); sh.rotation.order = 'YXZ'; return { sh, el }; });   // yaw last → clean sweeps
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
   const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone(); const bladeTip = grp(sword, 0, 1.18, 0), stepTmp = new THREE.Vector3();
-  const BONES = { head, torso, hips, sword, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
+  // sheathed: the weapon hangs at the left hip, grip up-front, blade down-back
+  const sheath = grp(hips, 0.22, 0.04, 0.09); sheath.rotation.order = 'YXZ'; sheath.rotation.set(-1.95, -0.12, 0.28);   // carried flatter: tip about knee height behind the leg
+  const BONES = { sheath, head, torso, hips, sword, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
     armUpR: arms[0].sh, armLoR: arms[0].el, armUpL: arms[1].sh, armLoL: arms[1].el };
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
   const bow = grp(root, 0, 0, 0);   // positioned at the left hand each frame, faces the aim; limbs come from the bow registry
@@ -505,8 +507,8 @@ export function buildKnight() {
     arms[1].el.rotation.set(-(0.22 + lerp(0, 1.15, run) * m + 0.25 * sprint) + Math.min(0, swL) * 0.35, 0, 0);
     arms[0].sh.rotation.set(swR - airArms * 0.9, 0, -0.06 * run * m - airArms * 0.5);
     arms[0].el.rotation.set(-(0.25 + lerp(0, 0.55, run) * m) + Math.min(0, swR) * 0.25, 0, 0);
-    if (S.idleK > 0.01 && !S.jumpArms) { const k = S.idleK;
-      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, -0.42, k), lerp(arms[0].sh.rotation.y, 0.25, k), lerp(arms[0].sh.rotation.z, -0.16, k)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -0.65, k);
+    if (S.idleK > 0.01 && !S.jumpArms) { const k = S.idleK, arm = sheathed && !S.shAnim ? 0 : 1;
+      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, lerp(-0.1, -0.42, arm), k), lerp(arms[0].sh.rotation.y, lerp(0, 0.25, arm), k), lerp(arms[0].sh.rotation.z, lerp(-0.2, -0.16, arm), k)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -0.65, k);
       arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -0.12, k), arms[1].sh.rotation.y, lerp(arms[1].sh.rotation.z, 0.2, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.55, k); }
     if (S.jumpArms) {
       const J = S.jumpArms, fwdArm = J.lead === 0 ? 1 : 0;   // arm opposite the lead leg swings forward
@@ -651,6 +653,13 @@ export function buildKnight() {
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
     { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; const pst = S.plStretch || 0; body.scale.set(1 + sq - dkz * 0.4 - pst * 0.5, 1 - sq - dkz * 0.3 + pst, 1 + sq + dkz - pst * 0.5); }
     if (a > 0.01 && !S.rollHide && !st.plunge && !(st.atk && a <= 0.5)) archerIK(st, a, d, rel);
+    if (S.shAnim) {
+      const A = S.shAnim; A.t += dt; const q = Math.min(1, A.t / A.dur), w = Math.sin(q * Math.PI);
+      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, -0.55, w), lerp(arms[0].sh.rotation.y, -1.0, w), lerp(arms[0].sh.rotation.z, -0.05, w));
+      arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -1.45, w); torso.rotation.y += 0.25 * w; head.rotation.x += 0.1 * w;
+      if (q >= 0.5 && !A.swapped) { A.swapped = true; if (weaponBox) (A.to ? sheath : sword).add(weaponBox); rebuildGhosts(); }
+      if (q >= 1) S.shAnim = null;
+    }
     groundFeet(st);
     if (flaps.length) {
       const hx = [legs[0].hip.rotation.x, legs[1].hip.rotation.x], fwd = Math.min(0, ...hx), back = Math.max(0, ...hx), k = 1 - Math.exp(-16 * dt), sway = Math.sin(performance.now() * 0.003) * 0.03;
@@ -682,13 +691,29 @@ export function buildKnight() {
   }
   function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.1 * Math.pow(Math.max(0, G2.t / 0.3), 1.6); } }
   // ---- armour slots ----
+  let weaponBox = null, sheathed = false;
+  function setSheathed(on, anim = true) {
+    if (on === sheathed && !S.shAnim) return;
+    sheathed = on;
+    if (anim) S.shAnim = { t: 0, to: on, swapped: false, dur: 0.38 };
+    else { S.shAnim = null; if (weaponBox) (on ? sheath : sword).add(weaponBox); rebuildGhosts(); }
+  }
   const look = {}, slotBoxes = {}, flaps = [], SLOT_KEYS = [...Object.keys(SLOTS), 'weapon', 'bow'];
   function buildSlot(slot, variant) {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
     slotBoxes[slot] = [];
     const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants, V = vs[variant] || Object.values(vs)[0];
     const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; } };
-    if (slot === 'weapon') { V.build(c, c.at('sword')); bladeTip.position.y = V.tip || 1.18; }
+    if (slot === 'weapon') {
+      weaponBox = c.at('sword'); V.build(c, weaponBox); bladeTip.position.y = V.tip || 1.18;
+      if (V.sheath) {   // scabbard following the blade's centreline (curved blades get a curved sheath)
+        const sh = V.sheath, pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector3(0, 0.12 + t * sh.len, -sh.curve * t * t)); }
+        const box = c.at('sheath'), tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.042, 6); tube.scale(0.62, 1, (sh.wide || 1));
+        mesh(tube, mats.leather, box); mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8), mats.trim, box, 0, 0.14, 0).scale.set(0.7, 1, 1.15 * (sh.wide || 1));
+        mesh(new THREE.ConeGeometry(0.035, 0.08, 6), mats.trim, box, 0, 0.12 + sh.len + 0.02, -sh.curve).rotation.x = Math.PI;
+      }
+      if (sheathed) sheath.add(weaponBox);
+    }
     else if (slot === 'bow') {
       V.build(c, c.at('bow')); V.build(c, c.at('bowBack'));
       TIP[0] = V.tips[0]; TIP[1] = V.tips[1]; restNock.set(0, 0, TIP[1]);
@@ -707,7 +732,8 @@ export function buildKnight() {
     return { ...look };
   }
   equip(DEFAULT_LOOK);
-  const api = { set noStance(v) { S.noStance = v; }, equip, get look() { return { ...look }; }, get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
+  setSheathed(true, false);   // roaming look: the weapon starts at the hip
+  const api = { setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, equip, get look() { return { ...look }; }, get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
     dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
   return api;

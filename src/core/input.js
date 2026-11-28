@@ -45,6 +45,7 @@ export function createInput(app) {
     () => { I.aimRelease = true; I.aimTap = !I.aimStick.drag && !I.aimStick.held; I.aimStick.on = false; I.aimStick.drag = false; I.aimStick.held = false; }, false);
   { const b = $('#dashB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.dashPress = true; I.dashHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.dashHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }   // tap = dash, hold = sprint
   $('#jumpB').addEventListener('pointerdown', e => { e.preventDefault(); I.jumpPress = true; });
+  $('#sheB').addEventListener('pointerdown', e => { e.preventDefault(); I.sheathePress = true; });
   { const b = $('#atkB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.atkHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.atkHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
 
   // pinch zoom on touch (two fingers outside the controls)
@@ -57,7 +58,7 @@ export function createInput(app) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
   };
-  I.endFrame = () => { I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
+  I.endFrame = () => { I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
   I.down = k => !!I.keys[k];
   I.hit = k => I.pressed.has(k);
   I.setTouch = setTouch;

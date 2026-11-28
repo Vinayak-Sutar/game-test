@@ -10,7 +10,7 @@ const bladeFrom = (shape, thick = 0.012) => { const g = new THREE.ExtrudeGeometr
 
 // c: { m: materials, mesh(geo, mat, parent, x, y, z) }  ·  tip: blade tip height (swing trails + effects)
 export const MELEE = {
-  tulwar: { name: 'Tulwar', tip: 1.18, stats: { kind: 'curved sword' }, build(c, w) {
+  tulwar: { name: 'Tulwar', tip: 1.18, sheath: { len: 1.1, curve: 0.11 }, stats: { kind: 'curved sword' }, build(c, w) {
     const m = c.m, sh = new THREE.Shape(), N = 14, pts = [];
     for (let i = 0; i <= N; i++) { const t = i / N, y = 0.14 + t * 1.06, cx = 0.11 * t * t, wd = t < 0.82 ? 0.058 * (1 - 0.1 * t) * (t > 0.6 ? 1 + (t - 0.6) * 0.8 : 1) : 0.064 * (1 - (t - 0.82) / 0.18); pts.push([cx, y, wd]); }
     sh.moveTo(pts[0][0] - pts[0][2] / 2, pts[0][1]); for (const [cx, y, wd] of pts) sh.lineTo(cx + wd * 0.55, y); for (let i = N; i >= 0; i--) { const [cx, y, wd] = pts[i]; sh.lineTo(cx - wd * 0.45, y); }
@@ -18,21 +18,21 @@ export const MELEE = {
     c.mesh(merge([T(new THREE.BoxGeometry(0.2, 0.032, 0.05), 0, 0.12, 0), ...[-1, 1].map(s => T(new THREE.SphereGeometry(0.026, 8, 6), s * 0.1, 0.12, 0)), T(new THREE.CylinderGeometry(0.055, 0.055, 0.018, 16), 0, -0.045, 0), T(new THREE.ConeGeometry(0.015, 0.05, 6), 0, -0.08, 0, Math.PI)]), m.trim, w);
     c.mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.15, 8), m.leather, w, 0, 0.035, 0);
   } },
-  khanda: { name: 'Khanda', tip: 1.2, stats: { kind: 'broad sword' }, build(c, w) {
+  khanda: { name: 'Khanda', tip: 1.2, sheath: { len: 1.12, curve: 0, wide: 1.3 }, stats: { kind: 'broad sword' }, build(c, w) {
     const m = c.m, sh = new THREE.Shape();
     sh.moveTo(-0.034, 0.14); sh.lineTo(-0.048, 0.85); sh.quadraticCurveTo(-0.066, 1.1, -0.012, 1.24); sh.lineTo(0.012, 1.24); sh.quadraticCurveTo(0.066, 1.1, 0.048, 0.85); sh.lineTo(0.034, 0.14); sh.lineTo(-0.034, 0.14);
     c.mesh(bladeFrom(sh, 0.014), m.blade, w);
     c.mesh(merge([...[-1, 1].map(s => T(new THREE.BoxGeometry(0.022, 0.38, 0.05), s * 0.013, 0.33, 0)), T(new THREE.SphereGeometry(0.075, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0.1, 0, Math.PI), T(new THREE.ConeGeometry(0.022, 0.11, 6), 0, -0.1, 0, Math.PI), T(new THREE.CylinderGeometry(0.048, 0.048, 0.016, 14), 0, -0.04, 0)]), m.trim, w);
     c.mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.14, 8), m.leather, w, 0, 0.03, 0);
   } },
-  longsword: { name: 'Longsword', tip: 1.2, stats: { kind: 'straight sword' }, build(c, w) {
+  longsword: { name: 'Longsword', tip: 1.2, sheath: { len: 1.12, curve: 0 }, stats: { kind: 'straight sword' }, build(c, w) {
     const m = c.m, sh = new THREE.Shape();
     sh.moveTo(-0.03, 0.14); sh.lineTo(-0.026, 1.06); sh.lineTo(0, 1.24); sh.lineTo(0.026, 1.06); sh.lineTo(0.03, 0.14); sh.lineTo(-0.03, 0.14);
     c.mesh(bladeFrom(sh, 0.014), m.blade, w);
     c.mesh(merge([T(new THREE.BoxGeometry(0.28, 0.035, 0.05), 0, 0.12, 0), T(new THREE.OctahedronGeometry(0.045, 0), 0, -0.07, 0, 0, 0, 0, 1, 1.3, 1)]), m.trim, w);
     c.mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.18, 8), m.leather, w, 0, 0.03, 0);
   } },
-  gada: { name: 'Gada', tip: 1.05, stats: { kind: 'mace' }, build(c, w) {
+  gada: { name: 'Gada', tip: 1.05, sheath: false, stats: { kind: 'mace' }, build(c, w) {
     const m = c.m;
     c.mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.86, 8), m.leather, w, 0, 0.45, 0);
     const head = [T(new THREE.SphereGeometry(0.15, 14, 10), 0, 0.98, 0), ...Array.from({ length: 8 }, (_, i) => T(new THREE.BoxGeometry(0.03, 0.22, 0.05), Math.sin(i / 8 * Math.PI * 2) * 0.15, 0.98, Math.cos(i / 8 * Math.PI * 2) * 0.15, 0, i / 8 * Math.PI * 2, 0))];

@@ -268,6 +268,15 @@ export function createPlayer(G) {
       const l = Math.hypot(dx, dz); P.dashDir = [dx / l, dz / l]; P.dashT = DASH_T; P.dashCd = DASH_CD; P.inv = DASH_IFRAMES; P.whip = 1.4; P.squash = -0.05; P.atk = null; P.drawing = false; P.draw = 0; P.ghostT = 0;
       P.yaw = Math.atan2(dx, dz); sfx('dash'); particles.puff(P.x, P.y, P.z, 8, '#8a8478', { s: 1.4 }); knight.afterimage();
     }
+    // sheathe / draw: toggle (H, touch, R3); attacking draws instantly; out of combat it sheathes itself
+    P.combatT = (P.combatT || 0) + dt;
+    if (inp.sheathe && !P.atk && !P.plunge && P.dashT <= 0 && !P.drawing) { knight.setSheathed(!knight.sheathed, true); P.combatT = knight.sheathed ? 99 : 0; }
+    if (knight.sheathed && (inp.attackPress || (P.air && inp.attackPress))) {
+      knight.setSheathed(false, false); P.combatT = 0; sfx('draw');
+      if (knight.bladeTip) { knight.bladeTip.getWorldPosition(tipV); particles.burst(tipV.x, tipV.y, tipV.z, 6, ['#ffffff', '#fff0d8'], { s1: 3, size: 0.05, l1: 0.2 }); }
+    }
+    if (inp.attackPress || P.atk || P.drawing || P.hurtT > 0) P.combatT = 0;
+    if (!knight.sheathed && !knight.sheathing && P.combatT > 7 && !P.atk && !P.drawing && !P.air && !P.plunge && !G.enemies.list.some(e => !e.dead && Math.hypot(e.x - P.x, e.z - P.z) < 14) && !(G.bosses.active && !G.bosses.active.dead)) knight.setSheathed(true, true);
     P.buf = Math.max(0, P.buf - dt);
     if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'land')) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
 
