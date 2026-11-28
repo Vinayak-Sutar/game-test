@@ -16,7 +16,7 @@ const SWING = {
 export function createPlayer(G) {
   const { world, knight, particles, scene } = G;
   const P = { x: 80, z: 116, y: 2, vx: 0, vz: 0, yaw: Math.PI, aimYaw: Math.PI, ax: 80, az: 110, draw: 0, fullT: 0, drawing: false, rollT: 0, rollCd: 0, inv: 0, elem: 0, hp: 100, max: 100, ghost: false, squash: 0, whip: 0, fireCd: 0, move: 0,
-    charges: MAX_CHARGES, atk: null, queued: false, holdT: 0, chargeT: 0, downT: 0, hurtT: 0, buf: 0, landed: false };
+    charges: MAX_CHARGES, atk: null, queued: false, holdT: 0, chargeT: 0, downT: 0, hurtT: 0, buf: 0, landed: false, relT: 0 };
   const arrows = [];
   const arrowGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.8, 4).rotateX(Math.PI / 2), tipGeo = new THREE.ConeGeometry(0.035, 0.12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.44);
   const shaftMat = new THREE.MeshStandardMaterial({ color: '#6a4a2a', roughness: 0.7, flatShading: true });
@@ -161,7 +161,7 @@ export function createPlayer(G) {
   function update(dt, inp) {
     if (P.hp <= 0) { knight.update({ dt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: false, roll: 0 }); updArrows(dt); return; }
     if (inp.elem != null && inp.elem !== P.elem) { P.elem = inp.elem; sfx('ui'); }
-    P.rollCd = Math.max(0, P.rollCd - dt); P.inv = Math.max(0, P.inv - dt); P.fireCd = Math.max(0, P.fireCd - dt); P.hurtT = Math.max(0, P.hurtT - dt);
+    P.rollCd = Math.max(0, P.rollCd - dt); P.relT = Math.max(0, P.relT - dt); P.inv = Math.max(0, P.inv - dt); P.fireCd = Math.max(0, P.fireCd - dt); P.hurtT = Math.max(0, P.hurtT - dt);
     if (inp.aim) { P.ax = inp.aim.x; P.az = inp.aim.z; }
     const want = Math.atan2(P.ax - P.x, P.az - P.z), loop = G.chargeLoop();
 
@@ -177,16 +177,17 @@ export function createPlayer(G) {
     // bow: costs an Ember charge when the charge loop is on
     const canShoot = !loop || P.charges >= 1;
     if (inp.drawHeld && P.fireCd <= 0 && !P.atk && P.rollT <= 0) {
-      if (!P.drawing) { if (!canShoot) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; } else { P.drawing = true; P.draw = 0; P.fullT = 0; sfx('draw'); } }
+      if (!P.drawing) { if (!canShoot) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; } else { P.drawing = true; P.draw = 0; P.fullT = 0; sfx('draw'); P.relT = 0;
+        const hx = P.x + Math.sin(P.aimYaw) * 0.55, hz = P.z + Math.cos(P.aimYaw) * 0.55; particles.burst(hx, P.y + 1.45, hz, 10, ['#ffb050', '#ff7a2a', '#ffe2b8'], { s0: 0.3, s1: 1.4, up: 0.6, upR: 1, g: 1, size: 0.06, l1: 0.35 }); } }   // bow summoned in embers
       if (P.drawing) { const was = P.draw; P.draw = Math.min(1, P.draw + dt / DRAW_T); if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; } }
     } else if (P.drawing) {
       P.drawing = false;
-      if (P.draw > 0.15) { const perfect = P.draw >= 1 && P.fullT <= PERFECT_WIN; spawnArrow(perfect); if (loop) P.charges--; sfx('twang', P.draw); P.fireCd = 0.12; G.shake(perfect ? 0.12 : 0.04); P.squash = -0.06; }
+      if (P.draw > 0.15) { const perfect = P.draw >= 1 && P.fullT <= PERFECT_WIN; spawnArrow(perfect); if (loop) P.charges--; sfx('twang', P.draw); P.fireCd = 0.12; P.relT = 0.32; G.shake(perfect ? 0.12 : 0.04); P.squash = -0.06; }
       P.draw = 0; P.fullT = 0;
     }
     if (!inp.drawHeld) P.denied = false;
-    if (inp.fire && P.fireCd <= 0 && canShoot && !P.atk) { P.draw = 0.7; spawnArrow(false); if (loop) P.charges--; sfx('twang', 0.7); P.fireCd = 0.3; P.draw = 0; }
-    const aiming = P.drawing || inp.aimHold;
+    if (inp.fire && P.fireCd <= 0 && canShoot && !P.atk) { P.draw = 0.7; P.aimYaw = want; spawnArrow(false); if (loop) P.charges--; sfx('twang', 0.7); P.fireCd = 0.3; P.relT = 0.32; P.draw = 0; }
+    const aiming = P.drawing || inp.aimHold || P.relT > 0.12;
     P.aimYaw = aiming || P.fireCd > 0 ? want : P.aimYaw;
 
     // movement
@@ -213,7 +214,7 @@ export function createPlayer(G) {
     P.squash = damp(P.squash, 0, 10, dt);
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
-    knight.update({ dt, move: P.move, speed: spd, aim: aiming || P.fireCd > 0.05, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: P.rollT > 0 ? 1 - P.rollT / ROLL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
+    knight.update({ dt, move: P.move, speed: spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: P.rollT > 0 ? 1 - P.rollT / ROLL_T : 0, rel: P.relT > 0 ? 1 - P.relT / 0.32 : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0 });
     updArrows(dt);
   }

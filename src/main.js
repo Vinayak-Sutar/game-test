@@ -280,13 +280,16 @@ $('#mapB').addEventListener('click', () => ($('#map').hidden ? openMap() : close
 function spawnAction(a) {
   if (a === 'ashling' || a === 'mite' || a === 'wave') spawnWave(a);
   else if (a === 'clear') G.enemies.clear();
-  else if (a === 'thorn' || a === 'golem' || a === 'moth') { startBoss(a); $('#spawnMenu').hidden = true; }
+  else if (a === 'thorn' || a === 'golem' || a === 'moth') startBoss(a);
   else if (a === 'phase') G.bosses.nextPhase();
   else if (a === 'endboss') G.bosses.end();
+  $('#spawnMenu').hidden = true;   // every choice closes the menu
   sfx('ui');
 }
 $('#spawnB').addEventListener('click', () => { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; });
-$('#spawnMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (b) spawnAction(b.dataset.s); });
+$('#spawnMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s === 'close') { $('#spawnMenu').hidden = true; return; } spawnAction(b.dataset.s); });
+// clicking / tapping the game world also closes it
+canvas.addEventListener('pointerdown', () => { if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; });
 $('#godCk').addEventListener('change', e => { S.god = e.target.checked; ST.save(); dev.sync(); });
 $('#map').addEventListener('click', e => { if (e.target.id === 'map') closeMap(); });
 $('#ghostB').addEventListener('click', () => setGhost(!P.ghost));

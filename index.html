@@ -54,7 +54,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #spawnMenu{position:absolute;right:calc(12px + var(--sr));top:calc(62px + var(--stp));width:min(330px,calc(100% - 24px));padding:10px 12px;pointer-events:auto;z-index:7}
 #spawnMenu h4{font:600 11px Cinzel,serif;letter-spacing:.12em;color:var(--bronze);margin:6px 0 6px}#spawnMenu h4 small{font:400 10.5px Inter;letter-spacing:0;color:var(--dim);text-transform:none}
 #spawnMenu .sg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center}#spawnMenu .sg button{flex:1 1 30%;min-height:36px;padding:6px 8px;font:600 12px Cinzel,serif;border:1px solid var(--edge);border-radius:4px;background:#221c20}
-#spawnMenu .sg button:active{filter:brightness(1.3)}#spawnMenu label{font-size:12px;color:var(--dim);display:flex;gap:5px;align-items:center}
+#spawnMenu .sg button:active{filter:brightness(1.3)}#spawnMenu .x{position:absolute;right:6px;top:4px;width:30px;height:30px;font-size:15px;color:var(--dim)}#spawnMenu .x:hover{color:var(--ink)}#spawnMenu label{font-size:12px;color:var(--dim);display:flex;gap:5px;align-items:center}
 #elems{position:absolute;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);display:flex;gap:8px;padding:8px 10px;pointer-events:auto}
 .el{width:42px;height:42px;border-radius:50%;position:relative;border:1px solid rgba(255,255,255,.12);background:radial-gradient(circle at 40% 35%,#2a2430,#120f14)}
 .el i{position:absolute;inset:11px;border-radius:50%;background:var(--c);opacity:.55;box-shadow:0 0 10px var(--c)}
@@ -115,6 +115,7 @@ body.touch #elems{left:auto;right:calc(240px + var(--sr));transform:none}
     <div id="elems" class="frame"></div>
     <div id="toast"><b></b><span></span></div>
     <div id="spawnMenu" class="frame" hidden>
+      <button class="x" data-s="close" aria-label="Close">✕</button>
       <h4>Enemies <small>(spawn in front of you)</small></h4>
       <div class="sg"><button data-s="ashling">Ashling</button><button data-s="mite">Lantern Mite</button><button data-s="wave">Wave</button><button data-s="clear">Clear all</button></div>
       <h4>Bosses <small>(takes you to the arena)</small></h4>

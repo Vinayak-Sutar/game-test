@@ -126,7 +126,7 @@ export function buildKnight() {
   { const bl = new THREE.CylinderGeometry(0.014, 0.06, 1.08, 4, 1); bl.rotateY(Math.PI / 4); bl.scale(1, 1, 0.32); bl.translate(0, 0.68, 0); mesh(bl, mats.blade, sword);
     mesh(new THREE.BoxGeometry(0.24, 0.04, 0.06), mats.trim, sword, 0, 0.12, 0); mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 6), mats.leather, sword, 0, 0.03, 0); mesh(new THREE.SphereGeometry(0.035, 6, 4), mats.trim, sword, 0, -0.06, 0); }
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
-  const bow = grp(torso, 0, 0, 0);
+  const bow = grp(root, 0, 0, 0);   // positioned at the left hand each frame, faces the aim
   const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0.38, 0.02), new THREE.Vector3(0, 0, 0.06), new THREE.Vector3(0, -0.38, 0.02), new THREE.Vector3(0, -0.72, -0.12)]);
   mesh(new THREE.TubeGeometry(curve, 24, 0.022, 6), mats.wood, bow);
   mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 8), mats.leather, bow, 0, 0, 0.06);
@@ -134,8 +134,9 @@ export function buildKnight() {
   const strGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0, -0.12), new THREE.Vector3(0, -0.72, -0.12)]);
   const str = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: '#e8dcc0' })); bow.add(str);
   const arrow = grp(bow, 0, 0, 0);
-  mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.8, 5), mats.wood, arrow, 0, 0, 0).rotation.x = Math.PI / 2;
-  const tipM = mesh(new THREE.ConeGeometry(0.025, 0.08, 6), mats.tip, arrow, 0, 0, 0.42); tipM.rotation.x = Math.PI / 2;
+  mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.8, 5), mats.wood, arrow, 0, 0, 0.4).rotation.x = Math.PI / 2;
+  const tipM = mesh(new THREE.ConeGeometry(0.028, 0.09, 6), mats.tip, arrow, 0, 0, 0.83); tipM.rotation.x = Math.PI / 2;
+  for (const r of [0, 2.1, 4.2]) { const f = mesh(new THREE.PlaneGeometry(0.035, 0.12), mats.tip, arrow, Math.cos(r) * 0.02, Math.sin(r) * 0.02, 0.08); f.rotation.set(Math.PI / 2, 0, r); f.castShadow = false; }
 
   // cape cloth: 7 x 10 verlet grid
   const CW = 7, CH = 10, seg = 0.105, cape = [];
@@ -144,7 +145,7 @@ export function buildKnight() {
   const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false;
   all.push(capeMat);
 
-  const S = { phase: 0, aimBlend: 0, flash: 0, ghost: false, emberPulse: 0, hop: 0 };
+  const S = { phase: 0, aimBlend: 0, flash: 0, ghost: false, emberPulse: 0, hop: 0, draw: 0, rel: 0, relK: 0, rollHide: false };
   // Blade trail: a ribbon between the mid-blade and the tip, sampled every frame while striking.
   const TN = 18, TLIFE = 0.13, trail = [], trailGeo = new THREE.BufferGeometry();
   trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 6), 3).setUsage(THREE.DynamicDrawUsage));
@@ -212,6 +213,30 @@ export function buildKnight() {
     pa.needsUpdate = true; capeGeo.computeVertexNormals(); capeGeo.computeBoundingSphere();
   }
 
+  // Bow follows the left hand and faces the aim; the string's middle and the arrow nock follow the right hand.
+  const hL = new THREE.Vector3(), hR = new THREE.Vector3(), restNock = new THREE.Vector3(0, 0, -0.12), grip = new THREE.Vector3(0, 0, 0.06), tmpQ = new THREE.Vector3();
+  function placeBow(st) {
+    const a = S.aimBlend, show = (a > 0.04 || S.rel > 0) && !S.rollHide;
+    bow.visible = show; if (!show) { arrow.visible = false; return; }
+    root.updateMatrixWorld(true);
+    arms[1].el.localToWorld(hL.set(0, -0.34, 0.02)); arms[0].el.localToWorld(hR.set(0, -0.3, 0));
+    root.worldToLocal(hL);
+    const sc = easeOut(Math.min(1, a * 1.6)) * (S.rel > 0 && a < 0.2 ? 1 - S.rel : 1);   // summon: grows out of the hand
+    bow.position.copy(hL); bow.rotation.set(0, Math.atan2(Math.sin(st.aimYaw - st.yaw), Math.cos(st.aimYaw - st.yaw)), 0.12); bow.scale.setScalar(Math.max(0.001, sc));
+    bow.updateMatrixWorld(true);
+    const nock = bow.worldToLocal(hR.clone());
+    const sp = strGeo.attributes.position;
+    if (S.rel > 0) {   // string snaps forward past rest and quivers
+      const k = 1 - Math.min(1, S.rel); sp.setXYZ(1, 0, 0, -0.12 + Math.sin(S.rel * 46) * 0.07 * k);
+      arrow.visible = false;
+    } else {
+      const holding = a > 0.6 && st.canFire, t = holding ? 1 : 0;
+      tmpQ.copy(restNock).lerp(nock, t); sp.setXYZ(1, tmpQ.x, tmpQ.y, Math.min(tmpQ.z, -0.05));
+      arrow.visible = holding && nock.z < 0.1;
+      arrow.position.copy(tmpQ); arrow.lookAt(bow.localToWorld(grip.clone()));
+    }
+    sp.needsUpdate = true;
+  }
   function setGhost(on) { S.ghost = on; for (const m of all) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
 
   // st: { move, speed, aim(bool), aimYaw, yaw, draw(0..1), perfect(bool), dashT, elemCol, dt, wind, whip, hurt }
@@ -228,16 +253,19 @@ export function buildKnight() {
     torso.rotation.set(0.12 * st.move + dash * 0.35, twist, -sw * 0.04);
     head.rotation.set(-0.05 * S.aimBlend, 0, 0);
     const a = S.aimBlend, d = st.draw;
-    // left arm: hangs with bow → extends forward to hold the bow
-    arms[1].sh.rotation.set(lerp(-sw * 0.5, -1.5, a), lerp(0, -0.25, a), lerp(0.08, 0, a)); arms[1].el.rotation.set(lerp(-0.2, 0, a), 0, 0);
-    // right arm: swings → draws the string back to the chin
-    arms[0].sh.rotation.set(lerp(sw * 0.5, -1.35 - 0.15 * d, a), lerp(0, 0.45 + 0.2 * d, a), 0); arms[0].el.rotation.set(lerp(-0.25, -0.4 - 1.5 * d, a), 0, 0);
-    // bow placement: at the hip when relaxed, out in front when aiming
-    bow.position.set(lerp(0.36, 0.1, a), lerp(-0.25, 0.42, a), lerp(0.05, 0.62, a));
-    bow.rotation.set(lerp(0.25, 0, a), 0, lerp(0.2, 0.18, a));
-    const pull = -0.12 - d * 0.5;
-    const sp = strGeo.attributes.position; sp.setZ(1, lerp(-0.12, pull, a)); sp.needsUpdate = true;
-    arrow.visible = a > 0.5 && st.canFire; arrow.position.set(0, 0, pull + 0.4);
+    // --- bow: archer stance. Torso opens sideways (left shoulder to the target), head stays on target,
+    // bow arm locks out toward the aim, draw hand travels from the string to the cheek. On release the
+    // draw hand flies back and the bow arm kicks.
+    const rel = st.rel || 0, relK = rel > 0 ? Math.sin(Math.min(1, rel) * Math.PI) : 0, still = 1 - Math.min(1, st.move);
+    const strain = d >= 1 && !st.perfect ? Math.sin(performance.now() * 0.05) * 0.015 : 0;
+    torso.rotation.y += lerp(0, -0.55, a); torso.rotation.x += a * 0.06 - relK * 0.05; head.rotation.y = a * 0.55;
+    legs[1].hip.rotation.x = lerp(legs[1].hip.rotation.x, -0.32, a * still); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.2, a * still);
+    legs[0].hip.rotation.x = lerp(legs[0].hip.rotation.x, 0.3, a * still); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.15, a * still);
+    arms[1].sh.rotation.set(lerp(-sw * 0.5, -1.52 + relK * 0.12 + strain, a), lerp(0, 0.5, a), lerp(0.08, 0, a)); arms[1].el.rotation.set(lerp(-0.2, 0.02, a), 0, 0);
+    const dk = easeOut(Math.min(1, d));
+    arms[0].sh.rotation.set(lerp(sw * 0.5, -1.52 - dk * 0.28 + strain, a), lerp(0, 0.6 + dk * 0.55 + relK * 0.55, a), 0);
+    arms[0].el.rotation.set(lerp(-0.25, -0.3 - dk * 2.15 + relK * 1.3, a), 0, 0);
+    S.draw = d; S.rel = rel; S.relK = relK;
     mats.tip.emissive.set(st.elemCol); mats.tip.emissiveIntensity = 1.5 + d * 3 + (st.perfect ? 6 : 0);
     // ember cracks flare on full draw, flash on hit
     S.emberPulse = lerp(S.emberPulse, st.perfect ? 1 : d >= 1 ? 0.6 : 0, 1 - Math.exp(-10 * dt));
@@ -245,7 +273,7 @@ export function buildKnight() {
     mats.eye.emissiveIntensity = 7 + S.emberPulse * 10;
     S.flash = Math.max(0, S.flash - dt * 5);
     for (const m of [mats.iron, mats.dark]) { m.emissive.setRGB(S.flash * 1.2, S.flash * 0.15, S.flash * 0.1); }
-    sword.visible = a < 0.5;
+    sword.visible = a < 0.4;
     // --- melee: full-body coil → strike → follow-through → recover (ph 0..1..2..3) ---
     mats.blade.emissive.setRGB(0, 0, 0); let trailOn = false; S.hop = 0;
     if (st.atk && !(a > 0.5)) {
@@ -284,10 +312,11 @@ export function buildKnight() {
       torso.rotation.x = lerp(torso.rotation.x, 0.85, tk); torso.rotation.y *= 1 - tk; head.rotation.x = lerp(head.rotation.x, 0.55, tk);
       legs.forEach((L, i) => { L.hip.rotation.x = lerp(L.hip.rotation.x, -1.75 + i * 0.15, tk); L.knee.rotation.x = lerp(L.knee.rotation.x, 2.3, tk); });
       arms.forEach((A, i) => { const s = i ? 1 : -1; A.sh.rotation.set(lerp(A.sh.rotation.x, -1.25, tk), lerp(A.sh.rotation.y, s * 0.35, tk), lerp(A.sh.rotation.z, 0, tk)); A.el.rotation.x = lerp(A.el.rotation.x, -1.7, tk); });
-      bow.visible = tk < 0.5;
-    } else bow.visible = true;
+      S.rollHide = tk > 0.3;
+    } else S.rollHide = false;
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
     body.scale.set(1 + (st.squash || 0), 1 - (st.squash || 0), 1 + (st.squash || 0));
+    placeBow(st);
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
     updTrail(dt, trailOn, st.trailCol);
   }
