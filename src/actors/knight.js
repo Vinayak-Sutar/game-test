@@ -1,0 +1,196 @@
+// The Knight: procedural armoured model, procedural animation, bow, and a verlet cloth cape.
+import * as THREE from 'three';
+import { clamp, lerp } from '../core/util.js';
+
+export const ELEM = [
+  { k: 'fire', name: 'Ember', col: '#ff8a3d' }, { k: 'frost', name: 'Frost', col: '#8fd8ff' },
+  { k: 'spore', name: 'Spore', col: '#9be36b' }, { k: 'glow', name: 'Glow', col: '#ffe27a' },
+];
+
+function capeTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3a0d12'); gr.addColorStop(0.5, '#6e1a20'); gr.addColorStop(1, '#5a1218');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 9; i++) { const x = 8 + i * 14 + Math.random() * 4; const fg = g.createLinearGradient(x - 6, 0, x + 6, 0); fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(0.5, 'rgba(0,0,0,.22)'); fg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = fg; g.fillRect(x - 6, 0, 12, 256); }
+  for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,220,200' : '0,0,0'},.05)`; g.fillRect(Math.random() * 128, Math.random() * 256, 1, 2); }
+  g.fillStyle = '#b8873a'; g.fillRect(0, 214, 128, 5); g.fillStyle = 'rgba(255,140,60,.5)'; g.fillRect(0, 219, 128, 2);
+  // tattered hem → alpha
+  g.globalCompositeOperation = 'destination-out';
+  for (let x = 0; x < 128; x += 3) { const d = 8 + Math.random() * 26 * (0.4 + 0.6 * Math.abs(Math.sin(x * 0.11))); g.fillRect(x, 256 - d, 3 + Math.random() * 2, d); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+export function buildKnight() {
+  const mats = {
+    iron: new THREE.MeshStandardMaterial({ color: '#6a6a72', metalness: 0.85, roughness: 0.32 }),
+    dark: new THREE.MeshStandardMaterial({ color: '#2c2b31', metalness: 0.7, roughness: 0.42 }),
+    leather: new THREE.MeshStandardMaterial({ color: '#3b2a22', roughness: 0.85 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#b8873a', metalness: 1, roughness: 0.3 }),
+    ember: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff5a14', emissiveIntensity: 3.5 }),
+    eye: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffb050', emissiveIntensity: 7 }),
+    wood: new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.6 }),
+    tip: new THREE.MeshStandardMaterial({ color: '#222', emissive: '#ff8a3d', emissiveIntensity: 2 }),
+  };
+  const all = Object.values(mats);
+  // Rim light so the dark armour reads against any ground (top-down cameras flatten silhouettes).
+  const RIM = { uRim: { value: new THREE.Color('#ffd7a8').multiplyScalar(0.5) } };
+  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood]) {
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, RIM);
+      sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n  { float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5); totalEmissiveRadiance += uRim * rim; }');
+    };
+    m.customProgramCacheKey = () => 'knight-rim';
+  }
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+  const grp = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+
+  const hips = grp(body, 0, 0.95, 0);
+  // legs
+  const legs = [-1, 1].map(s => {
+    const hip = grp(hips, s * 0.12, 0, 0);
+    mesh(new THREE.CapsuleGeometry(0.095, 0.26, 4, 10), mats.dark, hip, 0, -0.2, 0);
+    const knee = grp(hip, 0, -0.44, 0);
+    mesh(new THREE.SphereGeometry(0.085, 10, 8), mats.iron, knee, 0, 0, 0.03);
+    mesh(new THREE.CapsuleGeometry(0.085, 0.24, 4, 10), mats.iron, knee, 0, -0.2, 0);
+    mesh(new THREE.BoxGeometry(0.15, 0.08, 0.27), mats.dark, knee, 0, -0.43, 0.05);
+    return { hip, knee };
+  });
+  // torso
+  const torso = grp(hips, 0, 0, 0);
+  mesh(new THREE.CylinderGeometry(0.29, 0.31, 0.26, 14, 1, true), mats.leather, torso, 0, -0.08, 0).material.side = THREE.DoubleSide;
+  mesh(new THREE.CylinderGeometry(0.27, 0.22, 0.5, 14), mats.dark, torso, 0, 0.3, 0);
+  const chest = mesh(new THREE.SphereGeometry(0.3, 20, 14), mats.iron, torso, 0, 0.33, 0.04); chest.scale.set(1, 1.05, 0.78);
+  mesh(new THREE.TorusGeometry(0.235, 0.035, 8, 20), mats.leather, torso, 0, 0.06, 0).rotation.x = Math.PI / 2;
+  mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04), mats.trim, torso, 0, 0.06, 0.245);
+  // ember cracks on chest + helm (pulse with the bow draw)
+  const crack = (parent, pts, z) => { for (let i = 0; i < pts.length - 1; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0); const m = mesh(new THREE.BoxGeometry(0.014, l, 0.02), mats.ember, parent, (x0 + x1) / 2, (y0 + y1) / 2, z); m.rotation.z = Math.atan2(x0 - x1, y1 - y0); m.castShadow = false; } };
+  crack(torso, [[-0.12, 0.55], [-0.06, 0.45], [-0.1, 0.37], [-0.02, 0.27]], 0.265);
+  crack(torso, [[0.1, 0.52], [0.05, 0.43], [0.11, 0.34]], 0.262);
+  // head: great-helm
+  const head = grp(torso, 0, 0.6, 0);
+  mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);
+  const prof = [[0, 0.02], [0.155, 0.02], [0.17, 0.07], [0.175, 0.22], [0.165, 0.29], [0.12, 0.335], [0.0, 0.35]].map(([x, y]) => new THREE.Vector2(x, y));
+  const helm = mesh(new THREE.LatheGeometry(prof, 18), mats.iron, head, 0, 0.03, 0); helm.scale.set(1, 1, 1.06);
+  mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03), mats.trim, head, 0, 0.2, 0.18);
+  mesh(new THREE.BoxGeometry(0.24, 0.026, 0.06), mats.dark, head, 0, 0.21, 0.165);
+  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.018, 8, 6), mats.eye, head, s * 0.055, 0.212, 0.17);
+  for (let i = 0; i < 6; i++) mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.02, 5), mats.dark, head, (i % 3 - 1) * 0.04 + 0.05, 0.1 + Math.floor(i / 3) * 0.03, 0.175).rotation.x = Math.PI / 2;
+  crack(head, [[-0.11, 0.33], [-0.08, 0.27], [-0.12, 0.2]], 0.168);
+  // shoulders + arms
+  const arms = [-1, 1].map(s => {
+    const pa = mesh(new THREE.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mats.iron, torso, s * 0.31, 0.5, 0); pa.scale.set(1.1, 0.85, 1.05); pa.rotation.z = -s * 0.35;
+    const pa2 = mesh(new THREE.SphereGeometry(0.14, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), mats.dark, torso, s * 0.33, 0.44, 0); pa2.scale.set(1.1, 0.7, 1.0); pa2.rotation.z = -s * 0.55;
+    const sh = grp(torso, s * 0.33, 0.47, 0);
+    mesh(new THREE.CapsuleGeometry(0.07, 0.2, 4, 8), mats.dark, sh, 0, -0.16, 0);
+    const el = grp(sh, 0, -0.32, 0);
+    mesh(new THREE.CapsuleGeometry(0.065, 0.18, 4, 8), mats.iron, el, 0, -0.13, 0);
+    mesh(new THREE.BoxGeometry(0.1, 0.12, 0.11), mats.dark, el, 0, -0.3, 0);
+    return { sh, el };
+  });
+  // bow (held by the left/+x arm), built along an arc in the local YZ plane
+  const bow = grp(torso, 0, 0, 0);
+  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0.38, 0.02), new THREE.Vector3(0, 0, 0.06), new THREE.Vector3(0, -0.38, 0.02), new THREE.Vector3(0, -0.72, -0.12)]);
+  mesh(new THREE.TubeGeometry(curve, 24, 0.022, 6), mats.wood, bow);
+  mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 8), mats.leather, bow, 0, 0, 0.06);
+  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.03, 8, 6), mats.trim, bow, 0, s * 0.72, -0.12);
+  const strGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.72, -0.12), new THREE.Vector3(0, 0, -0.12), new THREE.Vector3(0, -0.72, -0.12)]);
+  const str = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: '#e8dcc0' })); bow.add(str);
+  const arrow = grp(bow, 0, 0, 0);
+  mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.8, 5), mats.wood, arrow, 0, 0, 0).rotation.x = Math.PI / 2;
+  const tipM = mesh(new THREE.ConeGeometry(0.025, 0.08, 6), mats.tip, arrow, 0, 0, 0.42); tipM.rotation.x = Math.PI / 2;
+
+  // cape cloth: 7 x 10 verlet grid
+  const CW = 7, CH = 10, seg = 0.105, cape = [];
+  const capeGeo = new THREE.PlaneGeometry(0.5, 1, CW - 1, CH - 1);
+  const capeMat = new THREE.MeshStandardMaterial({ map: capeTexture(), side: THREE.DoubleSide, roughness: 0.9, alphaTest: 0.5 });
+  const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false;
+  all.push(capeMat);
+
+  const S = { phase: 0, aimBlend: 0, flash: 0, ghost: false, emberPulse: 0 };
+  const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
+  const anchorLocal = Array.from({ length: CW }, (_, i) => new THREE.Vector3(lerp(-0.22, 0.22, i / (CW - 1)), 0.5, -0.2));
+
+  function initCape() {
+    cape.length = 0; torso.updateWorldMatrix(true, false);
+    for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
+      const a = anchorLocal[i].clone().applyMatrix4(torso.matrixWorld); a.y -= j * seg;
+      cape.push({ x: a.x, y: a.y, z: a.z, px: a.x, py: a.y, pz: a.z });
+    }
+  }
+
+  function simCape(dt, wind, yaw, whip) {
+    if (!cape.length) initCape();
+    torso.updateWorldMatrix(true, false);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), ox = root.position.x, oz = root.position.z, oy = root.position.y;
+    const steps = 2, h = Math.min(dt, 1 / 30) / steps;
+    for (let s = 0; s < steps; s++) {
+      for (let i = 0; i < CW; i++) { const a = tmpV.copy(anchorLocal[i]).applyMatrix4(torso.matrixWorld); const p = cape[i]; p.x = p.px = a.x; p.y = p.py = a.y; p.z = p.pz = a.z; }
+      for (let k = CW; k < cape.length; k++) {
+        const p = cape[k], vx = (p.x - p.px) * 0.985, vy = (p.y - p.py) * 0.985, vz = (p.z - p.pz) * 0.985;
+        p.px = p.x; p.py = p.y; p.pz = p.z;
+        const flutter = Math.sin(performance.now() * 0.004 + k * 0.7) * 0.6;
+        p.x += vx + (wind.x * (1 + flutter)) * h * h; p.y += vy - 9.8 * h * h; p.z += vz + (wind.y * (1 + flutter)) * h * h;
+        if (whip) { p.px += fx * whip * 0.02 * (k / cape.length); p.py -= whip * 0.012 * (k / cape.length); p.pz += fz * whip * 0.02 * (k / cape.length); }
+      }
+      for (let it = 0; it < 5; it++) {
+        const sat = (a, b, rest) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-6, f = (d - rest) / d; const wa = a.pin ? 0 : 0.5, wb = 0.5 + (a.pin ? 0.5 : 0); if (!a.fixed) { a.x += dx * f * wa; a.y += dy * f * wa; a.z += dz * f * wa; } b.x -= dx * f * wb; b.y -= dy * f * wb; b.z -= dz * f * wb; };
+        for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
+          const k = j * CW + i, p = cape[k]; p.fixed = j === 0; p.pin = j === 0;
+          if (i < CW - 1 && j > 0) sat(p, cape[k + 1], 0.5 / (CW - 1));
+          if (j < CH - 1) sat(p, cape[k + CW], seg);
+          if (j < CH - 1 && i < CW - 1) sat(p, cape[k + CW + 1], Math.hypot(seg, 0.5 / (CW - 1)));
+        }
+        // keep the cloth behind the body and off the ground
+        for (let k = CW; k < cape.length; k++) {
+          const p = cape[k], lx = p.x - ox, lz = p.z - oz, fwd = lx * fx + lz * fz, side = lx * fz - lz * fx, hy = p.y - oy;
+          const limit = -0.2 - Math.max(0, 0.9 - hy) * 0.12;
+          if (fwd > limit && Math.abs(side) < 0.34) { const push = limit - fwd; p.x += fx * push; p.z += fz * push; }
+          const gy = oy + 0.04; if (p.y < gy) p.y = gy;
+        }
+      }
+    }
+    const pa = capeGeo.attributes.position;
+    for (let k = 0; k < cape.length; k++) pa.setXYZ(k, cape[k].x, cape[k].y, cape[k].z);
+    pa.needsUpdate = true; capeGeo.computeVertexNormals(); capeGeo.computeBoundingSphere();
+  }
+
+  function setGhost(on) { S.ghost = on; for (const m of all) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } }
+
+  // st: { move, speed, aim(bool), aimYaw, yaw, draw(0..1), perfect(bool), dashT, elemCol, dt, wind, whip, hurt }
+  function update(st) {
+    const dt = st.dt;
+    S.phase += dt * (3 + st.speed * 1.9) * (st.move > 0.05 ? 1 : 0);
+    S.aimBlend = lerp(S.aimBlend, st.aim ? 1 : 0, 1 - Math.exp(-14 * dt));
+    root.rotation.y = st.yaw;
+    const sw = Math.sin(S.phase) * st.move, dash = st.dashT > 0 ? 1 : 0;
+    hips.position.y = 0.95 - Math.abs(Math.cos(S.phase)) * 0.045 * st.move - dash * 0.1;
+    legs[0].hip.rotation.x = sw * 0.65 - dash * 0.5; legs[1].hip.rotation.x = -sw * 0.65 + dash * 0.6;
+    legs[0].knee.rotation.x = Math.max(0, -Math.sin(S.phase)) * 0.9 * st.move + dash * 0.7; legs[1].knee.rotation.x = Math.max(0, Math.sin(S.phase)) * 0.9 * st.move + dash * 0.3;
+    const twist = clamp(Math.atan2(Math.sin(st.aimYaw - st.yaw), Math.cos(st.aimYaw - st.yaw)), -1.2, 1.2) * S.aimBlend;
+    torso.rotation.set(0.12 * st.move + dash * 0.35, twist, -sw * 0.04);
+    head.rotation.set(-0.05 * S.aimBlend, 0, 0);
+    const a = S.aimBlend, d = st.draw;
+    // left arm: hangs with bow → extends forward to hold the bow
+    arms[1].sh.rotation.set(lerp(-sw * 0.5, -1.5, a), lerp(0, -0.25, a), lerp(0.08, 0, a)); arms[1].el.rotation.set(lerp(-0.2, 0, a), 0, 0);
+    // right arm: swings → draws the string back to the chin
+    arms[0].sh.rotation.set(lerp(sw * 0.5, -1.35 - 0.15 * d, a), lerp(0, 0.45 + 0.2 * d, a), 0); arms[0].el.rotation.set(lerp(-0.25, -0.4 - 1.5 * d, a), 0, 0);
+    // bow placement: at the hip when relaxed, out in front when aiming
+    bow.position.set(lerp(0.36, 0.1, a), lerp(-0.25, 0.42, a), lerp(0.05, 0.62, a));
+    bow.rotation.set(lerp(0.25, 0, a), 0, lerp(0.2, 0.18, a));
+    const pull = -0.12 - d * 0.5;
+    const sp = strGeo.attributes.position; sp.setZ(1, lerp(-0.12, pull, a)); sp.needsUpdate = true;
+    arrow.visible = a > 0.5 && st.canFire; arrow.position.set(0, 0, pull + 0.4);
+    mats.tip.emissive.set(st.elemCol); mats.tip.emissiveIntensity = 1.5 + d * 3 + (st.perfect ? 6 : 0);
+    // ember cracks flare on full draw, flash on hit
+    S.emberPulse = lerp(S.emberPulse, st.perfect ? 1 : d >= 1 ? 0.6 : 0, 1 - Math.exp(-10 * dt));
+    mats.ember.emissiveIntensity = 3 + Math.sin(performance.now() * 0.004) * 0.6 + S.emberPulse * 8;
+    mats.eye.emissiveIntensity = 7 + S.emberPulse * 10;
+    S.flash = Math.max(0, S.flash - dt * 5);
+    for (const m of [mats.iron, mats.dark]) { m.emissive.setRGB(S.flash * 1.2, S.flash * 0.15, S.flash * 0.1); }
+    body.scale.set(1 + (st.squash || 0), 1 - (st.squash || 0), 1 + (st.squash || 0));
+    simCape(dt, st.wind, st.yaw, st.whip || 0);
+  }
+  return { root, capeMesh, update, setGhost, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, mats };
+}

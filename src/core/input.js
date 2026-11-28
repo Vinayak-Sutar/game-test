@@ -1,0 +1,61 @@
+// Keyboard, mouse, touch (virtual sticks) and gamepad, unified into one per-frame snapshot.
+// When a phone is held upright the whole #app is rotated to landscape, so touch coords go through toApp().
+export function createInput(app) {
+  const I = {
+    keys: {}, pressed: new Set(), mouse: { x: 0, y: 0, in: false, l: false, r: false }, wheel: 0, pinch: 0,
+    touch: false, rot: false, move: { x: 0, y: 0 }, aimStick: { x: 0, y: 0, on: false, drag: false }, aimRelease: false, aimTap: false, dashPress: false, gp: null,
+  };
+  const toApp = (x, y) => (I.rot ? [y, innerWidth - x] : [x, y]);
+  I.toApp = toApp;
+  addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'tab'].includes(k)) e.preventDefault(); if (!I.keys[k]) I.pressed.add(k); I.keys[k] = true; if (I.touch && 'wasd'.includes(k)) setTouch(false); });
+  addEventListener('keyup', e => { I.keys[e.key.toLowerCase()] = false; });
+  addEventListener('blur', () => { I.keys = {}; I.mouse.l = I.mouse.r = false; });
+  addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); I.mouse.in = true; });
+  const cv = app.querySelector('canvas');
+  cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; setTouch(false); [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); if (e.button === 0) I.mouse.l = true; if (e.button === 2) I.mouse.r = true; });
+  addEventListener('pointerup', e => { if (e.pointerType === 'touch') return; if (e.button === 0) I.mouse.l = false; if (e.button === 2) I.mouse.r = false; });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('wheel', e => { I.wheel += Math.sign(e.deltaY); }, { passive: true });
+  addEventListener('touchstart', () => setTouch(true), { passive: true });
+
+  function setTouch(on) { if (I.touch === on) return; I.touch = on; document.body.classList.toggle('touch', on); }
+
+  // virtual sticks
+  function stick(zone, knob, R, onMove, onEnd, floating) {
+    let id = null, cx = 0, cy = 0;
+    zone.addEventListener('pointerdown', e => {
+      e.preventDefault(); setTouch(true); if (id !== null) return; id = e.pointerId; try { zone.setPointerCapture(id); } catch (_) {}
+      if (floating) { [cx, cy] = toApp(e.clientX, e.clientY); knob.parentElement.style.left = (cx - 60) + 'px'; knob.parentElement.style.top = (cy - 60) + 'px'; knob.parentElement.classList.add('on'); }
+      else { const r = zone.getBoundingClientRect(); [cx, cy] = toApp(r.left + r.width / 2, r.top + r.height / 2); }
+      onMove(0, 0, true);
+    });
+    zone.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return; const q = toApp(e.clientX, e.clientY); let dx = q[0] - cx, dy = q[1] - cy; const d = Math.hypot(dx, dy);
+      if (d > R) { if (floating) { cx += dx * (1 - R / d); cy += dy * (1 - R / d); knob.parentElement.style.left = (cx - 60) + 'px'; knob.parentElement.style.top = (cy - 60) + 'px'; } dx *= R / d; dy *= R / d; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`; onMove(dx / R, dy / R, false, d / R);
+    });
+    const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; if (floating) knob.parentElement.classList.remove('on'); onEnd(); };
+    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+  }
+  const $ = s => app.querySelector(s);
+  stick($('#lzone'), $('#lstick i'), 56, (x, y) => { I.move.x = x; I.move.y = y; }, () => { I.move.x = I.move.y = 0; }, true);
+  stick($('#aim'), $('#aim i'), 60, (x, y, start, mag) => { I.aimStick.on = true; if (start) I.aimStick.drag = false; else if (mag > 0.22) { I.aimStick.drag = true; I.aimStick.x = x; I.aimStick.y = y; } },
+    () => { I.aimRelease = true; I.aimTap = !I.aimStick.drag; I.aimStick.on = false; I.aimStick.drag = false; }, false);
+  $('#dashB').addEventListener('pointerdown', e => { e.preventDefault(); I.dashPress = true; });
+
+  // pinch zoom on touch (two fingers outside the controls)
+  const pts = new Map(); let pinchD = 0;
+  cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]); } } });
+  cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); I.pinch += (pinchD - d) / 40; pinchD = d; } });
+  const pe = e => pts.delete(e.pointerId); cv.addEventListener('pointerup', pe); cv.addEventListener('pointercancel', pe);
+
+  I.poll = () => {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
+  };
+  I.endFrame = () => { I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; };
+  I.down = k => !!I.keys[k];
+  I.hit = k => I.pressed.has(k);
+  I.setTouch = setTouch;
+  return I;
+}

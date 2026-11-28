@@ -1,0 +1,335 @@
+// The Game — 3D systems sandbox. Boot, world build, loop, camera, lighting, quality, UI wiring.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { clamp, lerp, damp, rng, store } from './core/util.js';
+import { createInput } from './core/input.js';
+import { audioInit, sfx, setSound } from './core/audio.js';
+import { createWorld } from './logic/world.js';
+import { WORLD_N, ISLAND, ZONES, PATHS, PONDS, PROPS } from './sandbox/island.js';
+import { BIOMES } from './render/biomes.js';
+import { loadTerrainSet, gltf, MODELS, setAniso } from './assets/registry.js';
+import { buildTerrain } from './render/terrain.js';
+import { buildWater } from './render/water.js';
+import { buildGrass, buildTrees, scatterModel, FOLIAGE_U } from './render/foliage.js';
+import { buildSky } from './render/sky.js';
+import { makeProp } from './render/props.js';
+import { buildParticles } from './render/particles.js';
+import { buildPost } from './render/post.js';
+import { buildKnight, ELEM } from './actors/knight.js';
+import { createPlayer } from './actors/player.js';
+import { buildDevPanel } from './ui/devpanel.js';
+import { buildMap } from './ui/map.js';
+import './ui/fullscreen.js';
+
+const $ = s => document.querySelector(s);
+const DEFAULTS = { biome: 'meadow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 44, fov: 40, dist: 15, yaw: 30, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true };
+const ST = store('tg_settings', DEFAULTS), S = ST.data;
+const TIERS = {
+  high: { pr: 2, shadow: 2048, grass: 1, post: true, fxaa: true },
+  med: { pr: 1.5, shadow: 1024, grass: 0.55, post: true, fxaa: false },
+  low: { pr: 1, shadow: 1024, grass: 0.25, post: false, fxaa: false },
+};
+const TIER_ORDER = ['low', 'med', 'high'];
+
+/* ---------- renderer / scene ---------- */
+const app = $('#app'), canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(S.fov, 16 / 9, 0.5, 1400);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+scene.fog = new THREE.FogExp2('#cfdff0', 0.01);
+const hemi = new THREE.HemisphereLight('#bcd8ff', '#6b5a3c', 1); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff1d6', 3); sun.castShadow = true; scene.add(sun, sun.target);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 160 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
+const sunDir = new THREE.Vector3();
+const post = buildPost(renderer, scene, camera);
+
+/* ---------- world ---------- */
+const world = createWorld({ N: WORLD_N, island: ISLAND, zones: ZONES, paths: PATHS, ponds: PONDS });
+const G = { world, scene, colliders: [], dummies: [], fires: [], wind: new THREE.Vector2(0.8, 0.35) };
+const particles = buildParticles(); scene.add(particles.group); G.particles = particles;
+const sky = buildSky(); scene.add(sky);
+const water = buildWater(world); scene.add(water);
+for (const p of PROPS) {
+  const o = makeProp(p, world); scene.add(o.obj);
+  if (o.collider) G.colliders.push({ ...o.collider, h: p.k === 'pillar' ? 6 : p.k === 'tent' ? 3 : 2.4 });
+  if (o.fire) G.fires.push(o.fire);
+  if (o.dummy) G.dummies.push(o.dummy);
+}
+// Tree, rock and fern placement (deterministic).
+const nearZoneCore = (x, z, pad = 0) => ZONES.some(zn => Math.hypot(x - zn.x, z - zn.z) < zn.r - 1 + pad);
+const treeSpots = [], rockSpots = [], fernSpots = [];
+{
+  const r = rng(42);
+  for (let t = 0; t < 6000 && treeSpots.length < 190; t++) {
+    const x = 4 + r() * (WORLD_N - 8), z = 4 + r() * (WORLD_N - 8);
+    if (world.isVoid(x, z) || world.heightAt(x, z) < 1 || nearZoneCore(x, z, 1)) continue;
+    const s = world.splatAt(x, z); if (s[0] < 0.55 || s[1] > 0.25) continue;
+    if (PONDS.some(p => Math.hypot(x - p.x, z - p.z) < p.r + 2)) continue;
+    if (treeSpots.some(q => Math.hypot(q.x - x, q.z - z) < 3.4) || G.colliders.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 1.5)) continue;
+    const nearMonument = ['arena', 'plaza'].some(id => { const zn = ZONES.find(q => q.id === id); return Math.hypot(x - zn.x, z - zn.z) < zn.r + 16; });
+    const roll = r(), type = nearMonument && roll < 0.65 ? 'cypress' : roll < 0.25 ? 'olive' : roll < 0.38 ? 'cypress' : 'oak';
+    treeSpots.push({ x, z, type, scale: 0.8 + r() * 0.45 });
+  }
+  for (const t of treeSpots) { G.colliders.push({ x: t.x, z: t.z, r: 0.45, h: 5, tree: true }); const n = Math.floor(r() * 3); for (let i = 0; i < n; i++) { const a = r() * 6.28, d = 1 + r() * 1.6, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; if (!world.isVoid(x, z) && !world.waterAt(x, z)) fernSpots.push({ x, y: world.heightAt(x, z) - 0.05, z, ry: r() * 6.28, scale: 1.3 + r() * 0.9, v: i + Math.floor(r() * 4) }); } }
+  for (let t = 0; t < 4000 && rockSpots.length < 55; t++) {
+    const x = 3 + r() * (WORLD_N - 6), z = 3 + r() * (WORLD_N - 6);
+    if (world.isVoid(x, z) || world.heightAt(x, z) < 0.8 || nearZoneCore(x, z, -2) || world.waterAt(x, z)) continue;
+    const s = world.splatAt(x, z); if (s[1] > 0.45 && r() < 0.85) continue;
+    if (s[2] < 0.15 && r() < 0.55) continue;
+    if (rockSpots.some(q => Math.hypot(q.x - x, q.z - z) < 3) || G.colliders.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 1)) continue;
+    const sc = 0.45 + r() * r() * 1.6; rockSpots.push({ x, y: world.heightAt(x, z) - 0.18 * sc, z, ry: r() * 6.28, tilt: (r() - 0.5) * 0.3, scale: sc, sy: 0.8 + r() * 0.5, v: Math.floor(r() * 6) });
+    if (sc > 0.8) G.colliders.push({ x, z, r: 0.95 * sc, h: 1.4 * sc });
+  }
+}
+const grassAvoid = (x, z) => G.colliders.some(c => !c.tree && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.25) ** 2);
+
+const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh);
+const player = createPlayer(Object.assign(G, {
+  knight,
+  hitstop: t => { hitstopT = Math.max(hitstopT, t); },
+  shake: a => { trauma = Math.min(1, trauma + a); },
+  num: (x, y, z, n, crit, col) => damageNumber(x, y, z, n, crit, col),
+  flash: (x, y, z, col, intensity, dur) => flashes.push({ x, y, z, col: new THREE.Color(col), i: intensity, t: dur, max: dur }),
+  trail: () => {},
+}));
+const P = player.P;
+
+/* ---------- async asset layers ---------- */
+let terrain = null, grass = null, trees = null;
+const ready = (async () => {
+  const tex = await loadTerrainSet();
+  terrain = buildTerrain(world, tex); scene.add(terrain);
+  trees = buildTrees(world, treeSpots); scene.add(trees);
+  const [rocks, fern] = await Promise.all([gltf(MODELS.rocks), gltf(MODELS.fern)]);
+  scene.add(scatterModel(rocks, rockSpots), scatterModel(fern, fernSpots, { cast: false }));
+  if (fern) fern.traverse(o => { if (o.isMesh) { o.material.alphaTest = 0.5; o.material.side = THREE.DoubleSide; } });
+  applyTier(true); applyLook();
+})();
+
+/* ---------- lights pool (fires, flashes) ---------- */
+const POOL = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#ff9a4a', 0, 14, 2); scene.add(l); return l; });
+const flashes = [];
+function updLights(dt, t) {
+  const b = BIOMES[S.biome], src = [];
+  for (const f of G.fires) {
+    const fl = 0.82 + Math.sin(t * 11 + f.seed) * 0.08 + Math.sin(t * 23.7 + f.seed * 3) * 0.06 + Math.random() * 0.06;
+    src.push({ x: f.x, y: f.y, z: f.z, col: '#ff8a3a', i: 18 * f.power * b.torch * fl, d: 14 });
+    f.sprite.scale.set(f.base.x * (0.9 + fl * 0.15), f.base.y * fl * 1.1, 1);
+    if (Math.random() < dt * 8) particles.add.spawn({ x: f.x + (Math.random() - 0.5) * 0.3, y: f.y + 0.2, z: f.z + (Math.random() - 0.5) * 0.3, vy: 1.5 + Math.random(), vx: G.wind.x * 0.6, vz: G.wind.y * 0.6, g: -0.4, drag: 0.6, life: 1 + Math.random(), size: 0.06, col: new THREE.Color('#ffb050') });
+  }
+  for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t -= dt; if (f.t <= 0) { flashes.splice(i, 1); continue; } src.push({ x: f.x, y: f.y, z: f.z, col: f.col, i: f.i * 4 * (f.t / f.max), d: 12 }); }
+  const kx = P.x, kz = P.z; src.sort((a, b2) => ((a.x - kx) ** 2 + (a.z - kz) ** 2) - ((b2.x - kx) ** 2 + (b2.z - kz) ** 2));
+  POOL.forEach((l, i) => { const s = src[i]; if (!s || (s.x - kx) ** 2 + (s.z - kz) ** 2 > 40 * 40) { l.intensity = 0; return; } l.position.set(s.x, s.y, s.z); l.color.set(s.col); l.intensity = s.i; l.distance = s.d; });
+}
+
+/* ---------- look / quality ---------- */
+let tierName = 'high', tierUps = 0;
+function applyLook() {
+  const b = BIOMES[S.biome] || BIOMES.meadow;
+  const az = S.sunOverride ? S.sunAz : b.sun.az, el = S.sunOverride ? S.sunEl : b.sun.el;
+  sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+  sun.color.set(b.sun.color); sun.intensity = b.sun.intensity;
+  hemi.color.set(b.hemi.sky); hemi.groundColor.set(b.hemi.ground); hemi.intensity = b.hemi.intensity;
+  scene.fog.color.set(b.fog.color); scene.fog.density = b.fog.density * S.fogMul;
+  renderer.toneMappingExposure = b.exposure * S.exposure;
+  scene.environmentIntensity = 0.15 + b.hemi.intensity * 0.25;
+  if (terrain) { terrain.userData.uniforms.uTint.value.set(b.terrainTint); terrain.userData.uniforms.uGrassTint.value.set(b.grass[1]).lerp(new THREE.Color('#ffffff'), 0.55); }
+  if (grass) { const U = grass.userData.mat.userData.U; U.uBase.value.set(b.grass[0]); U.uTip.value.set(b.grass[1]); }
+  water.userData.setLook(b, sunDir); sky.userData.setLook(b, sunDir); post.setLook(b, S);
+  const wa = 0.4 + (S.biome === 'ember' ? 1.2 : 0); G.wind.set(Math.cos(wa) * S.wind * 0.9, Math.sin(wa) * S.wind * 0.9); FOLIAGE_U.uWind.value.copy(G.wind);
+}
+function applyTier(rebuildGrass) {
+  const want = S.quality === 'auto' ? tierName : S.quality; tierName = want; const T = TIERS[want];
+  const pr = Math.min(window.devicePixelRatio || 1, T.pr); renderer.setPixelRatio(pr);
+  if (sun.shadow.mapSize.x !== T.shadow) { sun.shadow.mapSize.set(T.shadow, T.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  post.fxaa.enabled = T.fxaa;
+  resize();
+  if (rebuildGrass || !grass || grass.userData.density !== T.grass) {
+    if (grass) { scene.remove(grass); grass.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); }
+    grass = buildGrass(world, T.grass, grassAvoid); grass.userData.density = T.grass; scene.add(grass); applyLook();
+  }
+  $('#qOut') && ($('#qOut').textContent = want);
+}
+
+/* ---------- camera ---------- */
+let trauma = 0, hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
+function updCamera(dt) {
+  const yaw = S.yaw * Math.PI / 180, pitch = S.pitch * Math.PI / 180;
+  let tx = P.x, tz = P.z, ty = P.y + 0.8;
+  if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
+  else if (P.drawing || P.fireCd > 0) { tx += (P.ax - P.x) * 0.22; tz += (P.az - P.z) * 0.22; }
+  camT.x = damp(camT.x, tx, 6, dt); camT.y = damp(camT.y, ty, 6, dt); camT.z = damp(camT.z, tz, 6, dt);
+  const d = state === 'menu' ? 26 : S.dist;
+  camera.fov = S.fov; camera.aspect = W / H; camera.updateProjectionMatrix();
+  camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
+  trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
+  camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; camera.position.z += (Math.random() - 0.5) * sh;
+  camera.lookAt(camT);
+  // shadow frustum follows the view
+  sun.target.position.copy(camT); sun.position.copy(camT).addScaledVector(sunDir, 70);
+  const sz = clamp(d * 1.15, 14, 34); Object.assign(sun.shadow.camera, { left: -sz, right: sz, top: sz, bottom: -sz }); sun.shadow.camera.updateProjectionMatrix();
+}
+
+/* ---------- UI ---------- */
+let state = 'menu', W = 1, H = 1;
+function resize() {
+  const coarse = matchMedia('(pointer:coarse)').matches || input.touch, rot = coarse && innerHeight > innerWidth; input.rot = rot;
+  document.body.classList.toggle('rot', rot);
+  if (rot) { W = innerHeight; H = innerWidth; app.style.width = W + 'px'; app.style.height = H + 'px'; app.style.transform = `translateX(${innerWidth}px) rotate(90deg)`; }
+  else { W = innerWidth; H = innerHeight; app.style.width = app.style.height = app.style.transform = ''; }
+  renderer.setSize(W, H, true); post.resize(W, H, renderer.getPixelRatio());
+  particles.setScale(H * renderer.getPixelRatio() * 1.5);
+  document.body.classList.toggle('short', H < 520);
+}
+const input = createInput(app);
+addEventListener('resize', () => resize()); addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+const nums = $('#nums'), numList = [];
+function damageNumber(x, y, z, n, crit, col) {
+  const el = document.createElement('div'); el.className = 'num' + (crit ? ' crit' : ''); el.textContent = n; el.style.color = crit ? '#ffd36b' : col; nums.appendChild(el);
+  numList.push({ el, p: new THREE.Vector3(x, y, z), t: 0, vx: (Math.random() - 0.5) * 0.6 });
+}
+const v3 = new THREE.Vector3();
+function updNums(dt) {
+  for (let i = numList.length - 1; i >= 0; i--) {
+    const n = numList[i]; n.t += dt; if (n.t > 0.9) { n.el.remove(); numList.splice(i, 1); continue; }
+    v3.copy(n.p); v3.y += n.t * 1.4; v3.x += n.vx * n.t; v3.project(camera);
+    const sc = n.t < 0.1 ? 0.6 + n.t * 6 : 1.2 - n.t * 0.25;
+    n.el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * W}px,${(-v3.y * 0.5 + 0.5) * H}px) translate(-50%,-50%) scale(${sc})`; n.el.style.opacity = Math.min(1, (0.9 - n.t) * 4);
+  }
+}
+let toastT = 0, curZone = null;
+function toast(name, sub) { const t = $('#toast'); t.querySelector('b').textContent = name; t.querySelector('span').textContent = sub || ''; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); }
+function zoneCheck() { const z = ZONES.find(zn => Math.hypot(P.x - zn.x, P.z - zn.z) < zn.r); const id = z ? z.id : null; if (id !== curZone) { curZone = id; if (z) toast(z.name, z.desc); } }
+
+const hpFill = $('#hpFill');
+function buildHud() {
+  $('#elems').innerHTML = ELEM.map((e, i) => `<button class="el" data-i="${i}" style="--c:${e.col}" aria-label="${e.name}"><i></i><kbd>${i + 1}</kbd></button>`).join('');
+  $('#elems').addEventListener('pointerdown', e => { const b = e.target.closest('.el'); if (b) { e.stopPropagation(); pendingElem = +b.dataset.i; } });
+}
+let pendingElem = null, lastElem = -1;
+function updHud() {
+  hpFill.style.transform = `scaleX(${P.hp / P.max})`;
+  if (P.elem !== lastElem) { lastElem = P.elem; [...$('#elems').children].forEach((b, i) => b.classList.toggle('on', i === P.elem)); }
+  $('#ghostB').classList.toggle('on', P.ghost);
+}
+const dev = buildDevPanel($('#dev'), S, k => {
+  if (k === '@close') { $('#dev').hidden = true; return; }
+  if (k === '@reset') { Object.assign(S, { exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, wind: 1, pitch: 44, fov: 40, dist: 15, yaw: 30, timeScale: 1 }); dev.sync(); }
+  if (k === 'quality') { if (S.quality !== 'auto') tierName = S.quality; tierUps = 0; applyTier(); }
+  if (k === 'ghost') setGhost(S.ghost);
+  ST.save(); applyLook();
+});
+const map = buildMap($('#map'), world, pick => {
+  let x, z;
+  if (typeof pick === 'string') { const zn = ZONES.find(q => q.id === pick); const pond = PONDS.find(p => Math.hypot(p.x - zn.x, p.z - zn.z) < p.r + 1); x = zn.x + (pond ? zn.r - 3 : 0); z = zn.z + (pond ? 0 : 2); }
+  else { x = pick.x; z = pick.z; if (world.isVoid(x, z) || (world.waterAt(x, z) && !P.ghost)) return; }
+  player.teleport(x, z); camT.set(P.x, P.y, P.z); closeMap(); sfx('whoosh');
+});
+function openMap() { $('#map').hidden = false; }
+function closeMap() { $('#map').hidden = true; }
+function setGhost(on) { P.ghost = on; S.ghost = on; knight.setGhost(on); dev.sync(); if (!on && (world.isVoid(P.x, P.z) || (world.waterAt(P.x, P.z) || {}).depth > 0.55)) { const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); } }
+
+function startSandbox() {
+  audioInit(); sfx('ui'); state = 'play'; $('#menu').hidden = true; $('#hud').hidden = false; document.body.classList.add('play');
+  $('#touch').hidden = !input.touch; curZone = null;
+}
+function openMenu() { state = 'menu'; $('#menu').hidden = false; $('#hud').hidden = true; $('#touch').hidden = true; document.body.classList.remove('play'); $('#bPlay').textContent = 'Resume sandbox'; }
+$('#bPlay').addEventListener('click', startSandbox);
+$('#mapB').addEventListener('click', () => ($('#map').hidden ? openMap() : closeMap()));
+$('#map').addEventListener('click', e => { if (e.target.id === 'map') closeMap(); });
+$('#ghostB').addEventListener('click', () => setGhost(!P.ghost));
+$('#devB').addEventListener('click', () => { $('#dev').hidden = !$('#dev').hidden; dev.sync(); });
+$('#menuB').addEventListener('click', openMenu);
+$('#bSound').addEventListener('click', () => { S.sound = !S.sound; setSound(S.sound); ST.save(); $('#bSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off'); });
+setSound(S.sound); $('#bSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
+for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu')]) el.addEventListener('pointerdown', e => { if (e.target.closest('button,select,input,label,.pin,canvas')) e.stopPropagation(); });
+
+/* ---------- input → player intent ---------- */
+const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
+function readIntent() {
+  const yaw = S.yaw * Math.PI / 180, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
+  let mx = 0, my = 0;
+  if (input.down('w') || input.down('arrowup')) my += 1; if (input.down('s') || input.down('arrowdown')) my -= 1;
+  if (input.down('d') || input.down('arrowright')) mx += 1; if (input.down('a') || input.down('arrowleft')) mx -= 1;
+  mx += input.move.x; my -= input.move.y;
+  const gp = input.gp; let gAim = null, gDraw = false, gDash = false;
+  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) > 0.18) { mx += ax; my -= ay; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gDash = gp.buttons[0] && gp.buttons[0].pressed; }
+  const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
+  const out = { mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit(' ') || input.hit('shift') || input.dashPress || gDash, elem: null, walk: input.down('control') };
+  for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
+  if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
+  if (input.touch) {
+    if (input.aimStick.on && input.aimStick.drag) { const ax = input.aimStick.x, ay = input.aimStick.y; out.aim = { x: P.x + (rx * ax - fx * ay) * 10, z: P.z + (rz * ax - fz * ay) * 10 }; out.aimHold = true; }
+    out.drawHeld = input.aimStick.on && input.aimStick.drag;
+    if (input.aimTap) { let best = null, bd = 26; for (const d of G.dummies) { const dd = Math.hypot(d.x - P.x, d.z - P.z); if (dd < bd) { bd = dd; best = d; } } if (best) { out.aim = { x: best.x, z: best.z }; out.fire = true; } }
+  } else if (gAim) { out.aim = { x: P.x + (rx * gAim[0] - fx * gAim[1]) * 10, z: P.z + (rz * gAim[0] - fz * gAim[1]) * 10 }; out.drawHeld = gDraw; out.aimHold = true; }
+  else {
+    ndc.set(input.mouse.x / W * 2 - 1, -(input.mouse.y / H) * 2 + 1); ray.setFromCamera(ndc, camera); plane.constant = -(P.y + 1.3);
+    if (ray.ray.intersectPlane(plane, hitP)) out.aim = { x: hitP.x, z: hitP.z };
+    out.drawHeld = input.mouse.l;
+  }
+  if (input.hit('g')) setGhost(!P.ghost);
+  if (input.hit('m')) ($('#map').hidden ? openMap() : closeMap());
+  if (input.hit('`') || input.hit('f1')) { $('#dev').hidden = !$('#dev').hidden; dev.sync(); }
+  if (input.hit('escape')) { if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
+  if (input.wheel || input.pinch) { S.dist = clamp(S.dist + (input.wheel + input.pinch) * 1.4, 8, 40); dev.sync(); }
+  return out;
+}
+
+/* ---------- ambient particles ---------- */
+function updAmbient(dt) {
+  const kind = BIOMES[S.biome].particles, rate = { pollen: 14, motes: 10, fireflies: 6, embers: 18 }[kind] || 0;
+  for (let i = 0; i < rate * dt * (tierName === 'low' ? 0.4 : 1); i++) {
+    const x = camT.x + (Math.random() - 0.5) * 34, z = camT.z + (Math.random() - 0.5) * 26, y = world.heightAt(x, z) + 0.3 + Math.random() * 3;
+    if (kind === 'pollen') particles.add.spawn({ x, y, z, vx: G.wind.x * 0.5, vz: G.wind.y * 0.5, vy: 0.05, drag: 0.2, life: 4, size: 0.05, a: 0.55, col: new THREE.Color('#fff6d8') });
+    else if (kind === 'motes') particles.add.spawn({ x, y, z, vx: G.wind.x * 0.3, vz: G.wind.y * 0.3, vy: 0.1, drag: 0.2, life: 5, size: 0.06, a: 0.6, col: new THREE.Color('#ffd090') });
+    else if (kind === 'fireflies') particles.add.spawn({ x, y: y * 0.6, z, vx: (Math.random() - 0.5) * 0.5, vz: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.3, drag: 0.1, life: 3 + Math.random() * 3, size: 0.09, a: 1, col: new THREE.Color('#c8ff8a') });
+    else if (kind === 'embers') particles.add.spawn({ x, y: world.heightAt(x, z) + 0.2, z, vx: G.wind.x, vz: G.wind.y, vy: 0.8 + Math.random(), g: -0.2, drag: 0.4, life: 3, size: 0.06, a: 0.9, col: new THREE.Color(Math.random() < 0.5 ? '#ff7a2a' : '#ffb04a') });
+  }
+}
+
+/* ---------- loop ---------- */
+let last = performance.now(), T = 0, ema = 16, bad = 0, good = 0, fpsAcc = 0, fpsN = 0;
+function autoQuality(ms, dt) {
+  ema = lerp(ema, ms, 0.05); fpsAcc += ms; fpsN++;
+  if (fpsN >= 30) { const f = $('#fpsOut'); if (f) f.textContent = `${(1000 / (fpsAcc / fpsN)).toFixed(0)} fps · ${tierName} · ${renderer.info.render.calls} draws · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris`; fpsAcc = fpsN = 0; }
+  if (S.quality !== 'auto' || state !== 'play') return;
+  const i = TIER_ORDER.indexOf(tierName);
+  if (ema > 24) { bad += dt; good = 0; if (bad > 3 && i > 0) { tierName = TIER_ORDER[i - 1]; bad = 0; applyTier(); } }
+  else { bad = 0; if (ema < 14) { good += dt; if (good > 15 && i < 2 && tierUps < 2) { tierName = TIER_ORDER[i + 1]; tierUps++; good = 0; applyTier(); } } else good = 0; }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const raw = now - last; last = now; const rdt = Math.min(0.05, raw / 1000);
+  if (raw < 150) autoQuality(raw, rdt);
+  input.poll();
+  T += rdt;
+  let dt = rdt * S.timeScale;
+  if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
+  if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); zoneCheck(); updHud(); }
+  else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
+  for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
+  FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);
+  water.userData.tick(T); sky.userData.tick(T, camera);
+  if (grass) { const R = (state === 'menu' ? 60 : S.dist * 2.4 + 8) ** 2; for (const c of grass.children) c.visible = (c.userData.c[0] - camT.x) ** 2 + (c.userData.c[1] - camT.z) ** 2 < R; }
+  updAmbient(rdt); particles.update(dt || rdt * 0.05); updLights(rdt, T); updCamera(rdt); updNums(rdt);
+  if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
+  post.grade.uniforms.uHurt.value = 0;
+  if (TIERS[tierName].post) post.composer.render(rdt); else renderer.render(scene, camera);
+  input.endFrame();
+}
+
+/* ---------- boot ---------- */
+buildHud(); resize();
+player.teleport(80, 118); camT.set(80, 3, 108);
+applyLook(); setGhost(!!S.ghost);
+ready.then(() => { $('#loading').hidden = true; $('#bPlay').disabled = false; }).catch(e => { console.error(e); $('#loading').textContent = 'Could not load assets: ' + e.message; });
+requestAnimationFrame(frame);
+window.__S = { get P() { return P; }, S, world, ZONES, G, get state() { return state; }, start: startSandbox, teleport: (x, z) => player.teleport(x, z), setBiome: b => { S.biome = b; applyLook(); }, setTier: t => { S.quality = t; tierName = t === 'auto' ? tierName : t; applyTier(); }, get tier() { return tierName; }, setGhost, applyLook, ready, renderer, camera };
