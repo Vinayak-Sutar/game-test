@@ -12,7 +12,16 @@ import { sfx } from '../core/audio.js';
 const TRAIL_N = 10, MAX_STUCK = 40, GRAV_EARLY = 2.5, GRAV_LATE = 20;
 // Lobbed shots (launched with elevation) are plain ballistic: one constant gravity, so the arc preview is exact.
 export const G_ARC = 22;
-export const lobSpeed = power => 12 + power * 11;   // arcs stay on screen: ~24 m max range at 45 degrees, a few metres at the steepest
+export const lobSpeed = power => 12 + power * 11;
+// third person: every shot is an aimed ballistic arrow at the flat arrow's speed, solved to land on the crosshair point
+export const aimSpeed = (power, perfect) => perfect ? 34 : 16 + power * 14;
+// launch pitch that carries an arrow (speed v, gravity G_ARC) d metres out and dy up; the low, direct arc.
+// Out of reach: the 45-degree max-range shot, ok = false.
+export function solvePitch(d, dy, v) {
+  d = Math.max(0.25, d); const g = G_ARC, v2 = v * v, disc = v2 * v2 - g * (g * d * d + 2 * dy * v2);
+  if (disc < 0) return { pitch: Math.PI / 4, ok: false };
+  return { pitch: Math.atan((v2 - Math.sqrt(disc)) / (g * d)), ok: true };
+}   // arcs stay on screen: ~24 m max range at 45 degrees, a few metres at the steepest
 
 export function createArchery(G, opts) {
   const { scene, particles, world } = G;
@@ -88,8 +97,8 @@ export function createArchery(G, opts) {
   // o: { x, y, z, yaw, power 0..1, perfect, el, dmg, quick }
   function spawn(o) {
     const { g, spin } = arrowModel(o.el); scene.add(g);
-    const pitch = o.pitch || 0, lob = Math.abs(pitch) > 0.03, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
-    const sp = lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob ? Math.cos(pitch) : 1;
+    const pitch = o.pitch || 0, aimed = !!o.speed, lob = aimed || Math.abs(pitch) > 0.03, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
+    const sp = aimed ? o.speed : lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob ? Math.cos(pitch) : 1;
     const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
       dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
     for (let i = 0; i < TRAIL_N; i++) a.hist.push(new THREE.Vector3(a.x, a.y, a.z));
@@ -311,7 +320,7 @@ export function createArchery(G, opts) {
     arcA += ((st.active && st.mode !== 'off' ? 1 : 0) - arcA) * (1 - Math.exp(-14 * dt)); arcT += dt;
     if (!st.active && aimEndOn === 'arc') aimEndOn = false;
     arc.visible = land.visible = arcA > 0.01; if (!arc.visible) return;
-    const sp = lobSpeed(st.power), dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), ch = Math.cos(st.pitch);
+    const sp = st.speed || lobSpeed(st.power), dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), ch = Math.cos(st.pitch);
     let x = st.x + dx * 0.7, y = st.y, z = st.z + dz * 0.7, vx = dx * sp * ch, vy = sp * Math.sin(st.pitch), vz = dz * sp * ch;
     const T = targets(), H = 1 / 60; let n = 0, hitT = false, end = null;
     aPts[n++].set(x, y, z);

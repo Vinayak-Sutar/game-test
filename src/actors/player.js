@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
-import { createArchery } from './archery.js';
+import { createArchery, aimSpeed, solvePitch } from './archery.js';
 
 const SPRINT_K = 1.48, REL_T = 0.5, QUICK_POW = 0.4, QUICK_RATE = 3.6, STANCE_T = 1.1, DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
 // phases in seconds: [wind-up, strike, recovery]; range, half-arc, damage, knockback, smear arc (a0→a1), roll (vertical arc)
@@ -31,11 +31,20 @@ export function createPlayer(G) {
   /* ---------- bow ---------- */
   // power: 0..1 draw. Feedback follows the 2D build: a small shove back, a light shake that grows with the
   // draw, nothing that stops or yanks the camera. Perfect shots get a flash and a tiny pause only.
+  // third person: the arrow is solved to land on P.aimPt (the point under the crosshair, or a target's chest, led when it
+  // moves). A crosshair on open sky launches along the view instead. Sets P.aimYaw; returns { pitch, speed, ok }.
+  function tppSolve(power, perfect) {
+    const A = P.aimPt, speed = aimSpeed(power, perfect); if (!A) return null;
+    if (A.sky != null) return { pitch: clamp(A.sky, -1.25, 1.52), speed, ok: true };
+    let x = A.x, z = A.z; if (A.ref && G.aim) { const L = G.aim.lead(A.ref, speed); x = L.x; z = L.z; }
+    P.aimYaw = Math.atan2(x - P.x, z - P.z); const r = solvePitch(Math.hypot(x - P.x, z - P.z) - 0.7, A.y - (P.y + 1.38), speed);
+    return { pitch: clamp(r.pitch, -1.25, 1.52), speed, ok: r.ok };
+  }
   function shoot(power, perfect) {
-    const dmg = Math.round(lerp(8, 26, power) * (perfect ? 1.7 : 1)), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
-    const pitch = Math.abs(P.elev || 0) > 0.03 ? P.elev : 0; P.shotElev = pitch;
-    if (P.assist && P.assist.ref && !pitch && G.aim) { const L = G.aim.lead(P.assist.ref, perfect ? 34 : 16 + power * 14); P.aimYaw = Math.atan2(L.x - P.x, L.z - P.z); }   // lead a moving target
-    archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, pitch, ground: world.heightAt(P.x, P.z) });
+    const dmg = Math.round(lerp(8, 26, power) * (perfect ? 1.7 : 1)), tp = tppSolve(power, perfect), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
+    const pitch = tp ? tp.pitch : Math.abs(P.elev || 0) > 0.03 ? P.elev : 0; P.shotElev = pitch;
+    if (!tp && P.assist && P.assist.ref && !pitch && G.aim) { const L = G.aim.lead(P.assist.ref, perfect ? 34 : 16 + power * 14); P.aimYaw = Math.atan2(L.x - P.x, L.z - P.z); }   // lead a moving target
+    archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, pitch, speed: tp ? tp.speed : 0, ground: world.heightAt(P.x, P.z) });
     if (perfect) { G.hitstop(0.03); G.flash(P.x + dx * 1.8, P.y + 1.4, P.z + dz * 1.8, '#fff2c8', 2.5, 0.25); G.num(P.x, P.y + 2.7, P.z, 'Perfect', true, '#fff3c4'); }
     if (G.chargeLoop()) P.charges--;
     const rec = 1.2 * power + (perfect ? 0.6 : 0); P.vx -= dx * rec; P.vz -= dz * rec;
@@ -284,6 +293,7 @@ export function createPlayer(G) {
     // bow: hold = draw (full draw + release in the window = perfect shot). A tap still draws visibly:
     // the Knight snaps the string back to a quick-shot draw (about 0.1 s) and looses, so taps feel like a bow,
     // not a trigger. Presses during a swing or dash are buffered; drawing cancels a swing's recovery.
+    if (!(P.drawing && P.autoRel)) P.aimPt = inp.aimPt || null;   // a quick tap keeps the point it was aimed at
     const canShoot = !loop || P.charges >= 1, press = (inp.drawHeld && !P.prevDraw) || inp.fire; P.prevDraw = inp.drawHeld;
     if ((inp.drawHeld || P.bowBuf > 0 || press) && P.atk && P.atk.kind !== 'plunge' && (P.atk.ph >= 2 || P.atk.ph < 1 || P.atk.charging)) P.atk = null;   // the bow wins over a wind-up, a charging spin or recovery (not a swing already landing)
     const free = !P.atk && P.dashT <= 0 && !P.plunge;
@@ -296,7 +306,8 @@ export function createPlayer(G) {
     }
     if (P.drawing && (P.atk || P.dashT > 0)) { P.drawing = false; P.draw = 0; P.autoRel = false; }
     if (P.drawing) {
-      if (inp.elev != null) P.elev = inp.elev; if (inp.elevDelta) P.elev = clamp((P.elev || 0) + inp.elevDelta, -1.25, 1.52);
+      if (P.aimPt) { const s = tppSolve(P.autoRel ? QUICK_POW : Math.max(QUICK_POW, P.draw), P.draw >= 1 && P.fullT <= PERFECT_WIN); P.elev = s.pitch; P.aimSpeed = s.speed; P.aimReach = s.ok; }   // third person: the crosshair decides the trajectory
+      else { if (inp.elev != null) P.elev = inp.elev; if (inp.elevDelta) P.elev = clamp((P.elev || 0) + inp.elevDelta, -1.25, 1.52); }
       if (!inp.drawHeld && P.draw < QUICK_POW && !P.autoRel) { P.autoRel = true; P.assistLock = P.lastAssist; P.aimYaw = P.lastAimYaw ?? P.aimYaw; }   // let go early: finish the quick draw first
       const was = P.draw; P.draw = Math.min(1, P.draw + dt * (P.autoRel ? QUICK_RATE : 1 / DRAW_T)); if (!P.autoRel) P.aimYaw = want;
       if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; }
@@ -366,9 +377,9 @@ export function createPlayer(G) {
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: G.lockTarget && G.lockTarget() && spd > 0.4 && !P.atk ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
-    const lobbing = P.drawing && Math.abs(P.elev || 0) > 0.03;
-    archery.updArc(dt, { active: lobbing, x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, pitch: P.elev || 0, power: Math.max(QUICK_POW, P.draw), el: P.elem, mode: G.arcMode ? G.arcMode() : 'full' });
-    archery.updGuide(dt, { assist: !!P.assist, x: P.x, y: P.y, z: P.z, yaw: P.aimYaw, active: !lobbing && (P.drawing || (inp.aimHold && !P.atk)), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
+    const tppAim = !!P.aimPt, lobbing = P.drawing && (tppAim ? P.elev > 0.25 : Math.abs(P.elev || 0) > 0.03);
+    archery.updArc(dt, { active: lobbing, speed: tppAim ? P.aimSpeed : 0, x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, pitch: P.elev || 0, power: Math.max(QUICK_POW, P.draw), el: P.elem, mode: G.arcMode ? G.arcMode() : 'full' });
+    archery.updGuide(dt, { assist: !!P.assist, x: P.x, y: P.y, z: P.z, yaw: P.aimYaw, active: !tppAim && !lobbing && (P.drawing || (inp.aimHold && !P.atk)), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
     if (G.chargeRing && G.showChargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);
     archery.update(dt);
   }
