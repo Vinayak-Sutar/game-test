@@ -1,6 +1,6 @@
 // The Knight: procedural armoured model, procedural animation, bow, and a verlet cloth cape.
 import * as THREE from 'three';
-import { clamp, lerp } from '../core/util.js';
+import { clamp, lerp, angDiff } from '../core/util.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS } from './armour.js';
 export { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS };
@@ -410,7 +410,8 @@ export function buildKnight() {
     const v = st.air ? 0 : (st.speed || 0);
     const m = clamp(v / 1.1, 0, 1), run = clamp((v - 2.4) / 2.2, 0, 1), sprint = clamp((v - 5.6) / 1.6, 0, 1);
     const stepLen = lerp(lerp(0.42 + 0.14 * v, 0.95, run), 1.2, sprint);           // metres per step
-    if (!st.air) S.phase += (v * dt / stepLen) * Math.PI;                              // π per step
+    const sf = st.strafe, back = sf != null && Math.abs(sf) > 2.0;   // locked on: strafing, or backpedalling (step cycle runs in reverse)
+    if (!st.air) S.phase += (back ? -1 : 1) * (v * dt / stepLen) * Math.PI;                              // π per step
     S.aimBlend = lerp(S.aimBlend, st.aim ? 1 : 0, 1 - Math.exp(-(st.aim ? 12 : 5) * dt));   // raise quickly, lower gently
     const turn = Math.atan2(Math.sin(st.yaw - (S.prevYaw ?? st.yaw)), Math.cos(st.yaw - (S.prevYaw ?? st.yaw))) / Math.max(dt, 1e-3); S.prevYaw = st.yaw;
     S.bank = lerp(S.bank || 0, clamp(turn * 0.04, -0.25, 0.25) * m * (0.6 + run * 0.6), 1 - Math.exp(-8 * dt));
@@ -443,10 +444,11 @@ export function buildKnight() {
     hips.position.y = 0.95 - 0.03 * m - 0.05 * run * m - 0.04 * sprint + bob + breathe * 0.006;
     hips.position.x = -0.03 * m * (1 - run * 0.5) * Math.sin(ph);
     const pelvisYaw = 0.13 * m * (1 - 0.35 * run) * Math.sin(ph);
-    hips.rotation.y = pelvisYaw; hips.rotation.z = 0.05 * m * (1 - 0.4 * run) * Math.cos(ph);
+    S.hipTurn = lerp(S.hipTurn || 0, sf == null ? 0 : clamp(back ? angDiff(sf, Math.PI) : sf, -1.1, 1.1) * m, 1 - Math.exp(-10 * dt));   // legs turn toward the travel, chest stays on the target
+    hips.rotation.y = pelvisYaw + S.hipTurn; hips.rotation.z = 0.05 * m * (1 - 0.4 * run) * Math.cos(ph);
     const twist = clamp(Math.atan2(Math.sin(st.aimYaw - st.yaw), Math.cos(st.aimYaw - st.yaw)), -1.2, 1.2) * S.aimBlend;
     const lean = 0.05 * m + 0.15 * run * m + 0.13 * sprint;
-    torso.rotation.set(lean + breathe * 0.015 - bob * 0.6, twist - pelvisYaw * 1.15, -S.bank - 0.025 * m * Math.cos(ph));
+    torso.rotation.set(lean * (back ? 0.4 : 1) + breathe * 0.015 - bob * 0.6, twist - pelvisYaw * 1.15 - S.hipTurn, -S.bank - 0.025 * m * Math.cos(ph));
     head.rotation.set(-0.05 * S.aimBlend - torso.rotation.x * 0.6, -torso.rotation.y * 0.35 * (1 - S.aimBlend), 0);
     S.legHip = legHip; S.run = run; S.sprint = sprint; S.m = m;
     // gaja (elephant) idle: a wide, rooted stance, knees soft, weight low, a slow sway; blends out as you move

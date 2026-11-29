@@ -92,7 +92,8 @@ export function createPlayer(G) {
   /* ---------- sword ---------- */
   function startSwing(kind) {
     const S = SWING[kind]; P.atk = { kind, t: 0, ph: 0, hit: new Set(), S, smeared: false, charge: 0 };
-    const aimYaw = P.moveIn ? P.mvYaw : Math.atan2(P.ax - P.x, P.az - P.z); let best = null, score = 1e9;
+    const lk = G.lockTarget && G.lockTarget(), lkOk = lk && Math.hypot(lk.x - P.x, lk.z - P.z) < 8;
+    const aimYaw = lkOk ? Math.atan2(lk.x - P.x, lk.z - P.z) : P.moveIn ? P.mvYaw : Math.atan2(P.ax - P.x, P.az - P.z); let best = null, score = 1e9;
     if (G.enemies) for (const e of G.enemies.list) {
       if (e.dead) continue; const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz), off = Math.abs(angDiff(Math.atan2(dx, dz), aimYaw));
       if (d < 4.2 && off < 1.25) { const sc = d + off * 2; if (sc < score) { score = sc; best = { e, d, yaw: Math.atan2(dx, dz) }; } }
@@ -352,7 +353,9 @@ export function createPlayer(G) {
       else P.y = damp(P.y, gy, 25, dt);
     }
     P.h = Math.max(0, P.y - gy); if (P.air) P.airT = (P.airT || 0) + dt; P.landT = Math.max(0, (P.landT || 0) - dt);
-    if (spd > 0.4 && !P.drawing && !P.atk && P.dashT <= 0) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
+    const lk = G.lockTarget && G.lockTarget();
+    if (lk && !P.atk && P.dashT <= 0 && !P.drawing) P.yaw += angDiff(Math.atan2(lk.x - P.x, lk.z - P.z), P.yaw) * (1 - Math.exp(-14 * dt));   // locked: face the target, strafe
+    else if (spd > 0.4 && !P.drawing && !P.atk && P.dashT <= 0) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
     if (P.drawing || P.relT > 0) P.yaw += angDiff(P.drawing ? want : P.aimYaw, P.yaw) * (1 - Math.exp(-(P.autoRel ? 20 : 10) * dt));
     P.move = P.atk && !P.atk.charging ? 0 : clamp(spd / SPEED, 0, 1.4);   // charging a heavy still walks (crouched shuffle)   // knight reads speed for stride length
     if (P.move > 0.5 && Math.random() < dt * 6 && !P.ghost) particles.puff(P.x, P.y, P.z, 1, '#8a8478', { s: 0.4 });
@@ -361,7 +364,7 @@ export function createPlayer(G) {
     knight.root.position.set(P.x, P.y, P.z);
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
+      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: G.lockTarget && G.lockTarget() && spd > 0.4 && !P.atk ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const lobbing = P.drawing && Math.abs(P.elev || 0) > 0.03;
     archery.updArc(dt, { active: lobbing, x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, pitch: P.elev || 0, power: Math.max(QUICK_POW, P.draw), el: P.elem, mode: G.arcMode ? G.arcMode() : 'full' });

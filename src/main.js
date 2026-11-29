@@ -1,7 +1,7 @@
 // The Game — 3D systems sandbox. Boot, world build, loop, camera, lighting, quality, UI wiring.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { clamp, lerp, damp, rng, store } from './core/util.js';
+import { clamp, lerp, damp, rng, store, angDiff } from './core/util.js';
 import { createInput } from './core/input.js';
 import { audioInit, sfx, setSound } from './core/audio.js';
 import { createWorld } from './logic/world.js';
@@ -192,15 +192,40 @@ function applyDark() {
 }
 /* ---------- camera ---------- */
 let trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
-// Views (middle-click cycles, middle-drag orbits, Dev panel 'View'): the isometric game view, a third-person
+// Views (V toggles iso <-> third person; Dev panel 'View' also offers top-down): the isometric game view, a third-person
 // view behind the Knight (orbited by hand, so steering never fights the camera), and a high top-down view.
 const VIEWS = { iso: 'Isometric', third: 'Third person', top: 'Top-down' }, VIEW_ORDER = ['iso', 'third', 'top'];
 const TP = { yaw: 0, pitch: 0.2, dist: 6.5 }; let viewMode = null, camYawNow = 0;
+// ---- lock-on (Q, middle-click, gamepad R3, touch Lock): the camera frames you and the target, the Knight faces
+// it and strafes; flick the mouse / right stick to switch; pressing with nothing to lock recentres the camera ----
+const LOCK = { ref: null, switchT: 0 };
+G.lockTarget = () => LOCK.ref;
+const lockPoint = r => ({ x: r.x, z: r.z, y: (r.y || 0) + (r.hy != null ? r.hy : r.r && r.r > 1.2 ? 1.8 : 1.15) });
+function acquireLock() {
+  const fy = camYawNow + Math.PI, third = viewMode === 'third'; let best = null, bs = 1e9;
+  for (const c of G.aim.candidates()) {
+    const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 24) continue;
+    const off = Math.abs(angDiff(Math.atan2(c.x - P.x, c.z - P.z), third ? fy : P.yaw));
+    if (third && off > 1.25) continue;
+    const sc = d * 0.15 + off * 1.6; if (sc < bs) { bs = sc; best = c; }
+  }
+  LOCK.ref = best ? best.ref : null; return !!best;
+}
+function switchLock(dir) {
+  if (!LOCK.ref) return; const cur = lockPoint(LOCK.ref); lv.set(cur.x, cur.y, cur.z).project(camera); const cx = lv.x; let best = null, bd = 9;
+  for (const c of G.aim.candidates()) { if (c.ref === LOCK.ref || Math.hypot(c.x - P.x, c.z - P.z) > 24) continue; lv.set(c.x, 1, c.z).project(camera); if (lv.z > 1) continue; const dx = (lv.x - cx) * dir; if (dx > 0.02 && dx < bd) { bd = dx; best = c; } }
+  if (best) { LOCK.ref = best.ref; sfx('ui'); }
+}
+function validateLock() {
+  const r = LOCK.ref; if (!r) return;
+  const alive = G.aim.candidates().some(c => c.ref === r);
+  if (!alive || Math.hypot(r.x - P.x, r.z - P.z) > 30) { LOCK.ref = null; if (!alive) acquireLock(); }
+}
 function setView(m, quiet) {
   if (!VIEWS[m]) m = 'iso';
   if (m === 'third') { TP.yaw = P.yaw + Math.PI; TP.pitch = 0.2; }
   S.camMode = m; viewMode = m; ST.save(); dev.sync && dev.sync();
-  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? 'middle-drag to orbit · wheel to zoom' : 'middle-click for the next view');
+  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? 'mouse to look · Q or middle-click to lock on · V for isometric' : 'V for third person');
 }
 function updCamera(dt) {
   if (viewMode !== (S.camMode || 'iso')) setView(S.camMode || 'iso', viewMode === null);
@@ -208,7 +233,12 @@ function updCamera(dt) {
   const yaw = third ? TP.yaw : S.yaw * Math.PI / 180, pitch = third ? TP.pitch : top ? 80 * Math.PI / 180 : S.pitch * Math.PI / 180;
   camYawNow = yaw;
   let tx = P.x, tz = P.z, ty = P.y + (third ? 1.6 : 0.8);
-  if (third) { tx += Math.cos(yaw) * 0.55; tz -= Math.sin(yaw) * 0.55; }   // over the right shoulder
+  if (third) {
+    const lk = LOCK.ref;
+    if (lk) { const want = Math.atan2(P.x - lk.x, P.z - lk.z); TP.yaw += angDiff(want, TP.yaw) * (1 - Math.exp(-6 * dt)); TP.pitch = damp(TP.pitch, 0.3, 4, dt); const lkK = Math.min(0.28, 1.2 / Math.max(0.5, Math.hypot(lk.x - P.x, lk.z - P.z))); tx = lerp(P.x, lk.x, lkK); tz = lerp(P.z, lk.z, lkK); }   // lean the frame toward the target, at most 1.2 m
+    else if (input.touch && P.moveIn && Math.abs(angDiff(P.mvYaw, TP.yaw + Math.PI)) < 1.3) TP.yaw += angDiff(P.yaw + Math.PI, TP.yaw) * (1 - Math.exp(-1.2 * dt));   // touch: drift behind while running forward
+    tx += Math.cos(yaw) * 0.55; tz -= Math.sin(yaw) * 0.55;   // over the right shoulder
+  }
   if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
   else if (G.bosses.active && !G.bosses.active.dead) { const b = G.bosses.active; tx = lerp(P.x, b.x, 0.32); tz = lerp(P.z, b.z, 0.32); }   // frame the duel
   // aim look-ahead (as in the 2D build): lean gently toward where the bow points, eased in and out, never
@@ -332,6 +362,7 @@ function spawnAction(a) {
   sfx('ui');
 }
 G.aim = createAimAssist(G, P);
+renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' && viewMode === 'third' && state === 'play' && !G.armouryOpen) input.lockPointer(true); });
 const armoury = initArmoury({ panel: $('#armoury'), knight, onToggle: on => { G.armouryOpen = on; } });
 $('#armB').addEventListener('click', () => armoury.toggle());
 $('#bArmoury').addEventListener('click', () => { if (state !== 'play') startSandbox(); armoury.open(); });
@@ -370,15 +401,25 @@ function readIntent() {
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const gElev = gp ? ((gp.buttons[12] && gp.buttons[12].pressed ? 1 : 0) - (gp.buttons[13] && gp.buttons[13].pressed ? 1 : 0)) * 0.025 : 0;
   if (input.touch || !gp) readIntent.padAim = false;
-  const out = { sheathe: input.hit('h') || !!input.sheathePress || gpHit(11), sprint: input.down('shift') || !!input.dashHeld || !!(gp && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
+  const out = { sheathe: input.hit('h') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: input.down('shift') || !!input.dashHeld || !!(gp && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
   const atkNow = (!input.touch && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
   out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow;
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
   if (gp) { const step = (gpHit(3) || gpHit(15) ? 1 : 0) - (gpHit(4) || gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
-  const padActive = gp && (gAim || gDraw || gpDown(5));
-  if (input.touch && !padActive) {
+  const padActive = gp && (gAim || gDraw || gpDown(5)), tpp = viewMode === 'third' && !input.touch;
+  if (tpp) {
+    const fy = camYawNow + Math.PI, lk = LOCK.ref;
+    const mg = lk ? null : G.aim.magnet(fy, 0.1);
+    if (lk) { out.aim = { x: lk.x, z: lk.z }; out.aimTarget = { ref: lk, x: lk.x, z: lk.z }; }
+    else if (mg) { out.aim = { x: mg.x, z: mg.z }; out.aimTarget = mg; }
+    else out.aim = { x: P.x + Math.sin(fy) * 20, z: P.z + Math.cos(fy) * 20 };
+    out.drawHeld = input.mouse.r || !!gDraw; if (input.mouse.rTap && !input.mouse.r) out.fire = true;
+    if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;
+    if (gp && gpDown(5)) { const up = -(gp.axes[3] || 0); out.elev = clamp(elevFromStick(up), ELEV_MIN, ELEV_MAX); }
+    if (gp) readIntent.padAim = true;
+  } else if (input.touch && !padActive) {
     if (input.aimStick.on && input.aimStick.drag) {   // hand aim; pulled gently onto a target within a few degrees
       const ax = input.aimStick.x, ay = input.aimStick.y, wx = rx * ax - fx * ay, wz = rz * ax - fz * ay;
       const mg = G.aim.magnet(Math.atan2(wx, wz)); out.aim = mg ? { x: mg.x, z: mg.z } : { x: P.x + wx * 10, z: P.z + wz * 10 }; out.aimTarget = mg; out.aimHold = true;
@@ -425,10 +466,23 @@ function readIntent() {
     if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }
   if (input.hit('g')) setGhost(!P.ghost);
-  if (input.mouse.mClick) setView(VIEW_ORDER[(VIEW_ORDER.indexOf(viewMode) + 1) % VIEW_ORDER.length]);
-  if (input.mouse.mid && (input.mouse.mdx || input.mouse.mdy)) {   // middle-drag: orbit the view
-    if (viewMode === 'third') { TP.yaw -= input.mouse.mdx * 0.006; TP.pitch = clamp(TP.pitch + input.mouse.mdy * 0.004, -0.15, 1.1); }
-    else { S.yaw = (S.yaw - input.mouse.mdx * 0.3 + 360) % 360; if (viewMode !== 'top') S.pitch = clamp(S.pitch + input.mouse.mdy * 0.2, 20, 85); dev.sync(); }
+  if (input.hit('v')) { setView(viewMode === 'third' ? 'iso' : 'third'); if (viewMode === 'third' && !input.touch) input.lockPointer(true); }
+  if (input.hit('q') || input.mouse.mClick || gpHit(11) || input.lockPress) {
+    if (LOCK.ref) { LOCK.ref = null; sfx('ui'); } else if (acquireLock()) sfx('ui'); else if (viewMode === 'third') TP.yaw = P.yaw + Math.PI;   // nothing to lock: recentre
+  }
+  validateLock();
+  if (viewMode === 'third') {   // third-person camera: mouse look (captured), right stick, touch auto-follow; a lock frames the target instead
+    LOCK.switchT = Math.max(0, LOCK.switchT - 1 / 60);
+    if (LOCK.ref) {
+      if (LOCK.switchT <= 0 && Math.abs(input.mouse.ldx) > 40) { switchLock(Math.sign(input.mouse.ldx)); LOCK.switchT = 0.3; }
+      const sx = gp ? gp.axes[2] || 0 : 0; if (LOCK.switchT <= 0 && Math.abs(sx) > 0.75 && !gpDown(5)) { switchLock(Math.sign(sx)); LOCK.switchT = 0.35; }
+    } else {
+      TP.yaw -= input.mouse.ldx * 0.0024; TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018, -0.25, 1.1);
+      if (gp && !gpDown(5)) { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03, -0.25, 1.1); }
+    }
+  }
+  if (input.mouse.mid && (input.mouse.mdx || input.mouse.mdy) && viewMode !== 'third') {   // middle-drag: orbit the isometric view
+    { S.yaw = (S.yaw - input.mouse.mdx * 0.3 + 360) % 360; if (viewMode !== 'top') S.pitch = clamp(S.pitch + input.mouse.mdy * 0.2, 20, 85); dev.sync(); }
   }
   if (input.hit('i')) armoury.toggle();
   if (input.hit('m') || gpHit(8)) ($('#map').hidden ? openMap() : closeMap());
@@ -485,6 +539,11 @@ function frame(now) {
   if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
   post.grade.uniforms.uHurt.value = Math.min(1, P.hurtT * 2.2 + (P.hp > 0 && P.hp < 30 ? 0.25 + Math.sin(T * 6) * 0.1 : 0));
   const occ = S.occlusion || 'silhouette';
+  { const panels = !$('#map').hidden || !$('#dev').hidden || !$('#spawnMenu').hidden || G.armouryOpen;
+    const wantPL = viewMode === 'third' && state === 'play' && !input.touch && !panels;
+    if (!wantPL && input.pointerLocked()) input.lockPointer(false);
+    $('#xhair').hidden = !(viewMode === 'third' && state === 'play' && !input.touch && !LOCK.ref && !panels);
+    const ld = $('#lockDot'); if (LOCK.ref && state === 'play') { const p = lockPoint(LOCK.ref); lv.set(p.x, p.y, p.z).project(camera); ld.hidden = lv.z > 1; ld.style.left = ((lv.x + 1) / 2 * W) + 'px'; ld.style.top = ((1 - lv.y) / 2 * H) + 'px'; } else ld.hidden = true; }
   updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray && occ !== 'silhouette');
   knight.setSilhouette(state === 'play' && !P.ghost && !G.noXray && occ !== 'cutout');
   if (TIERS[tierName].post) post.composer.render(rdt); else renderer.render(scene, camera);

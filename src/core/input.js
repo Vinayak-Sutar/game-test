@@ -2,7 +2,7 @@
 // When a phone is held upright the whole #app is rotated to landscape, so touch coords go through toApp().
 export function createInput(app) {
   const I = {
-    keys: {}, pressed: new Set(), mouse: { x: 0, y: 0, in: false, l: false, r: false, mid: false, mdx: 0, mdy: 0, mClick: false }, wheel: 0, pinch: 0,
+    keys: {}, pressed: new Set(), mouse: { x: 0, y: 0, in: false, l: false, r: false, mid: false, mdx: 0, mdy: 0, mClick: false, ldx: 0, ldy: 0 }, wheel: 0, pinch: 0,
     touch: false, rot: false, move: { x: 0, y: 0 }, aimStick: { x: 0, y: 0, on: false, drag: false }, aimRelease: false, aimTap: false, dashPress: false, gp: null,
   };
   const toApp = (x, y) => (I.rot ? [y, innerWidth - x] : [x, y]);
@@ -12,7 +12,11 @@ export function createInput(app) {
   addEventListener('blur', () => { I.keys = {}; I.mouse.l = I.mouse.r = false; });
   // buttons come from the bitmask: pressing a second button while one is held fires pointermove, not pointerdown
   const btns = e => { const l = !!(e.buttons & 1), r = !!(e.buttons & 2); if (l && !I.mouse.l) I.mouse.lTap = true; if (r && !I.mouse.r) I.mouse.rTap = true; I.mouse.l = l; I.mouse.r = r; };
-  addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); I.mouse.in = true; if (I.mouse.l || I.mouse.r) btns(e); });
+  addEventListener('pointermove', e => { if (e.pointerType === 'touch') return;
+    if (document.pointerLockElement === cv) { I.mouse.ldx += e.movementX || 0; I.mouse.ldy += e.movementY || 0; if (I.mouse.l || I.mouse.r) btns(e); return; }   // captured: mouse look
+    [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); I.mouse.in = true; if (I.mouse.l || I.mouse.r) btns(e); });
+  I.lockPointer = on => { try { if (on && document.pointerLockElement !== cv) { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } else if (!on && document.pointerLockElement === cv) document.exitPointerLock(); } catch (_) {} };
+  I.pointerLocked = () => document.pointerLockElement === cv;
   const cv = app.querySelector('canvas');
   cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; setTouch(false); [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); btns(e); });
   addEventListener('pointerup', e => { if (e.pointerType === 'touch') return; I.mouse.l = !!(e.buttons & 1); I.mouse.r = !!(e.buttons & 2); });
@@ -52,6 +56,7 @@ export function createInput(app) {
   { const b = $('#dashB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.dashPress = true; I.dashHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.dashHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }   // tap = dash, hold = sprint
   $('#jumpB').addEventListener('pointerdown', e => { e.preventDefault(); I.jumpPress = true; });
   $('#sheB').addEventListener('pointerdown', e => { e.preventDefault(); I.sheathePress = true; });
+  $('#lockB').addEventListener('pointerdown', e => { e.preventDefault(); I.lockPress = true; });
   { const b = $('#atkB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.atkHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.atkHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
 
   // pinch zoom on touch (two fingers outside the controls)
@@ -64,7 +69,7 @@ export function createInput(app) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
   };
-  I.endFrame = () => { I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
+  I.endFrame = () => { I.lockPress = false; I.mouse.ldx = I.mouse.ldy = 0; I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
   I.down = k => !!I.keys[k];
   I.hit = k => I.pressed.has(k);
   I.setTouch = setTouch;
