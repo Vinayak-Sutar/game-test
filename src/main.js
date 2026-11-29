@@ -191,7 +191,7 @@ function applyDark() {
   knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
 }
 /* ---------- camera ---------- */
-let trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
+let duelK = 1, duelTP = 0, trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 // Views (V toggles iso <-> third person; Dev panel 'View' also offers top-down): the isometric game view, a third-person
 // view behind the Knight (orbited by hand, so steering never fights the camera), and a high top-down view.
 const VIEWS = { iso: 'Isometric', third: 'Third person', top: 'Top-down' }, VIEW_ORDER = ['iso', 'third', 'top'];
@@ -200,7 +200,7 @@ const TP = { yaw: 0, pitch: 0.12, dist: 6.5 }, TP_PMIN = -0.5; let viewMode = nu
 // ray hitting the ground close by aims down at that spot; looking up raises the bow into a lob (the arc shows where).
 const xd = new THREE.Vector3();
 function crossAim(out, cone) {
-  const lk = LOCK.ref, chest = r => (r.y || 0) + (r.r && r.r > 1.2 ? 1.6 : 1.0);
+  const lk = LOCK.ref, chest = r => { const bt = bossPart(r); return bt ? bt.y + bt.h * 0.5 : (r.y || 0) + (r.r && r.r > 1.2 ? 1.6 : 1.0); };
   if (lk) { out.aim = { x: lk.x, z: lk.z }; out.aimTarget = { ref: lk, x: lk.x, z: lk.z }; out.aimPt = { x: lk.x, y: chest(lk), z: lk.z, ref: lk }; readIntent.tppReach = true; return; }
   camera.getWorldDirection(xd); const fy = Math.atan2(xd.x, xd.z), o = camera.position, sx = Math.sin(fy), sz = Math.cos(fy);
   // march the crosshair ray: ground, water surface (frost makes ice there) and solid props (rocks, trunks, tents)
@@ -226,7 +226,8 @@ function crossAim(out, cone) {
 // it and strafes; flick the mouse / right stick to switch; pressing with nothing to lock recentres the camera ----
 const LOCK = { ref: null, switchT: 0 };
 G.lockTarget = () => LOCK.ref;
-const lockPoint = r => ({ x: r.x, z: r.z, y: (r.y || 0) + (r.hy != null ? r.hy : r.r && r.r > 1.2 ? 1.8 : 1.15) });
+const bossPart = r => (G.bosses.active && G.bosses.active === r ? G.bosses.targets()[0] : null);   // { y (bottom), h } of a boss, else null
+const lockPoint = r => { const bt = bossPart(r); return bt ? { x: r.x, z: r.z, y: bt.y + bt.h * 0.55 } : { x: r.x, z: r.z, y: (r.y || 0) + (r.r && r.r > 1.2 ? 1.8 : 1.15) }; };
 function acquireLock() {
   const fy = camYawNow + Math.PI, third = viewMode === 'third'; let best = null, bs = 1e9;
   for (const c of G.aim.candidates()) {
@@ -265,13 +266,17 @@ function updCamera(dt) {
   tpAds = damp(tpAds, third && P.drawing ? 1 : 0, P.drawing ? 11 : 7, dt);
   if (third) {
     const lookDn = clamp((TP.pitch - 0.35) / 0.7, 0, 1);   // aiming down at the ground nearby: swing further out so he doesn't cover it
-    ty = P.y + 1.72 + 0.12 * tpAds; const shoulder = 0.95 + (0.25 + 0.6 * lookDn) * tpAds;
+    const dF = clamp(duelTP / 0.6, 0, 1);   // boss duel: camera a little higher and further out, so the boss shows above and beside the Knight, not behind him
+    ty = P.y + 1.72 + 0.12 * tpAds + (0.55 * dF + 0.25 * Math.max(0, duelTP - 2)) * (1 - tpAds); const shoulder = 0.95 + 0.25 * dF + (0.25 + 0.6 * lookDn) * tpAds;
     const lk = LOCK.ref;
-    if (lk) { const want = Math.atan2(P.x - lk.x, P.z - lk.z); TP.yaw += angDiff(want, TP.yaw) * (1 - Math.exp(-6 * dt)); TP.pitch = damp(TP.pitch, 0.3, 4, dt); const lkK = Math.min(0.28, 1.2 / Math.max(0.5, Math.hypot(lk.x - P.x, lk.z - P.z))); tx = lerp(P.x, lk.x, lkK); tz = lerp(P.z, lk.z, lkK); }   // lean the frame toward the target, at most 1.2 m
+    if (lk) { const want = Math.atan2(P.x - lk.x, P.z - lk.z), lp = lockPoint(lk), gapL = Math.max(1.5, Math.hypot(lk.x - P.x, lk.z - P.z)), rise = lp.y - (P.y + 1.7);
+      TP.yaw += angDiff(want, TP.yaw) * (1 - Math.exp(-6 * dt)); TP.pitch = damp(TP.pitch, clamp(0.3 - 0.75 * Math.atan2(Math.max(0, rise), gapL), -0.3, 0.3), 4, dt);   // look up at a big or flying target
+      ty += clamp(rise * 0.3, 0, 1.2); const lkK = Math.min(0.28, 1.2 / Math.max(0.5, Math.hypot(lk.x - P.x, lk.z - P.z))); tx = lerp(P.x, lk.x, lkK); tz = lerp(P.z, lk.z, lkK); }   // lean the frame toward the target, at most 1.2 m
     tx += Math.cos(yaw) * shoulder; tz -= Math.sin(yaw) * shoulder;   // over the right shoulder
   }
   if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
-  else if (G.bosses.active && !G.bosses.active.dead) { const b = G.bosses.active; tx = lerp(P.x, b.x, 0.32); tz = lerp(P.z, b.z, 0.32); }   // frame the duel
+  else if (!third && G.bosses.active && !G.bosses.active.dead) {   // frame the duel: lean toward the boss, at most 5.5 m, so the Knight stays near the centre
+    const b = G.bosses.active, gap = Math.hypot(b.x - P.x, b.z - P.z), w = gap > 0.1 ? Math.min(0.4, 4.5 / gap) : 0; tx = P.x + (b.x - P.x) * w; tz = P.z + (b.z - P.z) * w; }
   // aim look-ahead (as in the 2D build): lean gently toward where the bow points, eased in and out, never
   // jumping per shot. Touch/gamepad only: with a mouse the cursor is the aim, and moving the camera would drag it.
   { const on = !third && state !== 'menu' && (input.touch || readIntent.padAim) && (P.drawing || P.relT > 0 || P.stanceT > 0), la = on ? 1.6 : 0;
@@ -295,7 +300,20 @@ function updCamera(dt) {
       if (lv.z < -0.5) { const t = Math.max(Math.abs(lv.y), Math.abs(lv.x) / camera.aspect) / -lv.z, r = t / (0.8 * Math.tan(camera.fov * Math.PI / 360)); wantD = clamp(distK * r, 1, 1.9); } }
     distK = damp(distK, Math.max(1, wantD), dr ? 3 : 2.2, dt); }
   armK = damp(armK, G.armouryOpen && state === 'play' ? 1 : 0, 4, dt);
-  const d = third ? lerp(TP.dist, Math.min(TP.dist, 2.9), tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK * (1 - 0.68 * armK);
+  // Boss fights. Iso: zoom out just enough that the Knight and the whole boss (feet to top) sit inside a safe area
+  // clear of the HUD (boss bar on top, element bar below), eased, between 1.0x and 1.6x. Third person: pull back
+  // with the boss's size (tall Golem, flying Moth) so its top stays in view. Both ease out when the fight ends.
+  { const b = G.bosses.active, bt = b && !b.dead && state === 'play' ? G.bosses.targets()[0] : null;
+    let want = 1;
+    if (bt && !third) {
+      const T = Math.tan(camera.fov * Math.PI / 360), pts = [[P.x, P.y + 0.1, P.z], [P.x, P.y + 2, P.z], [bt.x, bt.y, bt.z], [bt.x, bt.y + bt.h, bt.z]];
+      for (const [x, y, z] of pts) { lv.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); if (lv.z < -0.5) want = Math.max(want, duelK * Math.max(Math.abs(lv.y) / (0.7 * T), Math.abs(lv.x) / (0.84 * T * camera.aspect)) / -lv.z); }
+      want = clamp(want, 1, 1.6);
+    }
+    duelK = damp(duelK, want, want > duelK ? 2.2 : 1.2, dt);
+    const gapB = bt ? Math.hypot(bt.x - P.x, bt.z - P.z) : 99, closeB = clamp((6 - gapB) / 4, 0, 1);   // in close: further back still
+    duelTP = damp(duelTP, bt && third ? clamp((bt.y + bt.h - P.y - 2) * 0.7 + bt.r * 0.6, 0.6, 2.6) + 1.2 * closeB : 0, 1.5, dt); }
+  const d = third ? lerp(TP.dist + duelTP, Math.min(TP.dist, 2.9) + duelTP * 0.4, tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * duelK) * distK * (1 - 0.68 * armK);
   camera.fov = third ? 55 - tpAds * (8 + 4 * (P.drawing ? P.draw : 0)) : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
