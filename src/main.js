@@ -33,7 +33,7 @@ const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
 const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
 const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
-const DEFAULTS = { camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const DEFAULTS = { touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original) if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
 const TIERS = {
@@ -195,7 +195,22 @@ let trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2
 // Views (V toggles iso <-> third person; Dev panel 'View' also offers top-down): the isometric game view, a third-person
 // view behind the Knight (orbited by hand, so steering never fights the camera), and a high top-down view.
 const VIEWS = { iso: 'Isometric', third: 'Third person', top: 'Top-down' }, VIEW_ORDER = ['iso', 'third', 'top'];
-const TP = { yaw: 0, pitch: 0.2, dist: 6.5 }; let viewMode = null, camYawNow = 0;
+const TP = { yaw: 0, pitch: 0.2, dist: 6.5 }, TP_PMIN = -0.5; let viewMode = null, camYawNow = 0, tpAds = 0;
+// third person: shots go where the crosshair points. A target near it pulls the aim on (aim assist); the crosshair
+// ray hitting the ground close by aims down at that spot; looking up raises the bow into a lob (the arc shows where).
+const xd = new THREE.Vector3();
+function crossAim(out, cone) {
+  const lk = LOCK.ref;
+  if (lk) { out.aim = { x: lk.x, z: lk.z }; out.aimTarget = { ref: lk, x: lk.x, z: lk.z }; return; }
+  camera.getWorldDirection(xd); const fy = Math.atan2(xd.x, xd.z), o = camera.position, sy = P.y + 1.38; let hit = null;
+  for (let t = 1; t < 40; t += 0.4) { const x = o.x + xd.x * t, y = o.y + xd.y * t, z = o.z + xd.z * t; if (y <= world.heightAt(x, z)) { hit = { x, y, z }; break; } }
+  let elev = 0; const d = hit ? Math.hypot(hit.x - P.x, hit.z - P.z) : 99, near = hit && d < 9 && d > 0.3;
+  if (near) { const k = d < 6 ? 1 : 1 - (d - 6) / 3; elev = Math.atan2(hit.y - sy, d) * k; out.aim = { x: hit.x, z: hit.z }; }
+  else out.aim = { x: P.x + Math.sin(fy) * 20, z: P.z + Math.cos(fy) * 20 };
+  const up = Math.asin(clamp(xd.y, -1, 1)); if (up > -0.1) elev = Math.max(elev, (up + 0.1) * 2.6);
+  if (Math.abs(elev) < 0.15) { const mg = G.aim.magnet(fy, cone); if (mg) { out.aim = { x: mg.x, z: mg.z }; out.aimTarget = mg; elev = 0; } }   // aiming level: assist pulls onto a target near the crosshair
+  out.elev = clamp(elev, ELEV_MIN, ELEV_MAX);
+}
 // ---- lock-on (Q, middle-click, gamepad R3, touch Lock): the camera frames you and the target, the Knight faces
 // it and strafes; flick the mouse / right stick to switch; pressing with nothing to lock recentres the camera ----
 const LOCK = { ref: null, switchT: 0 };
@@ -225,7 +240,7 @@ function setView(m, quiet) {
   if (!VIEWS[m]) m = 'iso';
   if (m === 'third') { TP.yaw = P.yaw + Math.PI; TP.pitch = 0.2; }
   S.camMode = m; viewMode = m; ST.save(); dev.sync && dev.sync();
-  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? 'mouse to look · Q or middle-click to lock on · V for isometric' : 'V for third person');
+  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? (input.touch ? 'drag the right side to look · hold Bow to draw, drag it to aim' : 'mouse to look · Q or middle-click to lock on · V for isometric') : input.touch ? 'View button for third person' : 'V for third person');
 }
 function updCamera(dt) {
   if (viewMode !== (S.camMode || 'iso')) setView(S.camMode || 'iso', viewMode === null);
@@ -236,7 +251,6 @@ function updCamera(dt) {
   if (third) {
     const lk = LOCK.ref;
     if (lk) { const want = Math.atan2(P.x - lk.x, P.z - lk.z); TP.yaw += angDiff(want, TP.yaw) * (1 - Math.exp(-6 * dt)); TP.pitch = damp(TP.pitch, 0.3, 4, dt); const lkK = Math.min(0.28, 1.2 / Math.max(0.5, Math.hypot(lk.x - P.x, lk.z - P.z))); tx = lerp(P.x, lk.x, lkK); tz = lerp(P.z, lk.z, lkK); }   // lean the frame toward the target, at most 1.2 m
-    else if (input.touch && P.moveIn && Math.abs(angDiff(P.mvYaw, TP.yaw + Math.PI)) < 1.3) TP.yaw += angDiff(P.yaw + Math.PI, TP.yaw) * (1 - Math.exp(-1.2 * dt));   // touch: drift behind while running forward
     tx += Math.cos(yaw) * 0.55; tz -= Math.sin(yaw) * 0.55;   // over the right shoulder
   }
   if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
@@ -264,8 +278,9 @@ function updCamera(dt) {
       if (lv.z < -0.5) { const t = Math.max(Math.abs(lv.y), Math.abs(lv.x) / camera.aspect) / -lv.z, r = t / (0.8 * Math.tan(camera.fov * Math.PI / 360)); wantD = clamp(distK * r, 1, 1.9); } }
     distK = damp(distK, Math.max(1, wantD), dr ? 3 : 2.2, dt); }
   armK = damp(armK, G.armouryOpen && state === 'play' ? 1 : 0, 4, dt);
-  const d = third ? TP.dist : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK * (1 - 0.68 * armK);
-  camera.fov = third ? 55 : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
+  tpAds = damp(tpAds, third && P.drawing ? 1 : 0, 8, dt);   // drawing in third person: the camera tightens over the shoulder
+  const d = third ? TP.dist * (1 - 0.2 * tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK * (1 - 0.68 * armK);
+  camera.fov = third ? 55 - 7 * tpAds : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
   camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; camera.position.z += (Math.random() - 0.5) * sh;
@@ -350,6 +365,7 @@ function startSandbox() {
 }
 function openMenu() { state = 'menu'; $('#menu').hidden = false; $('#hud').hidden = true; $('#touch').hidden = true; document.body.classList.remove('play'); $('#bPlay').textContent = 'Resume sandbox'; }
 $('#bPlay').addEventListener('click', startSandbox);
+$('#viewB').addEventListener('click', () => { setView(viewMode === 'third' ? 'iso' : 'third'); if (viewMode === 'third' && !input.touch) input.lockPointer(true); });
 $('#mapB').addEventListener('click', () => ($('#map').hidden ? openMap() : closeMap()));
 // Spawn quick menu (button / B key): enemies spawn in front of the Knight, bosses take you to the arena.
 function spawnAction(a) {
@@ -408,15 +424,11 @@ function readIntent() {
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
   if (gp) { const step = (gpHit(3) || gpHit(15) ? 1 : 0) - (gpHit(4) || gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
-  const padActive = gp && (gAim || gDraw || gpDown(5)), tpp = viewMode === 'third' && !input.touch;
+  const padActive = gp && (gAim || gDraw || gpDown(5)), tpp = viewMode === 'third';
   if (tpp) {
-    const fy = camYawNow + Math.PI, lk = LOCK.ref;
-    const mg = lk ? null : G.aim.magnet(fy, 0.1);
-    if (lk) { out.aim = { x: lk.x, z: lk.z }; out.aimTarget = { ref: lk, x: lk.x, z: lk.z }; }
-    else if (mg) { out.aim = { x: mg.x, z: mg.z }; out.aimTarget = mg; }
-    else out.aim = { x: P.x + Math.sin(fy) * 20, z: P.z + Math.cos(fy) * 20 };
-    out.drawHeld = input.mouse.r || !!gDraw; if (input.mouse.rTap && !input.mouse.r) out.fire = true;
-    if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;
+    const touchBow = input.touch && !padActive; crossAim(out, touchBow ? 0.16 : 0.1);
+    if (touchBow) { out.drawHeld = input.aimStick.on; if (input.aimPress && !input.aimStick.on) out.fire = true; }   // Bow button: hold = draw, tap = quick shot
+    else { out.drawHeld = input.mouse.r || !!gDraw; if (input.mouse.rTap && !input.mouse.r) out.fire = true; }
     if (gp && gpDown(5)) { const up = -(gp.axes[3] || 0); out.elev = clamp(elevFromStick(up), ELEV_MIN, ELEV_MAX); }
     if (gp) readIntent.padAim = true;
   } else if (input.touch && !padActive) {
@@ -475,10 +487,13 @@ function readIntent() {
     LOCK.switchT = Math.max(0, LOCK.switchT - 1 / 60);
     if (LOCK.ref) {
       if (LOCK.switchT <= 0 && Math.abs(input.mouse.ldx) > 40) { switchLock(Math.sign(input.mouse.ldx)); LOCK.switchT = 0.3; }
+      if (LOCK.switchT <= 0 && Math.abs(input.look.dx) > 22) { switchLock(Math.sign(input.look.dx)); LOCK.switchT = 0.35; }
       const sx = gp ? gp.axes[2] || 0 : 0; if (LOCK.switchT <= 0 && Math.abs(sx) > 0.75 && !gpDown(5)) { switchLock(Math.sign(sx)); LOCK.switchT = 0.35; }
     } else {
-      TP.yaw -= input.mouse.ldx * 0.0024; TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018, -0.25, 1.1);
-      if (gp && !gpDown(5)) { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03, -0.25, 1.1); }
+      TP.yaw -= input.mouse.ldx * 0.0024; TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018, TP_PMIN, 1.1);
+      if (input.look.dx || input.look.dy) { const k = (S.touchLook || 1) * (P.drawing ? 0.65 : 1) * (G.aim.magnet(camYawNow + Math.PI, 0.07) ? 0.55 : 1);   // slower while drawing and over a target (aim assist)
+        TP.yaw -= input.look.dx * 0.0065 * k; TP.pitch = clamp(TP.pitch + input.look.dy * 0.005 * k, TP_PMIN, 1.1); }
+      if (gp && !gpDown(5)) { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03, TP_PMIN, 1.1); }
     }
   }
   if (input.mouse.mid && (input.mouse.mdx || input.mouse.mdy) && viewMode !== 'third') {   // middle-drag: orbit the isometric view
@@ -542,7 +557,8 @@ function frame(now) {
   { const panels = !$('#map').hidden || !$('#dev').hidden || !$('#spawnMenu').hidden || G.armouryOpen;
     const wantPL = viewMode === 'third' && state === 'play' && !input.touch && !panels;
     if (!wantPL && input.pointerLocked()) input.lockPointer(false);
-    $('#xhair').hidden = !(viewMode === 'third' && state === 'play' && !input.touch && !LOCK.ref && !panels);
+    $('#xhair').hidden = !(viewMode === 'third' && state === 'play' && !LOCK.ref && !panels);
+    input.tpp = viewMode === 'third' && state === 'play'; if (document.body.classList.contains('tpp') !== input.tpp) document.body.classList.toggle('tpp', input.tpp);
     const ld = $('#lockDot'); if (LOCK.ref && state === 'play') { const p = lockPoint(LOCK.ref); lv.set(p.x, p.y, p.z).project(camera); ld.hidden = lv.z > 1; ld.style.left = ((lv.x + 1) / 2 * W) + 'px'; ld.style.top = ((1 - lv.y) / 2 * H) + 'px'; } else ld.hidden = true; }
   updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray && occ !== 'silhouette');
   knight.setSilhouette(state === 'play' && !P.ghost && !G.noXray && occ !== 'cutout');

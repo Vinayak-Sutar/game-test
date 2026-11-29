@@ -3,7 +3,7 @@
 export function createInput(app) {
   const I = {
     keys: {}, pressed: new Set(), mouse: { x: 0, y: 0, in: false, l: false, r: false, mid: false, mdx: 0, mdy: 0, mClick: false, ldx: 0, ldy: 0 }, wheel: 0, pinch: 0,
-    touch: false, rot: false, move: { x: 0, y: 0 }, aimStick: { x: 0, y: 0, on: false, drag: false }, aimRelease: false, aimTap: false, dashPress: false, gp: null,
+    touch: false, rot: false, tpp: false, look: { dx: 0, dy: 0 }, aimPress: false, move: { x: 0, y: 0 }, aimStick: { x: 0, y: 0, on: false, drag: false }, aimRelease: false, aimTap: false, dashPress: false, gp: null,
   };
   const toApp = (x, y) => (I.rot ? [y, innerWidth - x] : [x, y]);
   I.toApp = toApp;
@@ -53,6 +53,16 @@ export function createInput(app) {
   stick($('#lzone'), $('#lstick i'), 56, (x, y) => { I.move.x = x; I.move.y = y; }, () => { I.move.x = I.move.y = 0; }, true);
   stick($('#aim'), $('#aim i'), 60, (x, y, start, mag) => { I.aimStick.on = true; if (start) { I.aimStick.drag = false; I.aimStick.held = false; I.aimStick.ey = 0; I.aimStick.t0 = performance.now(); } else if (I.aimStick.held) { I.aimStick.ey = -y; } else if (mag > 0.22) { I.aimStick.drag = true; I.aimStick.x = x; I.aimStick.y = y; } },
     () => { I.aimRelease = true; I.aimTap = !I.aimStick.drag && !I.aimStick.held; I.aimStick.on = false; I.aimStick.drag = false; I.aimStick.held = false; }, false);
+  // third person on touch (CoD Mobile style): drag anywhere on the right side to look; the bow button draws while
+  // held and turns the camera while dragged. Both feed I.look (app pixels); main applies them only in third person.
+  { const z = $('#lookZone'); let lid = null, lx = 0, ly = 0;
+    z.addEventListener('pointerdown', e => { e.preventDefault(); setTouch(true); if (lid !== null) return; lid = e.pointerId; try { z.setPointerCapture(lid); } catch (_) {} [lx, ly] = toApp(e.clientX, e.clientY); });
+    z.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; const [x, y] = toApp(e.clientX, e.clientY); I.look.dx += x - lx; I.look.dy += y - ly; lx = x; ly = y; });
+    const up = e => { if (e.pointerId === lid) lid = null; }; z.addEventListener('pointerup', up); z.addEventListener('pointercancel', up); }
+  { const z = $('#aim'); let lid = null, lx = 0, ly = 0;
+    z.addEventListener('pointerdown', e => { lid = e.pointerId; [lx, ly] = toApp(e.clientX, e.clientY); I.aimPress = true; });
+    z.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; const [x, y] = toApp(e.clientX, e.clientY); if (I.tpp) { I.look.dx += x - lx; I.look.dy += y - ly; } lx = x; ly = y; });
+    const up = e => { if (e.pointerId === lid) lid = null; }; z.addEventListener('pointerup', up); z.addEventListener('pointercancel', up); }
   { const b = $('#dashB'); b.addEventListener('pointerdown', e => { e.preventDefault(); I.dashPress = true; I.dashHeld = true; try { b.setPointerCapture(e.pointerId); } catch (_) {} }); const up = () => { I.dashHeld = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }   // tap = dash, hold = sprint
   $('#jumpB').addEventListener('pointerdown', e => { e.preventDefault(); I.jumpPress = true; });
   $('#sheB').addEventListener('pointerdown', e => { e.preventDefault(); I.sheathePress = true; });
@@ -69,7 +79,7 @@ export function createInput(app) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
   };
-  I.endFrame = () => { I.lockPress = false; I.mouse.ldx = I.mouse.ldy = 0; I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
+  I.endFrame = () => { I.look.dx = I.look.dy = 0; I.aimPress = false; I.lockPress = false; I.mouse.ldx = I.mouse.ldy = 0; I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
   I.down = k => !!I.keys[k];
   I.hit = k => I.pressed.has(k);
   I.setTouch = setTouch;
