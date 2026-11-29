@@ -46,7 +46,7 @@ export function xray(mat) {
 
 // called once per frame with the Knight's chest position
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), sz = new THREE.Vector2();
-export function updXray(renderer, camera, x, y, z, on) {
+export function updXray(renderer, camera, x, y, z, on, third) {
   XR.on.value = on ? 1 : 0; if (!on) return;
   renderer.getDrawingBufferSize(sz);
   v.set(x, y + 1.1, z).project(camera);
@@ -55,5 +55,10 @@ export function updXray(renderer, camera, x, y, z, on) {
   v2.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(1.6).add(v.set(x, y + 1.1, z)).project(camera);
   v.set(x, y + 1.1, z).project(camera);
   XR.r.value = Math.max(40, Math.hypot((v2.x - v.x) * 0.5 * sz.x, (v2.y - v.y) * 0.5 * sz.y));
+  if (third) {   // third person: one soft circle over both the Knight and the crosshair (screen centre), so leaves and
+    // branches between the camera and either are thinned out and the aim line of sight stays open
+    const cx = sz.x / 2, cy = sz.y / 2, p = XR.p.value, half = Math.hypot(cx - p.x, cy - p.y) / 2;
+    p.set((p.x + cx) / 2, (p.y + cy) / 2); XR.r.value = half + XR.r.value * 0.85;
+  }
   XR.feet.value = y + 0.45;
 }

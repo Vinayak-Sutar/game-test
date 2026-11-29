@@ -204,11 +204,15 @@ function crossAim(out, cone) {
   if (lk) { out.aim = { x: lk.x, z: lk.z }; out.aimTarget = { ref: lk, x: lk.x, z: lk.z }; return; }
   camera.getWorldDirection(xd); const fy = Math.atan2(xd.x, xd.z), o = camera.position, sy = P.y + 1.38; let hit = null;
   for (let t = 1; t < 40; t += 0.4) { const x = o.x + xd.x * t, y = o.y + xd.y * t, z = o.z + xd.z * t; if (y <= world.heightAt(x, z)) { hit = { x, y, z }; break; } }
-  let elev = 0; const d = hit ? Math.hypot(hit.x - P.x, hit.z - P.z) : 99, near = hit && d < 9 && d > 0.3;
-  if (near) { const k = d < 6 ? 1 : 1 - (d - 6) / 3; elev = Math.atan2(hit.y - sy, d) * k; out.aim = { x: hit.x, z: hit.z }; }
-  else out.aim = { x: P.x + Math.sin(fy) * 20, z: P.z + Math.cos(fy) * 20 };
-  const up = Math.asin(clamp(xd.y, -1, 1)); if (up > -0.1) elev = Math.max(elev, (up + 0.1) * 2.6);
-  if (Math.abs(elev) < 0.15) { const mg = G.aim.magnet(fy, cone); if (mg) { out.aim = { x: mg.x, z: mg.z }; out.aimTarget = mg; elev = 0; } }   // aiming level: assist pulls onto a target near the crosshair
+  // the point under the crosshair (ground hit, else 30 m out): aiming at it from the Knight makes the shot converge on the
+  // crosshair even though the camera sits over his shoulder
+  const pt = hit || { x: o.x + xd.x * 30, y: o.y + xd.y * 30, z: o.z + xd.z * 30 }, sx = Math.sin(fy), sz = Math.cos(fy);
+  const ahead = (pt.x - P.x) * sx + (pt.z - P.z) * sz, d = Math.hypot(pt.x - P.x, pt.z - P.z); let elev = 0;
+  if (ahead < 0.5) { out.aim = { x: P.x + sx * 2, z: P.z + sz * 2 }; if (hit) elev = Math.atan2(hit.y - sy, 0.6); }   // looking straight down by the feet
+  else { out.aim = { x: pt.x, z: pt.z }; if (hit && d < 9) { const k = d < 6 ? 1 : 1 - (d - 6) / 3; elev = Math.atan2(hit.y - sy, d) * k; } }
+  const up = Math.asin(clamp(xd.y, -1, 1)); if (up > -0.04) elev = Math.max(elev, (up + 0.04) * 2.6);   // above the horizon: raise into a lob
+  readIntent.tppLob = elev > 0.03;
+  if (Math.abs(elev) < 0.15) { const mg = G.aim.magnet(Math.atan2(out.aim.x - P.x, out.aim.z - P.z), cone); if (mg) { out.aim = { x: mg.x, z: mg.z }; out.aimTarget = mg; elev = 0; } }   // aiming level: assist pulls onto a target near the crosshair
   out.elev = clamp(elev, ELEV_MIN, ELEV_MAX);
 }
 // ---- lock-on (Q, middle-click, gamepad R3, touch Lock): the camera frames you and the target, the Knight faces
@@ -245,13 +249,19 @@ function setView(m, quiet) {
 function updCamera(dt) {
   if (viewMode !== (S.camMode || 'iso')) setView(S.camMode || 'iso', viewMode === null);
   const third = viewMode === 'third' && state === 'play', top = viewMode === 'top' && state === 'play';
-  const yaw = third ? TP.yaw : S.yaw * Math.PI / 180, pitch = third ? TP.pitch : top ? 80 * Math.PI / 180 : S.pitch * Math.PI / 180;
+  const yaw = third ? TP.yaw : S.yaw * Math.PI / 180, pitch = third ? TP.pitch - 0.08 * tpAds : top ? 80 * Math.PI / 180 : S.pitch * Math.PI / 180;
   camYawNow = yaw;
   let tx = P.x, tz = P.z, ty = P.y + (third ? 1.6 : 0.8);
+  // third person: the Knight sits left of the crosshair (over the right shoulder). Drawing the bow = aim down sights:
+  // the camera moves in close and further out over the shoulder, a little higher, the lens narrows (and a touch
+  // more at full draw), so his body, arms and bow stay in the lower left and never cover the crosshair.
+  tpAds = damp(tpAds, third && P.drawing ? 1 : 0, P.drawing ? 11 : 7, dt);
   if (third) {
+    const lookDn = clamp((TP.pitch - 0.35) / 0.7, 0, 1);   // aiming down at the ground nearby: swing further out so he doesn't cover it
+    ty = P.y + 1.72 + 0.12 * tpAds; const shoulder = 0.95 + (0.25 + 0.6 * lookDn) * tpAds;
     const lk = LOCK.ref;
     if (lk) { const want = Math.atan2(P.x - lk.x, P.z - lk.z); TP.yaw += angDiff(want, TP.yaw) * (1 - Math.exp(-6 * dt)); TP.pitch = damp(TP.pitch, 0.3, 4, dt); const lkK = Math.min(0.28, 1.2 / Math.max(0.5, Math.hypot(lk.x - P.x, lk.z - P.z))); tx = lerp(P.x, lk.x, lkK); tz = lerp(P.z, lk.z, lkK); }   // lean the frame toward the target, at most 1.2 m
-    tx += Math.cos(yaw) * 0.55; tz -= Math.sin(yaw) * 0.55;   // over the right shoulder
+    tx += Math.cos(yaw) * shoulder; tz -= Math.sin(yaw) * shoulder;   // over the right shoulder
   }
   if (state === 'menu') { orbit += dt * 0.05; tx = 80 + Math.sin(orbit) * 6; tz = 108 + Math.cos(orbit) * 4; ty = 3; }
   else if (G.bosses.active && !G.bosses.active.dead) { const b = G.bosses.active; tx = lerp(P.x, b.x, 0.32); tz = lerp(P.z, b.z, 0.32); }   // frame the duel
@@ -278,9 +288,8 @@ function updCamera(dt) {
       if (lv.z < -0.5) { const t = Math.max(Math.abs(lv.y), Math.abs(lv.x) / camera.aspect) / -lv.z, r = t / (0.8 * Math.tan(camera.fov * Math.PI / 360)); wantD = clamp(distK * r, 1, 1.9); } }
     distK = damp(distK, Math.max(1, wantD), dr ? 3 : 2.2, dt); }
   armK = damp(armK, G.armouryOpen && state === 'play' ? 1 : 0, 4, dt);
-  tpAds = damp(tpAds, third && P.drawing ? 1 : 0, 8, dt);   // drawing in third person: the camera tightens over the shoulder
-  const d = third ? TP.dist * (1 - 0.2 * tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK * (1 - 0.68 * armK);
-  camera.fov = third ? 55 - 7 * tpAds : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
+  const d = third ? lerp(TP.dist, Math.min(TP.dist, 2.9), tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * (G.bosses.active && !G.bosses.active.dead ? 1.18 : 1)) * distK * (1 - 0.68 * armK);
+  camera.fov = third ? 55 - tpAds * (8 + 4 * (P.drawing ? P.draw : 0)) : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
   camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; camera.position.z += (Math.random() - 0.5) * sh;
@@ -557,10 +566,12 @@ function frame(now) {
   { const panels = !$('#map').hidden || !$('#dev').hidden || !$('#spawnMenu').hidden || G.armouryOpen;
     const wantPL = viewMode === 'third' && state === 'play' && !input.touch && !panels;
     if (!wantPL && input.pointerLocked()) input.lockPointer(false);
-    $('#xhair').hidden = !(viewMode === 'third' && state === 'play' && !LOCK.ref && !panels);
+    const xh = $('#xhair'); xh.hidden = !(viewMode === 'third' && state === 'play' && !LOCK.ref && !panels);
+    if (!xh.hidden) { const dr = P.drawing, s = dr ? 3 + 15 * (1 - P.draw) : 9; xh.style.setProperty('--s', s.toFixed(1) + 'px');   // bloom: wide at the start of a draw, tight at full draw
+      xh.classList.toggle('full', dr && P.draw >= 1); xh.classList.toggle('perfect', dr && P.draw >= 1 && P.fullT <= 0.2); xh.classList.toggle('lob', !!(dr && readIntent.tppLob)); }
     input.tpp = viewMode === 'third' && state === 'play'; if (document.body.classList.contains('tpp') !== input.tpp) document.body.classList.toggle('tpp', input.tpp);
     const ld = $('#lockDot'); if (LOCK.ref && state === 'play') { const p = lockPoint(LOCK.ref); lv.set(p.x, p.y, p.z).project(camera); ld.hidden = lv.z > 1; ld.style.left = ((lv.x + 1) / 2 * W) + 'px'; ld.style.top = ((1 - lv.y) / 2 * H) + 'px'; } else ld.hidden = true; }
-  updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray && occ !== 'silhouette');
+  updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray && (occ !== 'silhouette' || viewMode === 'third'), viewMode === 'third' && state === 'play');
   knight.setSilhouette(state === 'play' && !P.ghost && !G.noXray && occ !== 'cutout');
   if (TIERS[tierName].post) post.composer.render(rdt); else renderer.render(scene, camera);
   input.endFrame();
