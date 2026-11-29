@@ -10,18 +10,25 @@ export const ELEM = [
   { k: 'spore', name: 'Spore', col: '#9be36b' }, { k: 'glow', name: 'Glow', col: '#ffe27a' },
 ];
 
-function capeTexture(th) {
+function capeTexture(th) {   // returns { map, emi }: the cloth, and (for a singed theme) the glowing burnt hem
   const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d');
+  const e = document.createElement('canvas'); e.width = 128; e.height = 256; const ge = e.getContext('2d'); ge.fillStyle = '#000'; ge.fillRect(0, 0, 128, 256);
   const base = new THREE.Color((th && th.cloth) || '#6e1a20'), dk = base.clone().multiplyScalar(0.55), md = base.clone().multiplyScalar(0.85);
   const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#' + dk.getHexString()); gr.addColorStop(0.5, '#' + base.getHexString()); gr.addColorStop(1, '#' + md.getHexString());
   g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 9; i++) { const x = 8 + i * 14 + Math.random() * 4; const fg = g.createLinearGradient(x - 6, 0, x + 6, 0); fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(0.5, 'rgba(0,0,0,.22)'); fg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = fg; g.fillRect(x - 6, 0, 12, 256); }
+  for (let i = 0; i < 9; i++) { const x = 8 + i * 14 + Math.random() * 4; const fg = g.createLinearGradient(x - 6, 0, x + 6, 0); fg.addColorStop(0, 'rgba(0,0,0,0)'); fg.addColorStop(0.5, 'rgba(0,0,0,.22)'); fg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = fg; g.fillRect(x - 6, 0, 12, 256); }
   for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,220,200' : '0,0,0'},.05)`; g.fillRect(Math.random() * 128, Math.random() * 256, 1, 2); }
-  g.fillStyle = (th && th.trim) || '#b8873a'; g.fillRect(0, 214, 128, 5); g.fillStyle = (th && th.aura) || 'rgba(255,140,60,.5)'; g.globalAlpha = 0.5; g.fillRect(0, 219, 128, 2); g.globalAlpha = 1;
+  const depth = []; for (let x = 0; x < 128; x += 3) depth.push(8 + Math.random() * 26 * (0.4 + 0.6 * Math.abs(Math.sin(x * 0.11))));
+  if (th && th.singed) {   // burnt hem: charred band above the tatters, an ember rim right at the torn edge (also in the glow map)
+    for (let x = 0, i = 0; x < 128; x += 3, i++) { const y = 256 - depth[i];
+      const ch = g.createLinearGradient(0, y - 46, 0, y); ch.addColorStop(0, 'rgba(10,8,8,0)'); ch.addColorStop(1, 'rgba(10,8,8,.85)'); g.fillStyle = ch; g.fillRect(x, y - 46, 3, 46);
+      for (const [cx, a] of [[g, 1], [ge, 1]]) { const em = cx.createLinearGradient(0, y - 12, 0, y); em.addColorStop(0, 'rgba(255,110,40,0)'); em.addColorStop(1, `rgba(255,${120 + Math.random() * 60 | 0},50,${a})`); cx.fillStyle = em; cx.fillRect(x, y - 12, 3, 12); } }
+  } else { g.fillStyle = (th && th.trim) || '#b8873a'; g.fillRect(0, 214, 128, 5); g.fillStyle = (th && th.aura) || 'rgba(255,140,60,.5)'; g.globalAlpha = 0.5; g.fillRect(0, 219, 128, 2); g.globalAlpha = 1; }
   // tattered hem → alpha
   g.globalCompositeOperation = 'destination-out';
-  for (let x = 0; x < 128; x += 3) { const d = 8 + Math.random() * 26 * (0.4 + 0.6 * Math.abs(Math.sin(x * 0.11))); g.fillRect(x, 256 - d, 3 + Math.random() * 2, d); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  for (let x = 0, i = 0; x < 128; x += 3, i++) g.fillRect(x, 256 - depth[i], 3 + Math.random() * 2, depth[i]);
+  const mk = cv => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  return { map: mk(c), emi: mk(e) };
 }
 
 // Full-body strike poses. Each swing = coil (anticipation) → hit (strike end) → follow (overshoot), then back to idle.
@@ -132,9 +139,9 @@ export function buildKnight() {
   for (const r of [0, 2.1, 4.2]) { const f = mesh(new THREE.PlaneGeometry(0.035, 0.12), mats.tip, arrow, Math.cos(r) * 0.02, Math.sin(r) * 0.02, 0.08); f.rotation.set(Math.PI / 2, 0, r); f.castShadow = false; }
 
   // cape cloth: 7 x 10 verlet grid
-  const CW = 7, CH = 10, seg = 0.105, cape = [];
-  const capeGeo = new THREE.PlaneGeometry(0.5, 1, CW - 1, CH - 1);
-  const capeMat = new THREE.MeshStandardMaterial({ map: capeTexture(), side: THREE.DoubleSide, roughness: 0.9, alphaTest: 0.5 });
+  const CW = 7, CH = 12, seg = 0.1, cape = [];
+  const CWID = 0.62, capeGeo = new THREE.PlaneGeometry(CWID, 1, CW - 1, CH - 1);   // shoulder to shoulder, behind the pauldrons
+  const capeTex0 = capeTexture(), capeMat = new THREE.MeshStandardMaterial({ map: capeTex0.map, emissiveMap: capeTex0.emi, emissive: '#ffffff', emissiveIntensity: 1.6, envMapIntensity: 0.3, side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.5 });   // matte cloth: no sky sheen
   const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false;
   all.push(capeMat);
 
@@ -164,7 +171,7 @@ export function buildKnight() {
     P.needsUpdate = true; A.needsUpdate = true; trailGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
   }
   const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
-  const anchorLocal = Array.from({ length: CW }, (_, i) => new THREE.Vector3(lerp(-0.22, 0.22, i / (CW - 1)), 0.5, -0.2));
+  const anchorLocal = Array.from({ length: CW }, (_, i) => new THREE.Vector3(lerp(-CWID / 2, CWID / 2, i / (CW - 1)), 0.54, -0.25));
 
   function initCape() {
     cape.length = 0; torso.updateWorldMatrix(true, false);
@@ -192,15 +199,15 @@ export function buildKnight() {
         const sat = (a, b, rest) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-6, f = (d - rest) / d; const wa = a.pin ? 0 : 0.5, wb = 0.5 + (a.pin ? 0.5 : 0); if (!a.fixed) { a.x += dx * f * wa; a.y += dy * f * wa; a.z += dz * f * wa; } b.x -= dx * f * wb; b.y -= dy * f * wb; b.z -= dz * f * wb; };
         for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
           const k = j * CW + i, p = cape[k]; p.fixed = j === 0; p.pin = j === 0;
-          if (i < CW - 1 && j > 0) sat(p, cape[k + 1], 0.5 / (CW - 1));
+          if (i < CW - 1 && j > 0) sat(p, cape[k + 1], CWID / (CW - 1));
           if (j < CH - 1) sat(p, cape[k + CW], seg);
-          if (j < CH - 1 && i < CW - 1) sat(p, cape[k + CW + 1], Math.hypot(seg, 0.5 / (CW - 1)));
+          if (j < CH - 1 && i < CW - 1) sat(p, cape[k + CW + 1], Math.hypot(seg, CWID / (CW - 1)));
         }
         // keep the cloth behind the body and off the ground
         for (let k = CW; k < cape.length; k++) {
           const p = cape[k], lx = p.x - ox, lz = p.z - oz, fwd = lx * fx + lz * fz, side = lx * fz - lz * fx, hy = p.y - oy;
           const limit = -0.2 - Math.max(0, 0.9 - hy) * 0.12;
-          if (!rolling && fwd > limit && Math.abs(side) < 0.34) { const push = limit - fwd; p.x += fx * push; p.z += fz * push; }
+          if (!rolling && fwd > limit && Math.abs(side) < 0.4) { const push = limit - fwd; p.x += fx * push; p.z += fz * push; }
           const gy = oy + 0.04; if (p.y < gy) p.y = gy;
         }
       }
@@ -729,7 +736,7 @@ export function buildKnight() {
     let built = false;
     for (const k of SLOT_KEYS) { const want = nl[k] || look[k] || DEFAULT_LOOK[k]; if (want !== look[k] || !slotBoxes[k]) { look[k] = want; buildSlot(k, want); built = true; } }
     const th = nl.theme || look.theme || DEFAULT_LOOK.theme;
-    if (th !== look.theme) { look.theme = th; const T2 = applyTheme(mats, th); S.aura = T2.aura; capeMat.map = capeTexture(T2); capeMat.needsUpdate = true; for (const G2 of ghosts) G2.gm.color.set(T2.aura); }
+    if (th !== look.theme) { look.theme = th; const T2 = applyTheme(mats, th); S.aura = T2.aura; { const ct = capeTexture(T2); capeMat.map = ct.map; capeMat.emissiveMap = ct.emi; } capeMat.needsUpdate = true; for (const G2 of ghosts) G2.gm.color.set(T2.aura); }
     if (built) { addTwins(); rebuildGhosts(); for (const m of Object.values(mats)) { /* keep ghost-mode transparency in sync */ } }
     return { ...look };
   }

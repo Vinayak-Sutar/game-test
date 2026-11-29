@@ -2,7 +2,7 @@
 // saved on this device. Opens from the main menu and the HUD; while open the camera frames the Knight.
 import { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS } from '../actors/armour.js';
 
-const KEY = 'tg_look_v2';
+const KEY = 'tg_look_v3';   // v3: the Ashen Warden set became the default
 export function loadLook() { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o === 'object') return { ...DEFAULT_LOOK, ...o }; } catch (_) {} return { ...DEFAULT_LOOK }; }
 function saveLook(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (_) {} }
 

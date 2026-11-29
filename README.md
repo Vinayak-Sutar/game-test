@@ -33,6 +33,8 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: fire into a spore cloud) · Ember + Glow = **Flare** (stuns) · hit a frozen foe = **Shatter**.
 
 ## The Knight: armour and look
+**Default: the Ashen Warden set** (after the Ashen Warden outfit in Ashfall): blackened plate cracked by an inner fire. A closed flat-topped great helm with a cross visor, an ember stripe up the brow and a layered gorget; a broad cuirass with glowing ember cracks and laminated waist plates; spiked pauldrons; heavy gauntlets with finned elbows and flared cuffs; greaves with big knee cops; a plate tasset in front and a long ash-coloured cloak whose torn hem smoulders. Ember orange is the one accent (eyes, cracks, dash afterimages). Theme *Ashen Warden*; the pieces mix freely with the others.
+
 Modular, Indian-inspired armour (design notes in `docs/CHARACTER.md`). Open the **Armoury** from the main menu, the HUD (*Armour*) or **I**:
 pick the **head** (Warden Helm, Garuda Helm, Ascetic Hood, Kula Khud), **body** (Banner Knight, Wolf Mantle, Ascetic Wraps, Sun Kavach), **arms** (Plate Gauntlets, Wrapped Bracers, Dastana), **legs** (Plate Greaves, War Trousers, Tasset Legs), **weapon** (Tulwar, Khanda, Longsword, Gada), **bow** (Longbow, Recurve, Greatbow; carried on the back) and a **theme** (Ashen Steel, Damascus Indigo, Chola Bronze, Kali Black Iron, Ascetic Ivory, Yaksha Verdigris). The theme's aura colour drives the eyes, gems, dash afterimages and dash streak. The look is saved on this device.
 

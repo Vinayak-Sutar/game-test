@@ -23,6 +23,21 @@ const foot = () => merge([T(sabatonGeo(), 0, -0.035, 0.05), T(new THREE.ConeGeom
 const torsoShell = (sz = 0.8) => T(lathe([[0.2, -0.05], [0.25, 0.08], [0.3, 0.3], [0.315, 0.4], [0.28, 0.52], [0.18, 0.6], [0.11, 0.64]], 18), 0, 0, 0, 0, 0, 0, 1, 1, sz);
 const gorget = () => new THREE.CylinderGeometry(0.15, 0.235, 0.11, 18);
 
+// ---- Ashen Warden helpers (after Ashfall's Ashen Warden: blackened plate cracked by an inner fire) ----
+const WARDEN_SHELL = [[0.21, -0.05], [0.27, 0.08], [0.325, 0.28], [0.34, 0.4], [0.305, 0.52], [0.2, 0.6], [0.12, 0.645]], WARDEN_Z = 0.82;
+const shellR = y => { const P = WARDEN_SHELL; for (let i = 1; i < P.length; i++) if (y <= P[i][1]) { const [r0, y0] = P[i - 1], [r1, y1] = P[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); } return P[P.length - 1][0]; };
+// a glowing crack laid on the front of the cuirass: a polyline of thin ember bars that follow the curved surface
+function crackGeo(pts) {
+  const list = [], onShell = (x, y) => WARDEN_Z * Math.sqrt(Math.max(0, shellR(y) ** 2 - x * x));
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2, my = (y0 + y1) / 2, L = Math.hypot(x1 - x0, y1 - y0);
+    list.push(T(new THREE.BoxGeometry(0.013, L + 0.01, 0.012), mx, my, onShell(mx, my) + 0.002, 0, Math.atan2(mx, onShell(mx, my)) * 0.9, Math.atan2(x0 - x1, y1 - y0)));
+  }
+  return merge(list);
+}
+// a laminated plate band (open arc of a cone) centred on the front; arc = radians covered
+const band = (rTop, rBot, h, arc = Math.PI * 2, seg = 20) => new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, true, -arc / 2, arc);
+
 // a hanging cloth panel on a hinge at the belt; knight.js swings it with the legs (no clipping through thighs)
 function flap(c, side, w, h, mat, trim) {
   const g = new THREE.Group(); g.position.set(0, 0.02, side === 'front' ? 0.215 : -0.205); g.userData.flap = side; c.at('hips').add(g);
@@ -33,6 +48,7 @@ function flap(c, side, w, h, mat, trim) {
 
 // ---------------------------------------------------------------- themes (weathered, muted; one aura accent)
 export const THEMES = {
+  warden:    { name: 'Ashen Warden', metal: '#4a474e', dark: '#1c1a1f', trim: '#8a868e', cloth: '#4a3527', leather: '#2a211c', blade: '#bfc2ca', aura: '#ff8a3a', singed: true },
   ashen:     { name: 'Ashen Steel', metal: '#7e828a', dark: '#24262b', trim: '#a68c58', cloth: '#454b5a', leather: '#3a2f27', blade: '#c9ccd2', aura: '#5fe0d0' },
   indigo:    { name: 'Damascus Indigo', metal: '#8a92a0', dark: '#20242b', trim: '#b8924a', cloth: '#283563', leather: '#3a2a22', blade: '#cfd6e0', aura: '#47d6ff' },
   bronze:    { name: 'Chola Bronze', metal: '#8c6a48', dark: '#2a2119', trim: '#c9a35e', cloth: '#6b2a2a', leather: '#3a2a1e', blade: '#d2c8b8', aura: '#ffad4a' },
@@ -46,6 +62,19 @@ export const THEMES = {
 // 'armUpL' | 'armLoL' | 'thighR' | 'shinR' | 'footR' | 'thighL' | …); c.mesh(geo, mat, parent, x, y, z); c.m = materials.
 export const SLOTS = {
   head: { name: 'Head', variants: {
+    ashhelm: { name: 'Ashen Great Helm', build(c) {   // closed flat-topped bucket, cross visor, ember stripe up the brow, breaths, layered gorget
+      const h = c.at('head'), m = c.m;
+      c.mesh(lathe([[0, -0.01], [0.158, -0.01], [0.174, 0.05], [0.182, 0.2], [0.178, 0.32], [0.158, 0.382], [0.085, 0.406], [0, 0.41]], 20), m.iron, h).scale.z = 1.1;
+      c.mesh(band(0.184, 0.184, 0.04, Math.PI * 2, 20), m.trim, h, 0, 0.012, 0).scale.z = 1.1;                       // rim band
+      c.mesh(merge([T(new THREE.BoxGeometry(0.27, 0.028, 0.05), 0, 0.236, 0.18), T(new THREE.BoxGeometry(0.03, 0.13, 0.05), 0, 0.158, 0.192)]), m.dark, h);   // cross visor
+      c.mesh(new THREE.BoxGeometry(0.28, 0.034, 0.045), m.trim, h, 0, 0.268, 0.178).rotation.x = -0.12;                 // brow ridge over the slit
+      c.mesh(new THREE.BoxGeometry(0.03, 0.036, 0.37), m.iron, h, 0, 0.404, 0);                                        // crown ridge
+      c.mesh(new THREE.BoxGeometry(0.018, 0.115, 0.02), m.ember, h, 0, 0.34, 0.184).rotation.x = -0.32;                 // ember stripe up the brow
+      c.mesh(merge([0, 1, 2].flatMap(i => [0, 1].map(j => T(new THREE.SphereGeometry(0.011, 6, 4), 0.075 + i * 0.026, 0.13 + j * 0.03, 0.172 - i * 0.022)))), m.dark, h);   // breaths
+      c.mesh(new THREE.CylinderGeometry(0.16, 0.25, 0.12, 18), m.iron, h, 0, -0.035, 0);                                // gorget
+      c.mesh(band(0.235, 0.29, 0.06, Math.PI * 2, 18), m.dark, h, 0, -0.1, 0);
+      for (const s of [-1, 1]) c.mesh(new THREE.SphereGeometry(0.017, 8, 6), m.eye, h, s * 0.058, 0.236, 0.168);
+    } },
     warden: { name: 'Warden Helm', build(c) {   // great helm: tall bucket, cross-slit visor, crest ridge
       const h = c.at('head'), m = c.m;
       c.mesh(lathe([[0, -0.0], [0.15, 0.0], [0.168, 0.06], [0.176, 0.2], [0.168, 0.3], [0.13, 0.375], [0.06, 0.41], [0, 0.415]]), m.iron, h).scale.z = 1.08;
@@ -82,6 +111,30 @@ export const SLOTS = {
     } },
   } },
   body: { name: 'Body', variants: {
+    ashplate: { name: 'Ashen Plate', cape: true, build(c) {   // broad blackened cuirass cracked by ember, laminated waist, spiked pauldrons, long cloak
+      const t = c.at('torso'), hp = c.at('hips'), m = c.m;
+      c.mesh(T(lathe(WARDEN_SHELL, 20), 0, 0, 0, 0, 0, 0, 1, 1, WARDEN_Z), m.iron, t);
+      c.mesh(new THREE.BoxGeometry(0.03, 0.34, 0.03), m.iron, t, 0, 0.34, WARDEN_Z * 0.335).rotation.x = 0.06;            // keel ridge
+      // ember cracks: one long fracture from the left breast down past the keel, branching; a short one on the right
+      c.mesh(merge([crackGeo([[-0.15, 0.56], [-0.11, 0.5], [-0.125, 0.455], [-0.06, 0.41], [-0.075, 0.36], [-0.02, 0.31], [0.04, 0.27], [0.025, 0.215]]),
+        crackGeo([[-0.06, 0.41], [-0.13, 0.37], [-0.16, 0.32]]), crackGeo([[-0.02, 0.31], [-0.055, 0.25]]),
+        crackGeo([[0.17, 0.52], [0.13, 0.475], [0.15, 0.43], [0.115, 0.395]]), crackGeo([[0.19, 0.27], [0.15, 0.245], [0.165, 0.215]])]), m.ember, t);
+      // laminated lower torso (the plackart lames) and the faulds over the hips
+      c.mesh(merge([0.2, 0.15, 0.1].map(y => T(band(shellR(y) + 0.008, shellR(y - 0.02) + 0.012, 0.022, Math.PI * 1.2), 0, y, 0, 0, 0, 0, 1, 1, WARDEN_Z + 0.01))), m.dark, t);
+      c.mesh(merge([T(band(0.25, 0.27, 0.075, Math.PI * 1.25), 0, -0.07, 0), T(band(0.265, 0.29, 0.07, Math.PI * 1.25), 0, -0.13, 0)]), m.iron, hp).scale.z = 0.92;
+      c.mesh(merge([T(band(0.272, 0.272, 0.014, Math.PI * 1.25), 0, -0.108, 0), T(band(0.292, 0.292, 0.014, Math.PI * 1.25), 0, -0.166, 0)]), m.trim, hp).scale.z = 0.92;
+      // spiked pauldrons over the shoulder joint (±0.33, 0.47): a dome over two lames, worn-steel lips, two tall spikes
+      c.mesh(merge([-1, 1].flatMap(sd => [
+        T(new THREE.SphereGeometry(0.175, 16, 10, 0, Math.PI * 2, 0, 1.3), sd * 0.345, 0.5, 0, 0, 0, -sd * 0.4, 1.12, 0.95, 1.2),
+        T(band(0.172, 0.186, 0.062), sd * 0.382, 0.405, 0, 0, 0, -sd * 0.46, 1, 1, 1.16),
+        T(band(0.162, 0.176, 0.056), sd * 0.41, 0.343, 0, 0, 0, -sd * 0.52, 1, 1, 1.12)])), m.iron, t);
+      c.mesh(merge([-1, 1].flatMap(sd => [T(band(0.188, 0.188, 0.013), sd * 0.395, 0.376, 0, 0, 0, -sd * 0.46, 1, 1, 1.16), T(band(0.178, 0.178, 0.013), sd * 0.423, 0.317, 0, 0, 0, -sd * 0.52, 1, 1, 1.12)])), m.trim, t);
+      c.mesh(merge([-1, 1].flatMap(sd => [-1, 1].map(k => T(new THREE.ConeGeometry(0.036, 0.25, 6), sd * 0.4, 0.69, k * 0.07, k * 0.12, 0, -sd * 0.5)))), m.trim, t);
+      // belt with a buckle, and a black cloth fall in front (the cloak covers the back)
+      c.mesh(new THREE.TorusGeometry(0.235, 0.034, 8, 22), m.leather, t, 0, 0.035, 0).rotation.x = Math.PI / 2;
+      c.mesh(new RoundedBoxGeometry(0.075, 0.06, 0.03, 2, 0.008), m.trim, t, 0, 0.035, 0.235);
+      const fl = flap(c, 'front', 0.25, 0.36, m.iron, m.trim); c.mesh(new THREE.BoxGeometry(0.025, 0.3, 0.03), m.iron, fl, 0, -0.17, 0.012);   // plate tasset with a centre ridge
+    } },
     knight: { name: 'Banner Knight', build(c) {   // plate cuirass, broad pauldrons, long tabard front and back
       const t = c.at('torso'), m = c.m;
       c.mesh(torsoShell(), m.iron, t);
@@ -118,6 +171,18 @@ export const SLOTS = {
     } },
   } },
   arms: { name: 'Arms', variants: {
+    ashgauntlets: { name: 'Ashen Gauntlets', build(c) {   // heavy rerebrace, finned couter, broad vambrace, flared cuff, knuckled plate hand
+      const m = c.m;
+      for (const i of [0, 1]) {
+        const u = c.at(i ? 'armUpL' : 'armUpR'), f = c.at(i ? 'armLoL' : 'armLoR');
+        c.mesh(new THREE.CapsuleGeometry(0.075, 0.2, 4, 8), m.mail, u, 0, -0.16, 0);
+        c.mesh(merge([T(new THREE.CylinderGeometry(0.102, 0.094, 0.2, 10), 0, -0.13, 0), T(band(0.106, 0.106, 0.016, Math.PI * 2, 10), 0, -0.035, 0)]), m.iron, u);
+        c.mesh(merge([T(new THREE.SphereGeometry(0.088, 10, 8), 0, 0.01, -0.01), T(new THREE.ConeGeometry(0.05, 0.16, 4), 0, 0.02, -0.085, -Math.PI * 0.62, 0, 0, 1, 1, 0.5),
+          T(new THREE.CylinderGeometry(0.092, 0.076, 0.22, 10), 0, -0.12, 0), T(new THREE.CylinderGeometry(0.074, 0.112, 0.11, 12, 1, true), 0, -0.255, 0),
+          T(new RoundedBoxGeometry(0.105, 0.125, 0.115, 2, 0.026), 0, -0.33, 0)]), m.iron, f);
+        c.mesh(merge([T(band(0.114, 0.114, 0.014, Math.PI * 2, 12), 0, -0.31, 0), T(new THREE.BoxGeometry(0.11, 0.024, 0.03), 0, -0.36, 0.05)]), m.trim, f);
+      }
+    } },
     gauntlet: { name: 'Plate Gauntlets', build(c) {   // rerebrace, couter, vambrace with a flared cuff, plate hand
       const m = c.m;
       for (const i of [0, 1]) {
@@ -147,6 +212,19 @@ export const SLOTS = {
     } },
   } },
   legs: { name: 'Legs', variants: {
+    ashgreaves: { name: 'Ashen Greaves', build(c) {   // cuisses, big knee cops with side fans, ridged greaves, laminated sabatons
+      const m = c.m;
+      for (const i of [0, 1]) {
+        const th = c.at(i ? 'thighL' : 'thighR'), sh = c.at(i ? 'shinL' : 'shinR'), ft = c.at(i ? 'footL' : 'footR'), out = i ? 1 : -1;
+        c.mesh(new THREE.CapsuleGeometry(0.1, 0.26, 4, 10), m.mail, th, 0, -0.2, 0);
+        c.mesh(new THREE.CylinderGeometry(0.125, 0.108, 0.32, 12, 1, true, -1.45, 2.9), m.iron, th, 0, -0.2, 0);
+        c.mesh(merge([T(new THREE.SphereGeometry(0.102, 10, 8), 0, 0, 0.035), T(new THREE.ConeGeometry(0.075, 0.03, 10), out * 0.085, 0, 0.02, 0, 0, -out * Math.PI / 2, 1, 1, 1.3),
+          T(new THREE.CapsuleGeometry(0.094, 0.24, 4, 10), 0, -0.2, 0), T(new THREE.BoxGeometry(0.024, 0.26, 0.03), 0, -0.2, 0.09)]), m.iron, sh);
+        c.mesh(T(new THREE.ConeGeometry(0.03, 0.1, 4), 0, 0.03, 0.12, Math.PI / 2 - 0.3, Math.PI / 4, 0, 1, 1, 0.5), m.trim, sh);
+        c.mesh(foot(), m.iron, ft);
+        c.mesh(merge([0, 1].map(k => T(new THREE.BoxGeometry(0.15 - k * 0.02, 0.012, 0.022), 0, -0.002 - k * 0.008, 0.11 + k * 0.05, 0.5, 0, 0))), m.trim, ft);
+      }
+    } },
     plate: { name: 'Plate Greaves', build(c) {   // cuisses, big knee cops, greaves, sabatons
       const m = c.m;
       for (const i of [0, 1]) {
@@ -180,7 +258,7 @@ export const SLOTS = {
   } },
 };
 
-export const DEFAULT_LOOK = { head: 'warden', body: 'knight', arms: 'gauntlet', legs: 'plate', weapon: DEFAULT_WEAPON, bow: DEFAULT_BOW, theme: 'ashen' };
+export const DEFAULT_LOOK = { head: 'ashhelm', body: 'ashplate', arms: 'ashgauntlets', legs: 'ashgreaves', weapon: DEFAULT_WEAPON, bow: DEFAULT_BOW, theme: 'warden' };
 
 export function applyTheme(m, th) {
   const T2 = THEMES[th] || THEMES.ashen;
