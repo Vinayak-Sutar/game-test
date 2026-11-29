@@ -2,7 +2,7 @@
 // When a phone is held upright the whole #app is rotated to landscape, so touch coords go through toApp().
 export function createInput(app) {
   const I = {
-    keys: {}, pressed: new Set(), mouse: { x: 0, y: 0, in: false, l: false, r: false }, wheel: 0, pinch: 0,
+    keys: {}, pressed: new Set(), mouse: { x: 0, y: 0, in: false, l: false, r: false, mid: false, mdx: 0, mdy: 0, mClick: false }, wheel: 0, pinch: 0,
     touch: false, rot: false, move: { x: 0, y: 0 }, aimStick: { x: 0, y: 0, on: false, drag: false }, aimRelease: false, aimTap: false, dashPress: false, gp: null,
   };
   const toApp = (x, y) => (I.rot ? [y, innerWidth - x] : [x, y]);
@@ -17,6 +17,12 @@ export function createInput(app) {
   cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; setTouch(false); [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); btns(e); });
   addEventListener('pointerup', e => { if (e.pointerType === 'touch') return; I.mouse.l = !!(e.buttons & 1); I.mouse.r = !!(e.buttons & 2); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
+  // middle button (editor-style view control): click = next view, drag = orbit. No browser autoscroll.
+  cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+  cv.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+  cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || e.button !== 1) return; e.preventDefault(); I.mouse.mid = true; I.mouse.mT = performance.now(); I.mouse.mMoved = 0; });
+  addEventListener('pointermove', e => { if (!I.mouse.mid || e.pointerType === 'touch') return; I.mouse.mdx += e.movementX || 0; I.mouse.mdy += e.movementY || 0; I.mouse.mMoved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); });
+  addEventListener('pointerup', e => { if (e.button !== 1 || !I.mouse.mid) return; if (I.mouse.mMoved < 6 && performance.now() - I.mouse.mT < 350) I.mouse.mClick = true; I.mouse.mid = false; });
   addEventListener('wheel', e => { I.wheel += Math.sign(e.deltaY); }, { passive: true });
   addEventListener('touchstart', () => setTouch(true), { passive: true });
 
@@ -58,7 +64,7 @@ export function createInput(app) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
   };
-  I.endFrame = () => { I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
+  I.endFrame = () => { I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; };
   I.down = k => !!I.keys[k];
   I.hit = k => I.pressed.has(k);
   I.setTouch = setTouch;

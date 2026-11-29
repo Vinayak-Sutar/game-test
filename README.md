@@ -35,6 +35,7 @@ Modular, Indian-inspired armour (design notes in `docs/CHARACTER.md`). Open the 
 pick the **head** (Warden Helm, Garuda Helm, Ascetic Hood, Kula Khud), **body** (Banner Knight, Wolf Mantle, Ascetic Wraps, Sun Kavach), **arms** (Plate Gauntlets, Wrapped Bracers, Dastana), **legs** (Plate Greaves, War Trousers, Tasset Legs), **weapon** (Tulwar, Khanda, Longsword, Gada), **bow** (Longbow, Recurve, Greatbow; carried on the back) and a **theme** (Ashen Steel, Damascus Indigo, Chola Bronze, Kali Black Iron, Ascetic Ivory, Yaksha Verdigris). The theme's aura colour drives the eyes, gems, dash afterimages and dash streak. The look is saved on this device.
 
 ## Camera and visibility
+- **Views:** middle-click cycles **Isometric** (the game view) → **Third person** (over the shoulder) → **Top-down**; middle-drag orbits the camera; the wheel zooms (also in third person). On touch, pick the view in the Dev panel (*View*).
 - While you draw, the lens eases in a little (Dev panel *Draw zoom*) and the camera slides toward and, if needed, pulls back to keep **where the arrow will land** on screen (flat line end or lob landing). It eases back after the shot.
 - **Behind trees, rocks, props or cliffs** the Knight shows **through them as a cool, ghosted version of himself** (his own armour colours, dimmed, with a soft pale rim; Torchlight-style occlusion ghosting). Dev panel *Knight behind objects*: ghost (default), ghost + see-through circle, or see-through only.
 
