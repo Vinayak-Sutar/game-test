@@ -294,27 +294,35 @@ export function createPlayer(G) {
     // the Knight snaps the string back to a quick-shot draw (about 0.1 s) and looses, so taps feel like a bow,
     // not a trigger. Presses during a swing or dash are buffered; drawing cancels a swing's recovery.
     if (!(P.drawing && P.autoRel)) P.aimPt = inp.aimPt || null;   // a quick tap keeps the point it was aimed at
-    const canShoot = !loop || P.charges >= 1, press = (inp.drawHeld && !P.prevDraw) || inp.fire; P.prevDraw = inp.drawHeld;
+    const aimM = !!inp.aimMode, canShoot = !loop || P.charges >= 1, press = (inp.drawHeld && !P.prevDraw) || inp.fire; P.prevDraw = inp.drawHeld;
+    if (aimM && inp.loose) P.looseBuf = 0.25; else P.looseBuf = Math.max(0, (P.looseBuf || 0) - dt);   // a click a moment early still looses
     if ((inp.drawHeld || P.bowBuf > 0 || press) && P.atk && P.atk.kind !== 'plunge' && (P.atk.ph >= 2 || P.atk.ph < 1 || P.atk.charging)) P.atk = null;   // the bow wins over a wind-up, a charging spin or recovery (not a swing already landing)
     const free = !P.atk && P.dashT <= 0 && !P.plunge;
     if (press) P.bowBuf = 0.3; else P.bowBuf = Math.max(0, (P.bowBuf || 0) - dt);
     if (!canShoot && press) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; P.bowBuf = 0; }
     if (free && canShoot && P.fireCd <= 0 && !P.drawing && (inp.drawHeld || P.bowBuf > 0)) {
       P.drawing = true; P.draw = 0; P.fullT = 0; P.creakT = 0; P.relT = 0; P.bowBuf = 0; P.aimYaw = want; if (press || inp.elev != null) P.elev = 0;   // a fresh press starts flat
-      P.autoRel = !inp.drawHeld || inp.fire; P.assistLock = inp.aimTarget || null;   // a tap's aim + target are taken at the press   // a tap: quick draw, then loose by itself
+      P.autoRel = aimM ? false : !inp.drawHeld || inp.fire; P.assistLock = inp.aimTarget || null;   // a tap's aim + target are taken at the press   // a tap: quick draw, then loose by itself
       sfx('draw');
     }
     if (P.drawing && (P.atk || P.dashT > 0)) { P.drawing = false; P.draw = 0; P.autoRel = false; }
     if (P.drawing) {
       if (P.aimPt) { const s = tppSolve(P.autoRel ? QUICK_POW : Math.max(QUICK_POW, P.draw), P.draw >= 1 && P.fullT <= PERFECT_WIN); P.elev = s.pitch; P.aimSpeed = s.speed; P.aimReach = s.ok; }   // third person: the crosshair decides the trajectory
       else { if (inp.elev != null) P.elev = inp.elev; if (inp.elevDelta) P.elev = clamp((P.elev || 0) + inp.elevDelta, -1.25, 1.52); }
-      if (!inp.drawHeld && P.draw < QUICK_POW && !P.autoRel) { P.autoRel = true; P.assistLock = P.lastAssist; P.aimYaw = P.lastAimYaw ?? P.aimYaw; }   // let go early: finish the quick draw first
-      const was = P.draw; P.draw = Math.min(1, P.draw + dt * (P.autoRel ? QUICK_RATE : 1 / DRAW_T)); if (!P.autoRel) P.aimYaw = want;
-      if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; }
-      else if (!P.autoRel && (P.creakT = (P.creakT || 0) - dt) <= 0) { P.creakT = 0.13; sfx('creak', P.draw); }
-      if (!P.autoRel) gather(dt);
-      if (P.autoRel ? P.draw >= QUICK_POW : !inp.drawHeld) shoot(P.autoRel ? QUICK_POW : Math.max(QUICK_POW, P.draw), !P.autoRel && P.draw >= 1 && P.fullT <= PERFECT_WIN);
+      if (aimM && !P.autoRel) {   // aiming: left click looses (an early click finishes a quick snap draw first); letting go of right lowers the bow
+        if (P.looseBuf > 0) { P.looseBuf = 0; if (P.draw < QUICK_POW) { P.autoRel = true; P.assistLock = inp.aimTarget || P.lastAssist || null; } else P.looseNow = true; }
+        else if (!inp.drawHeld) { P.drawing = false; P.draw = 0; P.fullT = 0; P.relT = 0; }
+      }
+      if (P.drawing && !aimM && !inp.drawHeld && P.draw < QUICK_POW && !P.autoRel) { P.autoRel = true; P.assistLock = P.lastAssist; P.aimYaw = P.lastAimYaw ?? P.aimYaw; }   // let go early: finish the quick draw first
+      if (P.drawing) {   // (an aim-mode cancel above ends the draw this frame)
+        const was = P.draw; P.draw = Math.min(1, P.draw + dt * (P.autoRel ? QUICK_RATE : 1 / DRAW_T)); if (!P.autoRel) P.aimYaw = want;
+        if (P.draw >= 1) { if (was < 1) sfx('perfect'); P.fullT += dt; }
+        else if (!P.autoRel && (P.creakT = (P.creakT || 0) - dt) <= 0) { P.creakT = 0.13; sfx('creak', P.draw); }
+        if (!P.autoRel) gather(dt);
+        if (P.drawing && (P.autoRel ? P.draw >= QUICK_POW : aimM ? P.looseNow : !inp.drawHeld)) shoot(P.autoRel ? QUICK_POW : Math.max(QUICK_POW, P.draw), !P.autoRel && P.draw >= 1 && P.fullT <= PERFECT_WIN);
+      }
     }
+    P.looseNow = false;
     if (!inp.drawHeld) P.denied = false;
     P.stanceT = Math.max(0, (P.stanceT || 0) - dt);
     const aiming = P.drawing || inp.aimHold || P.relT > 0 || (P.stanceT > 0 && !P.atk && P.dashT <= 0 && !P.moveIn);

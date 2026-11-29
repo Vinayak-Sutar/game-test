@@ -33,7 +33,7 @@ const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
 const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
 const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
-const DEFAULTS = { touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const DEFAULTS = { bowPC: 'aim', touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original) if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
 const TIERS = {
@@ -199,6 +199,15 @@ const TP = { yaw: 0, pitch: 0.12, dist: 6.5 }, TP_PMIN = -0.5; let viewMode = nu
 // third person: shots go where the crosshair points. A target near it pulls the aim on (aim assist); the crosshair
 // ray hitting the ground close by aims down at that spot; looking up raises the bow into a lob (the arc shows where).
 const xd = new THREE.Vector3();
+// Mouse bow. 'aim' (default, Where Winds Meet style): hold right click to raise and draw the bow, left click looses the
+// arrow (holding right keeps nocking and drawing the next one); letting go of right lowers the bow without a shot.
+// 'release' (classic): hold right to draw, let go to shoot, tap for a quick shot.
+function mouseBow(out, gDraw) {
+  if ((S.bowPC || 'aim') === 'aim' && !gDraw) {
+    out.aimMode = true; out.drawHeld = input.mouse.r; if (input.mouse.r) out.aimHold = true;
+    if (input.mouse.lTap && (input.mouse.r || P.drawing)) out.loose = true;
+  } else { out.drawHeld = input.mouse.r || !!gDraw; if (input.mouse.rTap && !input.mouse.r) out.fire = true; }
+}
 function crossAim(out, cone) {
   const lk = LOCK.ref, chest = r => { const bt = bossPart(r); return bt ? bt.y + bt.h * 0.5 : (r.y || 0) + (r.r && r.r > 1.2 ? 1.6 : 1.0); };
   if (lk) { out.aim = { x: lk.x, z: lk.z }; out.aimTarget = { ref: lk, x: lk.x, z: lk.z }; out.aimPt = { x: lk.x, y: chest(lk), z: lk.z, ref: lk }; readIntent.tppReach = true; return; }
@@ -252,7 +261,7 @@ function setView(m, quiet) {
   if (!VIEWS[m]) m = 'iso';
   if (m === 'third') { TP.yaw = P.yaw + Math.PI; TP.pitch = 0.12; }
   S.camMode = m; viewMode = m; ST.save(); dev.sync && dev.sync();
-  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? (input.touch ? 'drag the right side to look · hold Bow to draw, drag it to aim' : 'mouse to look · Q or middle-click to lock on · V for isometric') : input.touch ? 'View button for third person' : 'V for third person');
+  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? (input.touch ? 'drag the right side to look · hold Bow to draw, drag it to aim' : 'mouse to look · hold right to aim, left to shoot · Q to lock on') : input.touch ? 'View button for third person' : 'V for third person');
 }
 function updCamera(dt) {
   if (viewMode !== (S.camMode || 'iso')) setView(S.camMode || 'iso', viewMode === null);
@@ -453,8 +462,9 @@ function readIntent() {
   if (input.touch || !gp) readIntent.padAim = false;
   const out = { sheathe: input.hit('h') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: input.down('shift') || !!input.dashHeld || !!(gp && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
-  const atkNow = (!input.touch && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
-  out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow;
+  const bowLmb = !input.touch && (S.bowPC || 'aim') === 'aim' && (input.mouse.r || (P.drawing && !input.mouse.l && input.mouse.lTap));
+  const atkNow = (!input.touch && !bowLmb && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
+  out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
   if (gp) { const step = (gpHit(3) || gpHit(15) ? 1 : 0) - (gpHit(4) || gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
@@ -462,7 +472,7 @@ function readIntent() {
   if (tpp) {
     const touchBow = input.touch && !padActive; crossAim(out, touchBow ? 0.16 : 0.1);
     if (touchBow) { out.drawHeld = input.aimStick.on; if (input.aimPress && !input.aimStick.on) out.fire = true; }   // Bow button: hold = draw, tap = quick shot
-    else { out.drawHeld = input.mouse.r || !!gDraw; if (input.mouse.rTap && !input.mouse.r) out.fire = true; }
+    else mouseBow(out, gDraw);
     if (gp) readIntent.padAim = true;
   } else if (input.touch && !padActive) {
     if (input.aimStick.on && input.aimStick.drag) {   // hand aim; pulled gently onto a target within a few degrees
@@ -507,7 +517,7 @@ function readIntent() {
     for (const t of G.bosses.targets()) consider(t.x, t.y, t.z, t.r, t.h, t.ref);
     for (const d of G.dummies) consider(d.x, d.y, d.z, d.target ? 0.8 : 0.4, 2.1, d);
     if (best) { out.aim = { x: best.x, z: best.z }; out.aimTarget = best; }
-    out.drawHeld = input.mouse.r; if (input.mouse.rTap && !input.mouse.r) out.fire = true;
+    mouseBow(out, null);
     if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }
   if (input.hit('g')) setGhost(!P.ghost);

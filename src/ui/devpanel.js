@@ -15,6 +15,7 @@ export function buildDevPanel(el, S, onChange) {
     ['range', 'wind', 'Wind', 0, 3, 0.01],
     ['h', 'Camera'],
     ['range', 'touchLook', 'Touch look speed', 0.3, 2.5, 0.1],
+    ['select', 'bowPC', 'Mouse bow', [['aim', 'Hold right = aim, left = shoot'], ['release', 'Hold right, release = shoot']]],
     ['select', 'camMode', 'View (V)', [['iso', 'Isometric'], ['third', 'Third person'], ['top', 'Top-down']]],
     ['range', 'pitch', 'Pitch°', 30, 80, 1],
     ['range', 'fov', 'FOV°', 20, 60, 1],
