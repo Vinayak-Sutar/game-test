@@ -38,6 +38,37 @@ function crackGeo(pts) {
 // a laminated plate band (open arc of a cone) centred on the front; arc = radians covered
 const band = (rTop, rBot, h, arc = Math.PI * 2, seg = 20) => new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, true, -arc / 2, arc);
 
+
+// ---- sculpted (smooth) armour helpers: the Knight set is built with these. Smooth normals are kept: geometry is merged
+// without recomputing normals, profiles are spline-smoothed, plates have real thickness, edges are rolled (gilded) tubes.
+const smerge = list => mergeGeometries(list.map(g => (g.index ? g.toNonIndexed() : g)), false);
+const slathe = (pts, seg = 36, div = 3, phiStart = 0, phiLen = Math.PI * 2) => new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => V2(r, y))).getPoints(pts.length * div), seg, phiStart, phiLen);
+// a plate with thickness: the outer profile [[r, y]...] and the same profile `th` further in, swept around Y (an arc centred on +z)
+const plate = (outer0, th = 0.012, seg = 32, arc = Math.PI * 2) => {
+  const outer = outer0.slice().sort((a, b) => a[1] - b[1]);   // bottom → top outside, top → bottom inside: faces point outward
+  const pts = [...outer, ...outer.slice().reverse().map(([r, y]) => [r - th, y]), outer[0]].map(([r, y]) => V2(r, y));
+  const g = new THREE.LatheGeometry(pts, seg, -arc / 2, arc); g.computeVertexNormals(); return g;
+};
+class ArcCurve extends THREE.Curve { constructor(r, arc) { super(); this.r = r; this.arc = arc; } getPoint(t, o = new THREE.Vector3()) { const a = -this.arc / 2 + t * this.arc; return o.set(this.r * Math.sin(a), 0, this.r * Math.cos(a)); } }
+// a rolled edge: a thin tube along a horizontal circle (or arc centred on +z)
+const roll = (r, tube = 0.009, arc = Math.PI * 2) => new THREE.TubeGeometry(new ArcCurve(r, arc), Math.max(10, Math.round(40 * arc / (Math.PI * 2))), tube, 6, arc >= Math.PI * 2 - 1e-3);
+// a tube along points whose radius tapers from r0 to r1 (crest strands, ridges)
+function taper(points, r0, r1, seg = 24, radial = 8) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), g = new THREE.TubeGeometry(curve, seg, 1, radial, false), pos = g.attributes.position, n = g.attributes.normal;
+  for (let i = 0; i <= seg; i++) { const c = curve.getPointAt(i / seg), r = r0 + (r1 - r0) * (i / seg); for (let j = 0; j <= radial; j++) { const k = i * (radial + 1) + j; pos.setXYZ(k, c.x + n.getX(k) * r, c.y + n.getY(k) * r, c.z + n.getZ(k) * r); } }
+  g.computeVertexNormals(); return g;
+}
+// raise a medial ridge down the front (z > 0) of a shell: the classic crease of a gothic breastplate / visor
+function ridge(g, amp, halfW, y0, y1, fade = 0.08) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (z <= 0) continue;
+    const w = Math.max(0, 1 - Math.abs(x) / halfW), fy = Math.min(1, Math.max(0, (y - y0) / fade)) * Math.min(1, Math.max(0, (y1 - y) / fade)); p.setZ(i, z + amp * w * w * fy * Math.min(1, z / 0.05)); }
+  g.computeVertexNormals(); return g;
+}
+const scaleZ = (g, k) => { g.scale(1, 1, k); return g; };
+const CUIRASS = [[0.205, -0.06], [0.235, 0.04], [0.27, 0.16], [0.315, 0.3], [0.335, 0.4], [0.32, 0.48], [0.27, 0.555], [0.19, 0.605], [0.13, 0.625]], CZ = 0.8;
+const cuirassR = y => { const P = CUIRASS; for (let i = 1; i < P.length; i++) if (y <= P[i][1]) { const [r0, y0] = P[i - 1], [r1, y1] = P[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); } return P[P.length - 1][0]; };
+
 // a hanging cloth panel on a hinge at the belt; knight.js swings it with the legs (no clipping through thighs)
 function flap(c, side, w, h, mat, trim) {
   const g = new THREE.Group(); g.position.set(0, 0.02, side === 'front' ? 0.215 : -0.205); g.userData.flap = side; c.at('hips').add(g);
@@ -48,6 +79,7 @@ function flap(c, side, w, h, mat, trim) {
 
 // ---------------------------------------------------------------- themes (weathered, muted; one aura accent)
 export const THEMES = {
+  knight:    { name: 'Knight Steel', metal: '#6a6f77', dark: '#26282d', trim: '#a8823f', cloth: '#6a1c22', leather: '#3a2a20', blade: '#d6dae2', aura: '#ffcf7a' },
   warden:    { name: 'Ashen Warden', metal: '#4a474e', dark: '#1c1a1f', trim: '#8a868e', cloth: '#4a3527', leather: '#2a211c', blade: '#bfc2ca', aura: '#ff8a3a', singed: true },
   ashen:     { name: 'Ashen Steel', metal: '#7e828a', dark: '#24262b', trim: '#a68c58', cloth: '#454b5a', leather: '#3a2f27', blade: '#c9ccd2', aura: '#5fe0d0' },
   indigo:    { name: 'Damascus Indigo', metal: '#8a92a0', dark: '#20242b', trim: '#b8924a', cloth: '#283563', leather: '#3a2a22', blade: '#cfd6e0', aura: '#47d6ff' },
@@ -62,6 +94,33 @@ export const THEMES = {
 // 'armUpL' | 'armLoL' | 'thighR' | 'shinR' | 'footR' | 'thighL' | …); c.mesh(geo, mat, parent, x, y, z); c.m = materials.
 export const SLOTS = {
   head: { name: 'Head', variants: {
+
+    armet: { name: 'Knight Armet', build(c) {   // Elden Ring armet: smooth skull, pointed visor under a brow plate (the slit is the gap), crown ridge, rondel; a Titan Quest crest
+      const h = c.at('head'), m = c.m;
+      const skull = [[0.152, -0.02], [0.16, 0.02], [0.172, 0.08], [0.182, 0.16], [0.183, 0.25], [0.168, 0.33], [0.13, 0.39], [0.07, 0.418], [0.001, 0.425]];
+      c.mesh(scaleZ(slathe(skull, 36), 1.1), m.iron, h);
+      const skR = y => { for (let i = 1; i < skull.length; i++) if (y <= skull[i][1]) { const [r0, y0] = skull[i - 1], [r1, y1] = skull[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); } return 0.07; };
+      // the eye slit: a dark band set back between the visor and the brow plate
+      c.mesh(scaleZ(plate([[skR(0.222) + 0.006, 0.222], [skR(0.262) + 0.006, 0.262]], 0.008, 32, 2.4), 1.1), m.dark, h);
+      // visor: a thick shell over the face drawn to a point (sparrow beak), with rows of breaths on both cheeks
+      const VA = 0.065, VW = 0.14, vz = (x, y) => Math.sqrt(Math.max(0, (skR(y) + 0.018) ** 2 - x * x)) * 1.1 + VA * Math.max(0, 1 - Math.abs(x) / VW) ** 2;
+      const vis = scaleZ(plate([0.0, 0.05, 0.1, 0.16, 0.2, 0.222].map(y => [skR(y) + 0.018, y]), 0.012, 36, 2.7), 1.1);
+      c.mesh(ridge(vis, VA, VW, -0.01, 0.23, 0.05), m.iron, h);
+      c.mesh(scaleZ(plate([[skR(0.262) + 0.02, 0.262], [skR(0.288) + 0.022, 0.288], [skR(0.31) + 0.014, 0.31]], 0.012, 36, 2.8), 1.1), m.iron, h);   // brow plate
+      c.mesh(T(roll(skR(0.262) + 0.021, 0.007, 2.8), 0, 0.262, 0, 0, 0, 0, 1, 1, 1.1), m.trim, h);
+      c.mesh(smerge([-1, 1].flatMap(sd => [0, 1, 2, 3].flatMap(k => [0.06, 0.095].map(ax => { const x = sd * ax, y = 0.05 + k * 0.032;
+        return T(new THREE.BoxGeometry(0.026, 0.008, 0.02), x, y, vz(x, y) - 0.004, 0, Math.atan2(x, vz(x, y)), 0); })))), m.dark, h);
+      c.mesh(taper([[0, 0.31, 0.19], [0, 0.4, 0.12], [0, 0.432, 0], [0, 0.4, -0.13], [0, 0.31, -0.2]], 0.014, 0.014, 32, 8), m.iron, h);   // crown ridge
+      // crest: a fan of horsehair strands rising from the ridge and sweeping back
+      c.mesh(smerge(Array.from({ length: 9 }, (_, i) => { const t = i / 8, z0 = 0.1 - t * 0.22, y0 = 0.42 - Math.abs(t - 0.45) * 0.06;
+        return taper([[0, y0, z0], [0, y0 + 0.08 - t * 0.02, z0 - 0.06], [0, y0 + 0.06 - t * 0.06, z0 - 0.17], [0, y0 - 0.06 - t * 0.12, z0 - 0.26]], 0.024, 0.006, 16, 6); })), m.cloth, h).scale.x = 0.55;
+      c.mesh(T(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 28), 0, 0.12, -0.215, Math.PI / 2 - 0.25, 0, 0), m.trim, h);   // rondel
+      c.mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 10), m.trim, h, 0, 0.12, -0.19).rotation.x = Math.PI / 2;
+      // gorget: two lames with gilded edges
+      c.mesh(smerge([T(plate([[0.158, 0.0], [0.2, -0.06]], 0.012, 32), 0, 0, 0), T(plate([[0.2, -0.055], [0.252, -0.115]], 0.012, 32), 0, 0, 0)]), m.iron, h);
+      c.mesh(smerge([T(roll(0.2, 0.008), 0, -0.06, 0), T(roll(0.252, 0.009), 0, -0.115, 0)]), m.trim, h);
+      for (const sd of [-1, 1]) c.mesh(new THREE.SphereGeometry(0.014, 12, 10), m.eye, h, sd * 0.06, 0.242, skR(0.242) * 1.1 - 0.002);
+    } },
     ashhelm: { name: 'Ashen Great Helm', build(c) {   // closed flat-topped bucket, cross visor, ember stripe up the brow, breaths, layered gorget
       const h = c.at('head'), m = c.m;
       c.mesh(lathe([[0, -0.01], [0.158, -0.01], [0.174, 0.05], [0.182, 0.2], [0.178, 0.32], [0.158, 0.382], [0.085, 0.406], [0, 0.41]], 20), m.iron, h).scale.z = 1.1;
@@ -111,6 +170,38 @@ export const SLOTS = {
     } },
   } },
   body: { name: 'Body', variants: {
+
+    cuirass: { name: 'Knight Cuirass', cape: true, build(c) {   // heroic ridged breastplate, plackart, gilded edges, layered faulds, heavy layered pauldrons, tabard, cape
+      const t = c.at('torso'), hp = c.at('hips'), m = c.m;
+      c.mesh(ridge(scaleZ(slathe(CUIRASS, 40), CZ), 0.03, 0.15, 0.04, 0.58), m.iron, t);
+      const pl = [0.0, 0.08, 0.16, 0.24].map(y => [cuirassR(y) + 0.014, y]);   // plackart over the belly
+      c.mesh(ridge(scaleZ(plate(pl, 0.012, 32, 2.6), CZ + 0.01), 0.03, 0.15, -0.02, 0.26, 0.06), m.iron, t);
+      c.mesh(smerge([T(roll(cuirassR(0.24) + 0.016, 0.009, 2.6), 0, 0.242, 0, 0, 0, 0, 1, 1, CZ + 0.01), T(roll(0.142, 0.011), 0, 0.617, 0, 0, 0, 0, 1, 1, 0.86), T(roll(0.208, 0.01), 0, -0.058, 0, 0, 0, 0, 1, 1, CZ)]), m.trim, t);
+      // belt and buckle
+      c.mesh(T(new THREE.TorusGeometry(0.218, 0.028, 12, 36), 0, -0.035, 0, Math.PI / 2, 0, 0, 1, 1, 0.86), m.leather, t);
+      c.mesh(new RoundedBoxGeometry(0.07, 0.065, 0.03, 3, 0.01), m.trim, t, 0, -0.035, 0.195);
+      // faulds: two lames over the hips, gilded lower edges
+      c.mesh(smerge([T(plate([[0.222, -0.05], [0.25, -0.125]], 0.012, 36), 0, 0, 0, 0, 0, 0, 1, 1, 0.86), T(plate([[0.245, -0.115], [0.275, -0.19]], 0.012, 36), 0, 0, 0, 0, 0, 0, 1, 1, 0.86)]), m.iron, hp);
+      c.mesh(smerge([T(roll(0.25, 0.008), 0, -0.125, 0, 0, 0, 0, 1, 1, 0.86), T(roll(0.275, 0.009), 0, -0.19, 0, 0, 0, 0, 1, 1, 0.86)]), m.trim, hp);
+      // pauldrons: domed cap, three overlapping lames rolling down over the arm, gilded rims, an upright guard toward the neck
+      for (const sd of [-1, 1]) {
+        const g = new THREE.Group(); g.position.set(sd * 0.345, 0.5, 0); g.rotation.set(0, 0, -sd * 0.42); g.scale.set(1.05, 0.9, 1.18); t.add(g);
+        c.mesh(new THREE.SphereGeometry(0.17, 32, 14, 0, Math.PI * 2, 0, 1.2), m.iron, g);
+        c.mesh(T(roll(0.17 * Math.sin(1.2), 0.009), 0, 0.17 * Math.cos(1.2), 0), m.trim, g);
+        for (let k = 0; k < 3; k++) { const yt = 0.07 - k * 0.055, rt = 0.165 + k * 0.012;
+          c.mesh(plate([[rt, yt], [rt + 0.022, yt - 0.065]], 0.01, 36), m.iron, g);
+          c.mesh(T(roll(rt + 0.022, 0.008), 0, yt - 0.065, 0), m.trim, g); }
+        c.mesh(T(new THREE.CylinderGeometry(0.13, 0.13, 0.085, 28, 1, true, sd > 0 ? -Math.PI / 2 - 0.75 : Math.PI / 2 - 0.75, 1.5), 0, 0.2, 0), m.iron, g).material = m.iron;   // haute-piece
+        c.mesh(T(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => { const a = (sd > 0 ? -Math.PI / 2 : Math.PI / 2) - 0.75 + i / 8 * 1.5; return new THREE.Vector3(0.13 * Math.sin(a), 0, 0.13 * Math.cos(a)); })), 16, 0.008, 6), 0, 0.243, 0), m.trim, g);
+      }
+      // tabard: a long front fall with a gilded border and a simple sword emblem, hinged at the belt (swings with the legs)
+      const fl = new THREE.Group(); fl.position.set(0, -0.06, 0.262); fl.userData.flap = 'front'; hp.add(fl);
+      const sh = new THREE.Shape(); sh.moveTo(-0.12, 0); sh.lineTo(0.12, 0); sh.lineTo(0.13, -0.46); sh.lineTo(0, -0.56); sh.lineTo(-0.13, -0.46); sh.lineTo(-0.12, 0);
+      c.mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.004, bevelSegments: 2 }), m.cloth, fl, 0, 0, -0.006);
+      const bd = new THREE.CatmullRomCurve3([[-0.12, 0], [-0.13, -0.46], [0, -0.56], [0.13, -0.46], [0.12, 0]].map(([x, y]) => new THREE.Vector3(x * 0.93, y * 0.95 - 0.01, 0.012)), false, 'catmullrom', 0);
+      c.mesh(new THREE.TubeGeometry(bd, 48, 0.008, 6), m.trim, fl);
+      c.mesh(smerge([T(new THREE.BoxGeometry(0.018, 0.25, 0.006), 0, -0.25, 0.012), T(new THREE.BoxGeometry(0.09, 0.016, 0.006), 0, -0.165, 0.012), T(new THREE.SphereGeometry(0.014, 12, 8), 0, -0.13, 0.012)]), m.trim, fl);
+    } },
     ashplate: { name: 'Ashen Plate', cape: true, build(c) {   // broad blackened cuirass cracked by ember, laminated waist, spiked pauldrons, long cloak
       const t = c.at('torso'), hp = c.at('hips'), m = c.m;
       c.mesh(T(lathe(WARDEN_SHELL, 20), 0, 0, 0, 0, 0, 0, 1, 1, WARDEN_Z), m.iron, t);
@@ -171,6 +262,24 @@ export const SLOTS = {
     } },
   } },
   arms: { name: 'Arms', variants: {
+
+    knightarms: { name: 'Knight Arms', build(c) {   // mail sleeve, rerebrace, fanned couter, ridged vambrace, flared gauntlet
+      const m = c.m;
+      for (const i of [0, 1]) {
+        const u = c.at(i ? 'armUpL' : 'armUpR'), f = c.at(i ? 'armLoL' : 'armLoR'), out = i ? 1 : -1;
+        c.mesh(new THREE.CapsuleGeometry(0.074, 0.2, 5, 14), m.mail, u, 0, -0.16, 0);
+        c.mesh(plate([[0.094, -0.07], [0.1, -0.15], [0.092, -0.25]], 0.012, 32), m.iron, u);
+        c.mesh(T(roll(0.094, 0.008), 0, -0.07, 0), m.trim, u);
+        c.mesh(new THREE.SphereGeometry(0.084, 20, 12), m.iron, f, 0, 0, -0.005);
+        c.mesh(T(new THREE.SphereGeometry(0.08, 20, 6, 0, Math.PI * 2, 0, 0.62), out * 0.06, 0, -0.012, 0, 0, -out * Math.PI / 2, 1, 0.45, 1), m.iron, f);   // fan
+        c.mesh(T(roll(0.08 * Math.sin(0.62), 0.006), out * (0.06 + 0.08 * Math.cos(0.62) * 0.45), 0, -0.012, 0, 0, -out * Math.PI / 2), m.trim, f);
+        c.mesh(ridge(plate([[0.086, -0.06], [0.085, -0.15], [0.072, -0.24]], 0.012, 32), 0.012, 0.05, -0.08, -0.22, 0.04), m.iron, f);
+        c.mesh(plate([[0.074, -0.232], [0.088, -0.262], [0.106, -0.29]], 0.01, 32), m.iron, f);   // flared cuff
+        c.mesh(T(roll(0.106, 0.008), 0, -0.29, 0), m.trim, f);
+        c.mesh(new RoundedBoxGeometry(0.1, 0.12, 0.11, 4, 0.032), m.iron, f, 0, -0.33, 0);
+        c.mesh(new RoundedBoxGeometry(0.106, 0.03, 0.04, 3, 0.012), m.trim, f, 0, -0.355, 0.045);
+      }
+    } },
     ashgauntlets: { name: 'Ashen Gauntlets', build(c) {   // heavy rerebrace, finned couter, broad vambrace, flared cuff, knuckled plate hand
       const m = c.m;
       for (const i of [0, 1]) {
@@ -212,6 +321,24 @@ export const SLOTS = {
     } },
   } },
   legs: { name: 'Legs', variants: {
+
+    knightlegs: { name: 'Knight Legs', build(c) {   // mail, cuisses, tassets, fanned poleyns, sculpted ridged greaves, laminated sabatons
+      const m = c.m;
+      for (const i of [0, 1]) {
+        const th = c.at(i ? 'thighL' : 'thighR'), sh = c.at(i ? 'shinL' : 'shinR'), ft = c.at(i ? 'footL' : 'footR'), out = i ? 1 : -1;
+        c.mesh(new THREE.CapsuleGeometry(0.1, 0.24, 5, 14), m.mail, th, 0, -0.2, 0);
+        c.mesh(plate([[0.124, -0.1], [0.13, -0.22], [0.112, -0.37]], 0.012, 32, 3.6), m.iron, th);   // cuisse (front)
+        const ts = plate([[0.158, -0.08], [0.17, -0.18], [0.172, -0.25]], 0.01, 32, 2.4); ts.rotateY(out * 0.55); c.mesh(ts, m.iron, th);   // tasset (front-outside)
+        c.mesh(T(roll(0.172, 0.008, 2.4), 0, -0.25, 0, 0, out * 0.55, 0), m.trim, th);
+        c.mesh(T(new THREE.SphereGeometry(0.102, 20, 12), 0, 0, 0.03, 0, 0, 0, 1, 1, 0.92), m.iron, sh);   // poleyn
+        c.mesh(T(new THREE.SphereGeometry(0.085, 20, 6, 0, Math.PI * 2, 0, 0.6), out * 0.075, 0, 0.015, 0, 0, -out * Math.PI / 2, 1, 0.42, 1), m.iron, sh);
+        c.mesh(T(roll(0.085 * Math.sin(0.6), 0.006), out * (0.075 + 0.085 * Math.cos(0.6) * 0.42), 0, 0.015, 0, 0, -out * Math.PI / 2), m.trim, sh);
+        c.mesh(ridge(scaleZ(slathe([[0.068, -0.375], [0.082, -0.28], [0.1, -0.16], [0.098, -0.09], [0.092, -0.05]], 40), 1.1), 0.014, 0.045, -0.36, -0.06, 0.05), m.iron, sh);   // greave
+        c.mesh(T(roll(0.07, 0.008), 0, -0.37, 0, 0, 0, 0, 1, 1, 1.1), m.trim, sh);
+        c.mesh(foot(), m.iron, ft);
+        c.mesh(smerge([0, 1, 2].map(k => T(plate([[0.07 - k * 0.004, 0.0], [0.074 - k * 0.004, -0.028]], 0.008, 32, 2.6), 0, -0.02 - k * 0.012, 0.06 + k * 0.045, 0.9, 0, 0, 1, 0.6, 1))), m.iron, ft);   // instep lames
+      }
+    } },
     ashgreaves: { name: 'Ashen Greaves', build(c) {   // cuisses, big knee cops with side fans, ridged greaves, laminated sabatons
       const m = c.m;
       for (const i of [0, 1]) {
@@ -258,7 +385,7 @@ export const SLOTS = {
   } },
 };
 
-export const DEFAULT_LOOK = { head: 'ashhelm', body: 'ashplate', arms: 'ashgauntlets', legs: 'ashgreaves', weapon: DEFAULT_WEAPON, bow: DEFAULT_BOW, theme: 'warden' };
+export const DEFAULT_LOOK = { head: 'armet', body: 'cuirass', arms: 'knightarms', legs: 'knightlegs', weapon: DEFAULT_WEAPON, bow: DEFAULT_BOW, theme: 'knight' };
 
 export function applyTheme(m, th) {
   const T2 = THEMES[th] || THEMES.ashen;

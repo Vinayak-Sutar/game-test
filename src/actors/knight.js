@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { clamp, lerp, angDiff } from '../core/util.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS } from './armour.js';
+import { armourTextures } from '../render/armourtex.js';
 export { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS };
 
 export const ELEM = [
@@ -84,6 +86,16 @@ export function buildKnight() {
     cloth: new THREE.MeshStandardMaterial({ color: '#2d3a7c', roughness: 0.92, flatShading: true, side: THREE.DoubleSide }),
     mail: new THREE.MeshStandardMaterial({ color: '#3a3e46', metalness: 0.7, roughness: 0.62, flatShading: true, side: THREE.DoubleSide }),
   };
+  // worked surfaces instead of flat plastic: smooth shading, hammered/brushed metal with polished and dull patches,
+  // ring mail, woven cloth, grained leather (procedural textures, see render/armourtex.js)
+  { const AT = armourTextures(), nS = new THREE.Vector2(0.32, 0.32);
+    for (const [k, rough] of [['iron', 0.72], ['dark', 0.7], ['trim', 0.5], ['blade', 0.3]]) { const m = mats[k]; m.flatShading = false; m.normalMap = AT.metalN; m.normalScale = nS; m.roughnessMap = AT.metalR; m.roughness = rough; }
+    mats.iron.metalness = 0.85; mats.dark.metalness = 0.7;
+    AT.mailMap.repeat.set(5, 4); AT.mailN.repeat.set(5, 4);
+    Object.assign(mats.mail, { flatShading: false, map: AT.mailMap, normalMap: AT.mailN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.5 });
+    AT.clothN.repeat.set(4, 4); Object.assign(mats.cloth, { flatShading: false, normalMap: AT.clothN, normalScale: new THREE.Vector2(0.6, 0.6) });
+    AT.leatherN.repeat.set(2, 2); Object.assign(mats.leather, { flatShading: false, normalMap: AT.leatherN, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.75 });
+    for (const m of [mats.iron, mats.dark, mats.trim, mats.blade, mats.mail, mats.cloth, mats.leather]) m.needsUpdate = true; }
   const all = Object.values(mats);
   // Rim light so the dark armour reads against any ground (top-down cameras flatten silhouettes).
   const RIM = { uRim: { value: new THREE.Color('#ffd7a8').multiplyScalar(0.5) } };
@@ -106,7 +118,7 @@ export function buildKnight() {
   const hips = grp(body, 0, 0.95, 0);
   const legs = [-1, 1].map(s => { const hip = grp(hips, s * 0.12, 0, 0), knee = grp(hip, 0, -0.44, 0), ankle = grp(knee, 0, -0.4, 0); return { hip, knee, ankle }; });
   const torso = grp(hips, 0, 0, 0);
-  const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(1.25);   // chunkier head = clearer silhouette from far away
+  const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(1.12);   // a touch larger than life: reads from far away, still heroic proportions
   mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);   // neck
   const arms = [-1, 1].map(s => { const sh = grp(torso, s * 0.33, 0.47, 0), el = grp(sh, 0, -0.32, 0); sh.rotation.order = 'YXZ'; return { sh, el }; });   // yaw last → clean sweeps
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
@@ -142,7 +154,7 @@ export function buildKnight() {
   const CW = 7, CH = 12, seg = 0.1, cape = [];
   const CWID = 0.62, capeGeo = new THREE.PlaneGeometry(CWID, 1, CW - 1, CH - 1);   // shoulder to shoulder, behind the pauldrons
   const capeTex0 = capeTexture(), capeMat = new THREE.MeshStandardMaterial({ map: capeTex0.map, emissiveMap: capeTex0.emi, emissive: '#ffffff', emissiveIntensity: 1.6, envMapIntensity: 0.3, side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.5 });   // matte cloth: no sky sheen
-  const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false;
+  const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false; capeMesh.renderOrder = 2;   // drawn with the Knight, after the ghost twins (else his body ghosts through his own cape)
   all.push(capeMat);
 
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uA: { value: 0.45 } },
@@ -708,6 +720,29 @@ export function buildKnight() {
     else { S.shAnim = null; if (weaponBox) (on ? sheath : sword).add(weaponBox); rebuildGhosts(); }
   }
   const look = {}, slotBoxes = {}, flaps = [], SLOT_KEYS = [...Object.keys(SLOTS), 'weapon', 'bow'];
+  // After a slot is built, its parts are merged per material within each bone container (and within each swinging
+  // flap on its own), so a richly sculpted piece costs a few draw calls instead of dozens (each mesh also gets a ghost
+  // twin and a shadow pass).
+  function compact(box) {
+    const flapsIn = []; box.traverse(o => { if (o !== box && o.userData.flap) flapsIn.push(o); });
+    for (const f of flapsIn) compact(f);
+    box.updateMatrixWorld(true); const inv = box.matrixWorld.clone().invert(), byMat = new Map();
+    box.traverse(o => {
+      if (!o.isMesh || o.userData.sil) return;
+      for (let p = o.parent; p && p !== box; p = p.parent) if (p.userData.flap) return;   // a flap keeps its own parts
+      if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o);
+    });
+    for (const [mat, list] of byMat) {
+      if (list.length < 2) continue;
+      const geos = list.map(o => { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.morphAttributes = {};
+        return g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); });
+      let merged = null; try { merged = mergeGeometries(geos, false); } catch (e) { merged = null; }
+      if (!merged) continue;
+      for (const o of list) { o.parent.remove(o); o.geometry.dispose(); }
+      mesh(merged, mat, box);
+    }
+    for (const o of [...box.children]) if (!o.isMesh && !o.userData.flap && !o.children.length) box.remove(o);   // empty sub-groups
+  }
   function buildSlot(slot, variant) {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
     slotBoxes[slot] = [];
@@ -729,6 +764,7 @@ export function buildKnight() {
       const sp = strGeo.attributes.position; sp.setXYZ(0, 0, TIP[0], TIP[1]); sp.setXYZ(1, 0, 0, TIP[1]); sp.setXYZ(2, 0, -TIP[0], TIP[1]); sp.needsUpdate = true; updStrands(sp);
       const bp = backStrGeo.attributes.position; bp.setXYZ(0, 0, TIP[0], TIP[1]); bp.setXYZ(1, 0, -TIP[0], TIP[1]); bp.needsUpdate = true;
     } else V.build(c);
+    for (const g of slotBoxes[slot]) if (slot !== 'weapon' && slot !== 'bow') compact(g);
     if (slot === 'body') capeMesh.visible = !!V.cape;
     flaps.length = 0; root.traverse(o => { if (o.userData.flap) flaps.push(o); });
   }
