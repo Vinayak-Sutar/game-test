@@ -192,11 +192,11 @@ function applyDark() {
   knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
 }
 /* ---------- camera ---------- */
-let duelK = 1, duelTP = 0, trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
+let focusWantD = 1, duelK = 1, duelTP = 0, trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 // Views (V toggles iso <-> third person; Dev panel 'View' also offers top-down): the isometric game view, a third-person
 // view behind the Knight (orbited by hand, so steering never fights the camera), and a high top-down view.
 const VIEWS = { iso: 'Isometric', third: 'Third person', top: 'Top-down' }, VIEW_ORDER = ['iso', 'third', 'top'];
-const TP = { yaw: 0, pitch: 0.12, dist: 6.5 }, TP_PMIN = -0.5; let viewMode = null, camYawNow = 0, tpAds = 0;
+const TP = { yaw: 0, pitch: 0.12, dist: 6.5 }, TP_PMIN = -0.5; let viewMode = null, camYawNow = 0, tpAds = 0, tpDrawK = 0;
 // third person: shots go where the crosshair points. A target near it pulls the aim on (aim assist); the crosshair
 // ray hitting the ground close by aims down at that spot; looking up raises the bow into a lob (the arc shows where).
 const xd = new THREE.Vector3();
@@ -273,7 +273,7 @@ function updCamera(dt) {
   // third person: the Knight sits left of the crosshair (over the right shoulder). Drawing the bow = aim down sights:
   // the camera moves in close and further out over the shoulder, a little higher, the lens narrows (and a touch
   // more at full draw), so his body, arms and bow stay in the lower left and never cover the crosshair.
-  tpAds = damp(tpAds, third && P.drawing ? 1 : 0, P.drawing ? 11 : 7, dt);
+  tpAds = damp(tpAds, third && P.aimFocus ? 1 : 0, P.aimFocus ? 9 : 6, dt);
   if (third) {
     const lookDn = clamp((TP.pitch - 0.35) / 0.7, 0, 1);   // aiming down at the ground nearby: swing further out so he doesn't cover it
     const dF = clamp(duelTP / 0.6, 0, 1);   // boss duel: camera a little higher and further out, so the boss shows above and beside the Knight, not behind him
@@ -289,12 +289,12 @@ function updCamera(dt) {
     const b = G.bosses.active, gap = Math.hypot(b.x - P.x, b.z - P.z), w = gap > 0.1 ? Math.min(0.4, 4.5 / gap) : 0; tx = P.x + (b.x - P.x) * w; tz = P.z + (b.z - P.z) * w; }
   // aim look-ahead (as in the 2D build): lean gently toward where the bow points, eased in and out, never
   // jumping per shot. Touch/gamepad only: with a mouse the cursor is the aim, and moving the camera would drag it.
-  { const on = !third && state !== 'menu' && (input.touch || readIntent.padAim) && (P.drawing || P.relT > 0 || P.stanceT > 0), la = on ? 1.6 : 0;
+  { const on = !third && state !== 'menu' && (input.touch || readIntent.padAim) && P.aimFocus, la = on ? 1.6 : 0;
     look.x = damp(look.x, Math.sin(P.aimYaw) * la, 2.5, dt); look.y = damp(look.y, Math.cos(P.aimYaw) * la, 2.5, dt);
     if (!(G.bosses.active && !G.bosses.active.dead)) { tx += look.x; tz += look.y; } }
   // while drawing, slide the view toward the predicted landing point (frames shooter + landing together).
   // The slide runs along the aim direction, so a mouse cursor's aim direction doesn't drift.
-  { const end = !third && state === 'play' && P.drawing && G.archery ? G.archery.aimEnd : null;
+  { const end = !third && state === 'play' && P.aimFocus && P.drawing && G.archery ? G.archery.aimEnd : null;
     const fx2 = end ? (end.x - P.x) * 0.45 : 0, fz2 = end ? (end.z - P.z) * 0.45 : 0;
     frameV.x = damp(frameV.x, fx2, end ? 3 : 2.4, dt); frameV.y = damp(frameV.y, fz2, end ? 3 : 2.4, dt);
     if (!(G.bosses.active && !G.bosses.active.dead)) { tx += frameV.x; tz += frameV.y; } }
@@ -303,12 +303,13 @@ function updCamera(dt) {
   // The view follows the bow. While drawing, the lens eases in a little (focus; Dev 'Draw zoom'), and the camera
   // pulls back just far enough that the predicted landing point (flat line end or lob landing) stays on screen.
   // Pulling back (not widening the lens) keeps the telephoto look. Smooth both ways, never per shot.
-  { const dr = !third && state === 'play' && P.drawing;
-    viewK = damp(viewK, dr ? 1 + (S.drawZoom ?? -0.12) * Math.min(1, P.draw * 1.2) : 1, dr ? 3.2 : 2.6, dt);
+  { const dr = !third && state === 'play' && P.aimFocus;
+    viewK = damp(viewK, dr ? 1 + (S.drawZoom ?? -0.12) : 1, dr ? 3.2 : 2.2, dt);   // steady while focused: no pumping between shots
     const end = dr && G.archery ? G.archery.aimEnd : null; let wantD = 1;
     if (end) { lv.copy(end).applyMatrix4(camera.matrixWorldInverse);
       if (lv.z < -0.5) { const t = Math.max(Math.abs(lv.y), Math.abs(lv.x) / camera.aspect) / -lv.z, r = t / (0.8 * Math.tan(camera.fov * Math.PI / 360)); wantD = clamp(distK * r, 1, 1.9); } }
-    distK = damp(distK, Math.max(1, wantD), dr ? 3 : 2.2, dt); }
+    focusWantD = dr ? Math.max(focusWantD, wantD) : 1;   // while focused it only ever pulls back: no in-and-out between shots
+    distK = damp(distK, Math.max(1, focusWantD), dr ? 3 : 2.2, dt); }
   armK = damp(armK, G.armouryOpen && state === 'play' ? 1 : 0, 4, dt);
   // Boss fights. Iso: zoom out just enough that the Knight and the whole boss (feet to top) sit inside a safe area
   // clear of the HUD (boss bar on top, element bar below), eased, between 1.0x and 1.6x. Third person: pull back
@@ -324,7 +325,8 @@ function updCamera(dt) {
     const gapB = bt ? Math.hypot(bt.x - P.x, bt.z - P.z) : 99, closeB = clamp((6 - gapB) / 4, 0, 1);   // in close: further back still
     duelTP = damp(duelTP, bt && third ? clamp((bt.y + bt.h - P.y - 2) * 0.7 + bt.r * 0.6, 0.6, 2.6) + 1.2 * closeB : 0, 1.5, dt); }
   const d = third ? lerp(TP.dist + duelTP, Math.min(TP.dist, 2.9) + duelTP * 0.4, tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * duelK) * distK * (1 - 0.68 * armK);
-  camera.fov = third ? 55 - tpAds * (8 + 4 * (P.drawing ? P.draw : 0)) : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
+  tpDrawK = damp(tpDrawK, P.aimFocus && P.drawing ? P.draw : tpDrawK * (P.aimFocus ? 1 : 0), 5, dt);
+  camera.fov = third ? 55 - tpAds * (8 + 4 * tpDrawK) : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
   trauma = Math.max(0, trauma - dt * 1.8); const sh = trauma * trauma * 0.35;
   camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; camera.position.z += (Math.random() - 0.5) * sh;

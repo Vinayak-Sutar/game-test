@@ -5,6 +5,7 @@ import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 import { createArchery, aimSpeed, solvePitch } from './archery.js';
 
+const FOCUS_T = 0.22, FOCUS_LINGER = 0.55, QUICK_CD = 0.22;   // aim focus: camera effects only for a draw held this long (lingers after a held shot) · quick-shot cadence
 const SPRINT_K = 1.48, REL_T = 0.5, QUICK_POW = 0.4, QUICK_RATE = 3.6, STANCE_T = 1.1, DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
 // phases in seconds: [wind-up, strike, recovery]; range, half-arc, damage, knockback, smear arc (a0→a1), roll (vertical arc)
 const SWING = {
@@ -47,9 +48,11 @@ export function createPlayer(G) {
     archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, pitch, speed: tp ? tp.speed : 0, ground: world.heightAt(P.x, P.z) });
     if (perfect) { G.hitstop(0.03); G.flash(P.x + dx * 1.8, P.y + 1.4, P.z + dz * 1.8, '#fff2c8', 2.5, 0.25); G.num(P.x, P.y + 2.7, P.z, 'Perfect', true, '#fff3c4'); }
     if (G.chargeLoop()) P.charges--;
-    const rec = 1.2 * power + (perfect ? 0.6 : 0); P.vx -= dx * rec; P.vz -= dz * rec;
-    P.squash = -0.03 - power * 0.04; P.relT = REL_T; P.stanceT = STANCE_T; P.fireCd = 0.16;
-    G.shake(0.02 + power * 0.06);
+    const quick = !!P.autoRel;   // a tap: light and rhythmic, no camera work (see FOCUS_T)
+    const rec = quick ? 0.3 * power : 1.2 * power + (perfect ? 0.6 : 0); P.vx -= dx * rec; P.vz -= dz * rec;
+    P.squash = quick ? -0.015 : -0.03 - power * 0.04; P.relT = REL_T; P.stanceT = STANCE_T; P.fireCd = quick ? QUICK_CD : 0.16;
+    G.shake(quick ? 0.008 : 0.02 + power * 0.06);
+    if (!quick && P.holdT > FOCUS_T) P.focusLinger = FOCUS_LINGER;
     P.drawing = false; P.autoRel = false; P.draw = 0; P.fullT = 0;   // keep bowBuf: a tap made during this draw fires next
   }
   function elemFx(x, y, z, el, big) {
@@ -301,7 +304,7 @@ export function createPlayer(G) {
     if (press) P.bowBuf = 0.3; else P.bowBuf = Math.max(0, (P.bowBuf || 0) - dt);
     if (!canShoot && press) { if (!P.denied) { sfx('thunk'); G.denyCharges && G.denyCharges(); } P.denied = true; P.bowBuf = 0; }
     if (free && canShoot && P.fireCd <= 0 && !P.drawing && (inp.drawHeld || P.bowBuf > 0)) {
-      P.drawing = true; P.draw = 0; P.fullT = 0; P.creakT = 0; P.relT = 0; P.bowBuf = 0; P.aimYaw = want; if (press || inp.elev != null) P.elev = 0;   // a fresh press starts flat
+      P.drawing = true; P.holdT = 0; P.draw = 0; P.fullT = 0; P.creakT = 0; P.relT = 0; P.bowBuf = 0; P.aimYaw = want; if (press || inp.elev != null) P.elev = 0;   // a fresh press starts flat
       P.autoRel = aimM ? false : !inp.drawHeld || inp.fire; P.assistLock = inp.aimTarget || null;   // a tap's aim + target are taken at the press   // a tap: quick draw, then loose by itself
       sfx('draw');
     }
@@ -323,6 +326,9 @@ export function createPlayer(G) {
       }
     }
     P.looseNow = false;
+    if (P.drawing && !P.autoRel && inp.drawHeld) P.holdT = (P.holdT || 0) + dt;
+    P.focusLinger = Math.max(0, (P.focusLinger || 0) - dt);
+    P.aimFocus = (P.drawing && !P.autoRel && P.holdT > FOCUS_T) || P.focusLinger > 0;   // what the camera reacts to (taps never)
     if (!inp.drawHeld) P.denied = false;
     P.stanceT = Math.max(0, (P.stanceT || 0) - dt);
     const aiming = P.drawing || inp.aimHold || P.relT > 0 || (P.stanceT > 0 && !P.atk && P.dashT <= 0 && !P.moveIn);
