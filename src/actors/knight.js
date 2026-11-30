@@ -645,20 +645,49 @@ export function buildKnight() {
     const dsh = st.dash > 0 ? Math.sin(Math.min(1, st.dash * 1.25) * Math.PI * 0.5) * (1 - Math.max(0, st.dash - 0.7) / 0.3) : 0;
     // sarpa (snake) dash: sink → low explosive surge (lead knee forward, trail leg long behind, off hand on guard,
     // blade trailing low) → skid out rising, feet planted. Driven by the dash progress (st.dash 0..1).
+    // The dash's direction relative to the facing (st.dashRel) blends three moves: the forward lunge, a side step and a back hop.
+    S.dashHop = 0; body.rotation.z = 0;
     if (st.dash > 0) {
-      const q = st.dash, sink = q < 0.15 ? easeOut(q / 0.15) : 1, skid = q > 0.72 ? easeInOut((q - 0.72) / 0.28) : 0, w = Math.min(1, sink * 1.2) * (1 - 0.65 * skid);
+      const q = st.dash, sink = q < 0.15 ? easeOut(q / 0.15) : 1, skid = q > 0.72 ? easeInOut((q - 0.72) / 0.28) : 0, w0 = Math.min(1, sink * 1.2) * (1 - 0.65 * skid);
+      const rl = st.dashRel || 0, cF = Math.cos(rl), sS = Math.sin(rl), wF = Math.max(0, cF) ** 1.5, wB = Math.max(0, -cF) ** 1.5, wSd = Math.abs(sS) ** 1.5, sgn = sS >= 0 ? 1 : -1;
       const low = sink * (1 - 0.55 * skid);
-      hips.position.y -= 0.21 * low; torso.rotation.x = lerp(torso.rotation.x, 0.66 - 0.4 * skid, w); torso.rotation.y = lerp(torso.rotation.y, -0.25, w); head.rotation.x = lerp(head.rotation.x, -0.55 + 0.3 * skid, w);
-      legs[1].hip.rotation.set(lerp(legs[1].hip.rotation.x, -1.15 + 0.35 * skid, w), 0, 0.05); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 1.15 - 0.35 * skid, w);
-      legs[0].hip.rotation.set(lerp(legs[0].hip.rotation.x, 0.95 - 0.5 * skid, w), 0, -0.05); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.12 + 0.5 * skid, w);
-      for (const L of legs) L.ankle.rotation.x = lerp(L.ankle.rotation.x, -(L.hip.rotation.x + L.knee.rotation.x) * 0.7, w);
-      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -1.35, w), 0, 0.15); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.25, w);   // off hand forward, on guard
-      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, 0.8, w), lerp(arms[0].sh.rotation.y, -0.35, w), -0.2 * w); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -0.12, w);   // blade trails
+      // forward: sarpa (snake) lunge — sink, low explosive surge (lead knee forward, trail leg long behind, off hand on guard,
+      // blade trailing low), skid out rising
+      if (wF > 0.01) { const w = w0 * wF;
+        hips.position.y -= 0.21 * low * wF; torso.rotation.x = lerp(torso.rotation.x, 0.66 - 0.4 * skid, w); torso.rotation.y = lerp(torso.rotation.y, -0.25, w); head.rotation.x = lerp(head.rotation.x, -0.55 + 0.3 * skid, w);
+        legs[1].hip.rotation.set(lerp(legs[1].hip.rotation.x, -1.15 + 0.35 * skid, w), 0, 0.05 * w); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 1.15 - 0.35 * skid, w);
+        legs[0].hip.rotation.set(lerp(legs[0].hip.rotation.x, 0.95 - 0.5 * skid, w), 0, -0.05 * w); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.12 + 0.5 * skid, w);
+        arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -1.35, w), 0, 0.15 * w); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.25, w);   // off hand forward, on guard
+        arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, 0.8, w), lerp(arms[0].sh.rotation.y, -0.35, w), -0.2 * w); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -0.12, w);   // blade trails
+      }
+      // side step: lean into the step from the feet up, lead leg reaching out, trail leg pushing long, arms out for balance,
+      // eyes and guard kept on the target; skid back under the hips
+      if (wSd > 0.01) { const w = w0 * wSd, lead = sgn > 0 ? legs[1] : legs[0], trail = sgn > 0 ? legs[0] : legs[1], push = sink * (1 - skid);
+        hips.position.y -= 0.17 * low * wSd; body.rotation.z += -sgn * (0.26 * push - 0.06 * skid) * wSd;
+        lead.hip.rotation.set(lerp(lead.hip.rotation.x, -0.25, w), 0, lerp(lead.hip.rotation.z, sgn * (0.62 - 0.4 * skid), w)); lead.knee.rotation.x = lerp(lead.knee.rotation.x, 0.75 - 0.3 * skid, w);
+        trail.hip.rotation.set(lerp(trail.hip.rotation.x, 0.12, w), 0, lerp(trail.hip.rotation.z, -sgn * (0.42 - 0.3 * skid), w)); trail.knee.rotation.x = lerp(trail.knee.rotation.x, 0.08 + 0.35 * skid, w);
+        torso.rotation.x = lerp(torso.rotation.x, 0.3, w); torso.rotation.z = lerp(torso.rotation.z, sgn * 0.18 * push, w); torso.rotation.y = lerp(torso.rotation.y, -sgn * 0.15, w);
+        head.rotation.z = lerp(head.rotation.z, sgn * 0.22 * push, w); head.rotation.x = lerp(head.rotation.x, -0.2, w);
+        const lA = sgn > 0 ? arms[1] : arms[0], tA = sgn > 0 ? arms[0] : arms[1];
+        lA.sh.rotation.set(lerp(lA.sh.rotation.x, -0.9, w), lerp(lA.sh.rotation.y, 0, w), lerp(lA.sh.rotation.z, sgn * 0.35, w)); lA.el.rotation.x = lerp(lA.el.rotation.x, -0.9, w);
+        tA.sh.rotation.set(lerp(tA.sh.rotation.x, -0.35, w), lerp(tA.sh.rotation.y, 0, w), lerp(tA.sh.rotation.z, -sgn * 1.0 * push, w)); tA.el.rotation.x = lerp(tA.el.rotation.x, -0.35, w);
+      }
+      // back hop: sink, spring back with the feet off the ground, torso kept forward on guard (blade up across the body),
+      // one leg reaching back to catch the landing, land in a crouch
+      if (wB > 0.01) { const w = w0 * wB, air = q > 0.12 && q < 0.62 ? Math.sin((q - 0.12) / 0.5 * Math.PI) : 0;
+        S.dashHop += 0.16 * air * wB; hips.position.y -= (0.12 * low + 0.1 * skid * (1 - skid) * 4) * wB;
+        torso.rotation.x = lerp(torso.rotation.x, 0.42 - 0.15 * air, w); head.rotation.x = lerp(head.rotation.x, -0.32, w); torso.rotation.y = lerp(torso.rotation.y, 0.1, w);
+        legs[0].hip.rotation.set(lerp(legs[0].hip.rotation.x, 0.55 * (1 - skid) + 0.1, w), 0, -0.06 * w); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.5 + 0.4 * air, w);
+        legs[1].hip.rotation.set(lerp(legs[1].hip.rotation.x, -0.45 - 0.25 * air, w), 0, 0.06 * w); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.85 + 0.3 * air, w);
+        arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -1.05, w), lerp(arms[1].sh.rotation.y, 0.2, w), lerp(arms[1].sh.rotation.z, 0.35, w)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -1.1, w);
+        arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, -1.15, w), lerp(arms[0].sh.rotation.y, 0.55, w), lerp(arms[0].sh.rotation.z, -0.2, w)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -1.2, w);   // blade up across the body
+      }
+      for (const L of legs) L.ankle.rotation.x = lerp(L.ankle.rotation.x, -(L.hip.rotation.x + L.knee.rotation.x) * 0.7, w0);
     }
     // --- hurt: snap back from the hit ---
     if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
     // --- roll: crouch (anticipation) → tucked forward somersault around the centre → land and rise ---
-    tumble.rotation.x = S.plTilt || 0; tumble.position.y = PIV + S.hop;
+    tumble.rotation.x = S.plTilt || 0; tumble.position.y = PIV + S.hop + (S.dashHop || 0);
     if (st.roll > 0) {
       const r = st.roll; let tk, ang = 0, hop = 0;
       if (r < 0.15) tk = easeInOut(r / 0.15);
@@ -672,7 +701,8 @@ export function buildKnight() {
       S.rollHide = tk > 0.3;
     } else S.rollHide = false;
     S.emberPulse = Math.max(S.emberPulse, (st.charges || 0) / 4 * 0.35);
-    { const sq = st.squash || 0, dkz = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0; const pst = S.plStretch || 0; body.scale.set(1 + sq - dkz * 0.4 - pst * 0.5, 1 - sq - dkz * 0.3 + pst, 1 + sq + dkz - pst * 0.5); }
+    { const sq = st.squash || 0, dk = st.dash > 0 ? 0.14 * Math.sin(st.dash * Math.PI) : 0, rl = st.dashRel || 0, kz = dk * Math.abs(Math.cos(rl)), kx = dk * Math.abs(Math.sin(rl)), pst = S.plStretch || 0;
+      body.scale.set(1 + sq - kz * 0.4 + kx - pst * 0.5, 1 - sq - dk * 0.3 + pst, 1 + sq + kz - kx * 0.4 - pst * 0.5); }
     if (a > 0.01 && !S.rollHide && !st.plunge && !(st.atk && a <= 0.5)) archerIK(st, a, d, rel);
     if (S.shAnim) {
       const A = S.shAnim; A.t += dt; const q = Math.min(1, A.t / A.dur), w = Math.sin(q * Math.PI);
