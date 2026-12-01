@@ -8,16 +8,16 @@
 import * as THREE from 'three';
 import { FIRE, FROST, SPORE, GLOW, REACTIONS, newStatus, applyElement, physicalHit, tickStatus, canAct, moveMul } from '../logic/elements.js';
 import { sfx } from '../core/audio.js';
+import { M } from '../logic/chemistry.js';
 
 export function createElemental(G) {
   const { scene, world, particles } = G, N = world.N;
-  // --- fire grid (1 m cells): 0 untouched, 1 burning, 2 burnt ---
-  const state = new Uint8Array(N * N), burnT = new Float32Array(N * N), burning = new Set(), burnt = new Set();
-  const flammable = (i, j) => { if (i < 0 || j < 0 || i >= N || j >= N) return false; const x = i + 0.5, z = j + 0.5, s = world.splatAt(x, z); return s[0] > 0.42 && !world.waterAt(x, z) && world.heightAt(x, z) > 0.3; };
-  const cell = (x, z) => [Math.floor(x), Math.floor(z)];
-  function ignite(i, j) { const k = j * N + i; if (state[k] || !flammable(i, j)) return false; state[k] = 1; burnT[k] = 3.2 + Math.random() * 1.2; burning.add(k); return true; }
-  function igniteAround(x, z, r) { let n = 0; const [ci, cj] = cell(x, z), R = Math.ceil(r); for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) if (di * di + dj * dj <= r * r + 0.5 && ignite(ci + di, cj + dj)) n++; return n; }
-  function extinguish(x, z, r) { let n = 0; for (const k of [...burning]) { const i = k % N, j = (k / N) | 0; if ((i + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2 < r * r) { burning.delete(k); state[k] = 0; n++; } } if (n) steamPuff(x, z, Math.min(1.5, 0.4 + n * 0.1)); return n; }
+  // --- fire: cells, spread and burn-out live in the chemistry engine (logic/chemistry.js via G.chem) ---
+  const chem = G.chem, burnt = new Set();
+  const ignite = (i, j) => (i >= 0 && j >= 0 && i < N && j < N ? chem.ignite(j * N + i) : false);
+  const igniteAround = (x, z, r) => chem.apply(x, z, FIRE, r).events.ignite || 0;
+  function extinguish(x, z, r) { let n = 0; for (const k of [...chem.burning]) { const i = k % N, j = (k / N) | 0; if ((i + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2 < r * r) { chem.extinguish(k); n++; } } if (n) steamPuff(x, z, Math.min(1.5, 0.4 + n * 0.1)); return n; }
+  chem.on(e => { if (e.type === 'burnout' && e.from === M.GRASS) { burnt.add(e.k); scorch(e.k); } });
   // scorch: darken the terrain faces of a cell and hide its grass
   function scorch(k) {
     const T = G.terrain; if (!T) return; const col = T.geometry.attributes.color, base = k * 6;
@@ -35,7 +35,7 @@ export function createElemental(G) {
     const r = 2.7, level = w.level + 0.02;
     const geo = new THREE.CircleGeometry(r, 11); const p = geo.attributes.position; for (let i = 1; i < p.count; i++) { const k = 0.82 + Math.random() * 0.3; p.setXY(i, p.getX(i) * k, p.getY(i) * k); } geo.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(geo, iceMat.clone()); m.position.set(x, level, z); m.receiveShadow = true; m.renderOrder = 3; scene.add(m);
-    const d = { x, z, r: r * 0.85, level, t: 14, m }; floes.push(d); world.ice.push(d);
+    const d = { x, z, r: r * 0.85, level, t: 22, m }; floes.push(d); world.ice.push(d);   // t matches the engine's ice timer
     particles.burst(x, level + 0.2, z, 22, ['#ffffff', '#bfeaff', '#8fd8ff'], { s1: 4, up: 2, size: 0.08, g: 6 }); sfx('perfect');
   }
   function melt(d, steamy) { scene.remove(d.m); floes.splice(floes.indexOf(d), 1); const i = world.ice.indexOf(d); if (i >= 0) world.ice.splice(i, 1); if (steamy) steamPuff(d.x, d.z, 1.4); else particles.puff(d.x, d.level, d.z, 8, '#cfefff', { s: 1.2 }); }
@@ -79,20 +79,21 @@ export function createElemental(G) {
     const r = applyElement(e.es, meta.el);
     if (r) react(r, e.x, y, e.z);
   }
-  function arrowLand(x, z, el) {
-    const w = world.waterAt(x, z), floe = world.onIce(x, z), y = world.heightAt(x, z);
+  function arrowLand(x, z, el, col) {
+    const w = world.waterAt(x, z), floe = world.onIce(x, z), y = world.heightAt(x, z), CW = G.chemWorld;
     if (el === FIRE) {
-      if (floe) { melt(floe, true); return; }
+      if (floe && !floe.raft) { melt(floe, true); chem.apply(x, z, FIRE, 2.2); return; }
       const c = clouds.find(c => (c.x - x) ** 2 + (c.z - z) ** 2 < c.r * c.r); if (c) { detonate(c); return; }
-      if (igniteAround(x, z, 0.9)) sfx('thunk');
+      const n0 = chem.burning.size; CW.hitPoint(x, z, FIRE, col); if (chem.burning.size > n0) sfx('thunk');
     } else if (el === FROST) {
       if (w) freeze(x, z, w);
-      extinguish(x, z, 1.8);
+      CW.hitPoint(x, z, FROST, col);
       particles.burst(x, y + 0.2, z, 10, ['#ffffff', '#bfeaff'], { s1: 2, up: 1, size: 0.06 });
     } else if (el === SPORE) {
-      cloud(x, z);
-      if ([...burning].some(k => ((k % N) + 0.5 - x) ** 2 + (((k / N) | 0) + 0.5 - z) ** 2 < 4)) detonate(clouds[clouds.length - 1]);
-    } else if (el === GLOW) orb(x, z);
+      if (!w) cloud(x, z);
+      CW.hitPoint(x, z, SPORE, col);
+      if (!w && chem.burningNear(x, z, 2)) detonate(clouds[clouds.length - 1]);
+    } else if (el === GLOW) { orb(x, z); CW.hitPoint(x, z, GLOW, col); }
   }
   function detonate(c) { clouds.splice(clouds.indexOf(c), 1); scene.remove(c.disc); react('toxic', c.x, world.heightAt(c.x, c.z), c.z); }
   function groundBlast(x, z, r) { extinguish(x, z, r); }
@@ -102,18 +103,16 @@ export function createElemental(G) {
   const lights = [];
   function update(dt, P) {
     lights.length = 0;
-    // fire spread + burn out
-    spreadT -= dt; const doSpread = spreadT <= 0; if (doSpread) spreadT = 0.25;
+    // flames over burning cells (taller over brambles, wood and sap)
     const wx = G.wind.x, wz = G.wind.y;
-    for (const k of [...burning]) {
-      burnT[k] -= dt; const i = k % N, j = (k / N) | 0, x = i + 0.5, z = j + 0.5;
-      if (Math.random() < dt * 11) { const y = world.heightAt(x, z), hot = Math.random() < 0.35; particles.add.spawn({ x: x + (Math.random() - 0.5) * 0.8, y: y + 0.15, z: z + (Math.random() - 0.5) * 0.8, vx: wx * 0.6, vz: wz * 0.6, vy: 1.4 + Math.random() * 1.6, g: -0.6, drag: 1.2, life: 0.5 + Math.random() * 0.45, size: hot ? 0.28 : 0.42 + Math.random() * 0.25, grow: -0.6, a: 0.85, col: new THREE.Color(hot ? '#ffe08a' : Math.random() < 0.5 ? '#ff7a1a' : '#ff4a10') }); }
-      if (doSpread) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const bias = 0.11 + Math.max(0, di * wx + dj * wz) * 0.2; if (Math.random() < bias) ignite(i + di, j + dj); }
-      if (burnT[k] <= 0) { burning.delete(k); state[k] = 2; burnt.add(k); scorch(k); }
+    for (const k of chem.burning) {
+      const i = k % N, j = (k / N) | 0, x = i + 0.5, z = j + 0.5, m = chem.mat[k], big = m === M.BRAMBLE || m === M.WOOD ? 1.8 : m === M.SAP ? 1.3 : 1;
+      if (Math.random() < dt * 11 * big) { const y = world.heightAt(x, z), hot = Math.random() < 0.35; particles.add.spawn({ x: x + (Math.random() - 0.5) * 0.8, y: y + 0.15 + (big > 1 ? Math.random() * 0.6 : 0), z: z + (Math.random() - 0.5) * 0.8, vx: wx * 0.6, vz: wz * 0.6, vy: 1.4 + Math.random() * 1.2 * big, g: -0.4, drag: 1.2, life: 0.5 + Math.random() * 0.4, size: (0.16 + Math.random() * 0.12) * (big > 1 ? 1.3 : 1), col: new THREE.Color(hot ? '#ffd27a' : '#ff6a1a') }); }
     }
+    const burning = chem.burning;
     // a light or two where the fire is
     if (burning.size) { let sx = 0, sz = 0, n = 0; for (const k of burning) { if (n > 40) break; sx += (k % N) + 0.5; sz += ((k / N) | 0) + 0.5; n++; } lights.push({ x: sx / n, y: world.heightAt(sx / n, sz / n) + 1.2, z: sz / n, col: '#ff7a2a', i: Math.min(40, 10 + burning.size * 1.5), d: 16 }); }
-    const onFire = (x, z) => state[Math.floor(z) * N + Math.floor(x)] === 1;
+    const onFire = (x, z) => chem.isBurning(x, z);
     // player in fire
     hurtT -= dt; if (hurtT <= 0) { hurtT = 0.5; if (!P.air && onFire(P.x, P.z)) G.hurtPlayer(5, P.x - 0.1, P.z, 'ground'); }
     // enemies: statuses, fire under foot, burning enemies spread fire
@@ -131,7 +130,7 @@ export function createElemental(G) {
       const C = clouds[c]; C.t -= dt; C.tick -= dt; C.disc.material.opacity = 0.18 * Math.min(1, C.t);
       if (Math.random() < dt * 14) particles.dust.spawn({ x: C.x + (Math.random() - 0.5) * C.r * 1.6, y: world.heightAt(C.x, C.z) + 0.2 + Math.random() * 0.8, z: C.z + (Math.random() - 0.5) * C.r * 1.6, vy: 0.2, drag: 0.6, life: 1.4, size: 0.5, grow: 1.5, a: 0.3, col: new THREE.Color('#8fd04a') });
       if (C.tick <= 0) { C.tick = 0.6; for (const e of G.enemies.list) if (!e.dead && (e.x - C.x) ** 2 + (e.z - C.z) ** 2 < C.r * C.r) { const r = applyElement(e.es, SPORE); if (r) react(r, e.x, e.y + 0.6, e.z); } }
-      const hot = [...burning].some(k => ((k % N) + 0.5 - C.x) ** 2 + (((k / N) | 0) + 0.5 - C.z) ** 2 < C.r * C.r) || G.enemies.list.some(e => !e.dead && e.es && e.es.burn > 0 && (e.x - C.x) ** 2 + (e.z - C.z) ** 2 < C.r * C.r);
+      const hot = chem.burningNear(C.x, C.z, C.r) || G.enemies.list.some(e => !e.dead && e.es && e.es.burn > 0 && (e.x - C.x) ** 2 + (e.z - C.z) ** 2 < C.r * C.r);
       if (hot) { detonate(C); continue; }
       if (C.t <= 0) { scene.remove(C.disc); clouds.splice(c, 1); }
     }
@@ -142,6 +141,6 @@ export function createElemental(G) {
       for (const e of G.enemies.list) if (!e.dead && (e.x - b.x) ** 2 + (e.z - b.z) ** 2 < 16) e.es.lit = Math.max(e.es.lit, 0.5);
       if (b.t <= 0) { scene.remove(b.s); orbs.splice(o, 1); } }
   }
-  function reset() { for (const k of burning) state[k] = 0; burning.clear(); for (const d of [...floes]) melt(d, false); for (const c of clouds) scene.remove(c.disc); clouds.length = 0; for (const b of orbs) scene.remove(b.s); orbs.length = 0; }
-  return { update, onEnemyHit, arrowLand, groundBlast, reset, lights, hookRecolor, canAct, moveMul, get burning() { return burning.size; }, get floes() { return floes.length; }, get clouds() { return clouds.length; } };
+  function reset() { if (G.chemWorld) G.chemWorld.reset(); for (const d of [...floes]) melt(d, false); for (const c of clouds) scene.remove(c.disc); clouds.length = 0; for (const b of orbs) scene.remove(b.s); orbs.length = 0; }
+  return { update, onEnemyHit, arrowLand, groundBlast, reset, lights, hookRecolor, canAct, moveMul, get burning() { return chem.burning.size; }, get floes() { return floes.length; }, get clouds() { return clouds.length; } };
 }

@@ -176,6 +176,7 @@ export function createArchery(G, opts) {
         a.vy -= (a.lob ? G_ARC : a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h;
         a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h;
         const sp = Math.hypot(a.vx, a.vz) || 1, ux = a.vx / sp, uz = a.vz / sp;
+        if (G.steamBlock && G.steamBlock(a.x, a.y, a.z)) { particles.puff(a.x, a.y, a.z, 6, '#f2f8ff', { s: 0.8 }); remove(a); done = true; break; }   // steam swallows arrows
         if (G.bosses && G.bosses.arrowNear(a.x, a.y, a.z, a.el)) { sparks(a.x, a.y, a.z, ux, 0, uz, ELEM[a.el].col, 8, 4); remove(a); done = true; break; }
         let hit = null;
         for (const t of T) {
@@ -203,7 +204,7 @@ export function createArchery(G, opts) {
         if (a.y < gy || wall) {
           a.x = ox; a.y = Math.max(oy, gy + 0.02); a.z = oz;
           landFx(a, a.x, a.y, a.z); sparks(a.x, a.y, a.z, ux, wall ? 0 : -0.6, uz, ELEM[a.el].col, 5, 3);
-          sfx('thwack', a.power); if (G.onArrowLand) G.onArrowLand(a.x, a.z, a.el);
+          sfx('thwack', a.power); if (G.onArrowLand) G.onArrowLand(a.x, a.z, a.el, wall);
           stick(a, null, wall ? 0.22 : 0.35, 7); done = true; break;
         }
       }

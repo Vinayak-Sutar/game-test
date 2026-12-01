@@ -117,6 +117,7 @@ export function createPlayer(G) {
   }
   function swingHits() {
     const A = P.atk, S = A.S, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); let landed = 0;
+    if (!A.chemHit && G.chemWorld) { A.chemHit = true; G.chemWorld.melee(P.x, P.z, P.yaw, S.range, S.arc); }   // strike a mirror to turn it
     for (const t of targets()) {
       if (A.hit.has(t.ref)) continue;
       const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz);
@@ -260,7 +261,7 @@ export function createPlayer(G) {
     if (P.ghost) { P.x = clamp(nx, -20, world.N + 20); P.z = clamp(nz, -20, world.N + 20); return; }
     const ok = (ax, az, bx, bz) => {
       if (!P.air) return world.canStep(ax, az, bx, bz);
-      if (world.isVoid(bx, bz)) return false; const w = world.waterAt(bx, bz);
+      if (world.isVoid(bx, bz) || (world.block && world.block(bx, bz))) return false; const w = world.waterAt(bx, bz);
       return world.heightAt(bx, bz) <= P.y + 0.35 && !(w && w.depth > 0.55 && P.y < w.level + 0.2);
     };
     if (ok(P.x, P.z, nx, P.z)) P.x = nx;
@@ -355,7 +356,8 @@ export function createPlayer(G) {
     // sprint: hold Shift / B / the Dash button (a tap still dashes) while moving freely on the ground
     P.sprinting = !!inp.sprint && Math.hypot(inp.mx, inp.mz) > 0.5 && !attacking && !P.drawing && !P.plunge && P.dashT <= 0 && !P.air && !inp.walk;
     const sp = SPEED * plg * (P.sprinting ? SPRINT_K : 1) * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
-    let tvx = inp.mx * sp, tvz = inp.mz * sp;
+    const surf = !P.air && !P.ghost && G.chemSurface ? G.chemSurface(P.x, P.z) : null;   // the material underfoot
+    let tvx = inp.mx * sp * (surf ? surf.slow : 1), tvz = inp.mz * sp * (surf ? surf.slow : 1);
     if (P.dashT > 0) {
       P.dashT -= dt; const r = 1 - Math.max(0, P.dashT) / DASH_T, v = 21 * (P.dashK || 1) * (1 - r * 0.7);   // explosive start, quick brake
       P.vx = P.dashDir[0] * v; P.vz = P.dashDir[1] * v;
@@ -366,7 +368,14 @@ export function createPlayer(G) {
       if (P.dashT <= 0) { P.dashT = 0; if (P.dashKeep && Math.abs(P.dashRel) > 0.6) P.faceHoldT = 0.35;   // a step aside / back ends still facing the foe
         P.squash = 0.08; particles.puff(P.x, P.y, P.z, 4, '#8a8478', { s: 0.8 }); P.vx *= 0.35; P.vz *= 0.35; }
     }
+    else if (surf && surf.slip) {   // ice, frozen mud, frost: little grip, and slopes slide you down
+      P.vx = damp(P.vx, tvx, 1.6, dt); P.vz = damp(P.vz, tvz, 1.6, dt);
+      const gx = world.baseHeight(P.x + 0.5, P.z) - world.baseHeight(P.x - 0.5, P.z), gz = world.baseHeight(P.x, P.z + 0.5) - world.baseHeight(P.x, P.z - 0.5);
+      P.vx -= gx * 14 * dt; P.vz -= gz * 14 * dt;
+    }
     else { P.vx = damp(P.vx, tvx, 14, dt); P.vz = damp(P.vz, tvz, 14, dt); }
+    if (surf && surf.bounce && P.dashT <= 0 && !P.plunge) { P.air = true; P.vy = surf.bounce; P.jumped = true; P.airT = 0; P.airDash = false; P.airSlash = 0; P.squash = -0.1; P.jumpRun = 0.6; sfx('dash'); particles.burst(P.x, P.y + 0.2, P.z, 10, ['#d07a4a', '#ffd9b0'], { s1: 3, up: 2, size: 0.08 }); }   // fungus cap: boing
+    if (surf && surf.hurt) { P.hotT = (P.hotT || 0) - dt; if (P.hotT <= 0) { P.hotT = 0.6; G.hurtPlayer(4, P.x - 0.1, P.z, 'ground'); } }
     const spd = Math.hypot(P.vx, P.vz);
     tryMove(P.x + P.vx * dt, P.z + P.vz * dt);
     const gy = world.heightAt(P.x, P.z);
@@ -384,6 +393,7 @@ export function createPlayer(G) {
         if (aimHover) P.hover += dt;
         if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'rise')) P.vy -= (aimHover ? 7 : P.vy > 0 ? 26 : 34) * dt;
         if (aimHover) P.vy = Math.max(P.vy, -1.6);
+        if (G.steamUp && G.steamUp(P.x, P.y, P.z) && !(P.plunge && P.plunge.ph !== 'rise')) P.vy = Math.min(6, P.vy + 44 * dt);   // steam carries you up
         P.y += P.vy * dt;
         if (P.y <= gy && P.vy <= 0) {   // landing
           const impact = -P.vy; P.landT = 0.34; P.landV = impact;   // landing absorb (legs bend by how hard we hit)

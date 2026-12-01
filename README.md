@@ -39,6 +39,26 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 | **Glow (4)** | marks ("lit") | plants a light orb that lights the dark |
 Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: fire into a spore cloud) · Ember + Glow = **Flare** (stuns) · hit a frozen foe = **Shatter**.
 
+## Chemistry (materials)
+The island is a 1 m material grid (`src/logic/chemistry.js`, pure and unit-tested; shown and made physical by `src/actors/chemworld.js`). Arrows (and later tools) apply their element where they land or to what they strike.
+
+| Material | Ember | Frost | Spore | Glow |
+|---|---|---|---|---|
+| grass, dry grass, moss | burns; fire spreads, downwind faster (dry grass races) | puts fire out (steam) | moss sprouts **fungus caps** (bounce pads) | — |
+| bramble (blocks the way) | burns away (grows back) | puts fire out | — | — |
+| sap | burns along like a **fuse**, fixed speed | — | — | — |
+| water | melts ice (steam) | walkable **ice** | a **fungus raft** to stand on | — |
+| mud (slows you) | — | **frozen mud**, slippery | — | — |
+| stone | **heated** (hurts to stand on) | heated → **steam** | — | — |
+| cracked wall | glows hot | hot → **shatters** | — | — |
+| crystal | — | — | — | **charged**: shoots a light beam |
+| dry land | thaws frost | **frost**: slippery, slopes slide you down | — | — |
+
+- **Steam** clouds stop arrows, carry you up if you jump into them, and lift **crates** (stand on a crate and ride it).
+- **Powder barrels** go off when fire reaches them or an Ember arrow hits; the blast shatters cracked walls and sets off other barrels.
+- **Beams** from charged crystals bounce off **mirrors** (strike a mirror to turn it 45°), charge other crystals and open **doors** while light reaches their socket.
+- Element Garden testbeds: a dry-grass field, a bramble hedge, a sap fuse to a barrel by a cracked wall, a stone slab with a crate, moss, mud, a crystal → mirror → door, and the pond. *Clear* in the spawn menu resets them.
+
 ## The Knight: armour and look
 **Default: the Knight set** (after Elden Ring's knights and Titan Quest's heroes), sculpted rather than low-poly: smooth plate with a hammered, brushed finish, polished and dull patches, and gilded rolled edges. An armet helm (beaked visor under a brow plate, the eye slit set back between them, rows of breaths, crown ridge, rondel) with a horsehair crest; a ridged breastplate with a plackart, layered faulds and a belt; heavy pauldrons (domed cap, three lames, upright neck guard); mail sleeves, fanned elbows and knees, ridged greaves, laminated sabatons; a crimson tabard with a gilded border and a cape. Theme *Knight Steel*. The **Ashen Warden** set (blackened plate cracked by an inner fire, after Ashfall) is still in the Armoury. Every set now uses the smooth textured materials, and each piece is merged per material after it is built, so detail costs few draw calls.
 

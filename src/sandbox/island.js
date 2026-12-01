@@ -46,3 +46,22 @@ export const PROPS = [
   { k: 'sign', x: 69, z: 106, text: 'Camp' }, { k: 'sign', x: 50, z: 94, text: 'Element Garden' }, { k: 'sign', x: 52, z: 54, text: 'Puzzle Playground' },
   { k: 'sign', x: 110, z: 88, text: 'Enemy Pens' }, { k: 'sign', x: 82, z: 56, text: 'Boss Arena' }, { k: 'sign', x: 112, z: 116, text: 'Look-dev Plaza' },
 ];
+
+// Chemistry testbeds in the Element Garden (cells are 1 m; materials from logic/chemistry.js M:
+// DRY 2, BRAMBLE 3, WOOD 4, SAP 5, MUD 8, STONE 9, MOSS 12). Stage 5 adds the puzzle vignettes.
+export const CHEM_LAYOUT = {
+  rects: [
+    [41, 73, 46, 78, 2],    // dry grass field: fire races across it, downwind fastest
+    [49, 80, 50, 88, 3],    // bramble hedge: only fire gets through (it grows back)
+    [41, 92, 46, 92, 5], [46, 93, 46, 95, 5],   // sap fuse to the powder barrel
+    [38, 95, 41, 98, 9],    // stone slab: heat it (Ember), then Frost = steam; the crate rides the steam up
+    [26, 90, 29, 93, 12],   // moss: Spore grows bouncy fungus caps
+    [43, 82, 46, 85, 8],    // mud: slows you; Frost turns it slippery
+  ],
+  walls: [[45, 98, 49, 98]],                // cracked wall: heat + frost shatters it, or blow it up
+  barrels: [[46.5, 96.5]],
+  crystals: [[30, 99, 90]],                 // [i, j, beam heading°]: Glow charges it
+  mirrors: [[36.5, 99.5, -45]],             // strike to turn 45°
+  doors: [[34.8, 104.5, 0, 3]],             // opens while light reaches its socket
+  crates: [[40.5, 96.5]],
+};

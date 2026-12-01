@@ -81,7 +81,8 @@ export function createWorld({ N, island, zones, paths, ponds }) {
     if ((i + j) % 2) return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
     return v >= u ? a + (d - c) * u + (c - a) * v : a + (b - a) * u + (d - b) * v;
   };
-  const heightAt = (x, z) => { const hh = baseHeight(x, z); if (!ice.length) return hh; const d = onIce(x, z); return d ? Math.max(hh, d.level) : hh; };
+  // + walkable things laid on top: ice discs / fungus rafts, and crates (api.extra, from the chemistry layer)
+  const heightAt = (x, z) => { let hh = baseHeight(x, z); if (ice.length) { const d = onIce(x, z); if (d) hh = Math.max(hh, d.level); } if (api.extra) { const e = api.extra(x, z); if (e != null && e > hh) hh = e; } return hh; };
   const splatAt = (x, z) => { const i = clamp(Math.round(x), 0, N), j = clamp(Math.round(z), 0, N), k = (j * V + i) * 4; return [splat[k], splat[k + 1], splat[k + 2], splat[k + 3]]; };
   const waterAt = (x, z) => { if (ice.length && onIce(x, z)) return null; for (const w of W) { const dd = Math.hypot(x - w.x, z - w.z); if (dd < w.r) { const depth = w.level - baseHeight(x, z); if (depth > 0) return { level: w.level, depth, pond: w }; } } return null; };
   const isVoid = (x, z) => x < 0 || z < 0 || x > N || z > N || heightAt(x, z) < 0.2;
@@ -91,7 +92,9 @@ export function createWorld({ N, island, zones, paths, ponds }) {
     const ha = heightAt(ax, az), hb = heightAt(bx, bz), dist = Math.hypot(bx - ax, bz - az) || 1e-6;
     if ((hb - ha) / dist > 1.15) return false;
     const w = waterAt(bx, bz); if (w && w.depth > 0.55) return false;
+    if (api.block && api.block(bx, bz)) return false;   // brambles, walls, crystals (chemistry layer)
     return true;
   };
-  return { N, V, h, splat, inside, ponds: W, zones, ice, onIce, baseHeight, heightAt, splatAt, waterAt, isVoid, canStep, sample };
+  const api = { N, V, h, splat, inside, ponds: W, zones, ice, onIce, baseHeight, heightAt, splatAt, waterAt, isVoid, canStep, sample, block: null, extra: null };
+  return api;
 }

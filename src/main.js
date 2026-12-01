@@ -5,7 +5,7 @@ import { clamp, lerp, damp, rng, store, angDiff } from './core/util.js';
 import { createInput } from './core/input.js';
 import { audioInit, sfx, setSound } from './core/audio.js';
 import { createWorld } from './logic/world.js';
-import { WORLD_N, ISLAND, ZONES, PATHS, PONDS, PROPS } from './sandbox/island.js';
+import { WORLD_N, ISLAND, ZONES, PATHS, PONDS, PROPS, CHEM_LAYOUT } from './sandbox/island.js';
 import { BIOMES } from './render/biomes.js';
 import { setAniso } from './assets/registry.js';
 import { buildFacetTerrain, buildFacetFlora } from './render/doorart.js';
@@ -24,6 +24,7 @@ import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
 import { createEnemies } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { createElemental } from './actors/elemental.js';
+import { createChemWorld } from './actors/chemworld.js';
 import { buildDevPanel } from './ui/devpanel.js';
 import { buildMap } from './ui/map.js';
 import './ui/fullscreen.js';
@@ -114,8 +115,9 @@ const player = createPlayer(Object.assign(G, {
 }));
 const P = player.P;
 G.camera = camera; G.fx = createFX(scene, particles); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
+G.player = player; G.chemWorld = createChemWorld(G, CHEM_LAYOUT);
 G.elemental = createElemental(G);
-G.onArrowLand = (x, z, el) => { G.bosses.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el); };
+G.onArrowLand = (x, z, el, col) => { G.bosses.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el, col); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
 G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
@@ -598,7 +600,7 @@ function frame(now) {
   if (state === 'menu' && input.gp && (gpHit(9) || gpHit(0)) && !$('#bPlay').disabled) startSandbox();
   if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
-  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') G.elemental.update(dt, P); G.fx.update(dt); G.tele.update(dt);
+  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.tele.update(dt);
   applyDark();
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);
