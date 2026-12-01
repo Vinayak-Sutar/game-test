@@ -57,11 +57,34 @@ export const CHEM_LAYOUT = {
     [38, 95, 41, 98, 9],    // stone slab: heat it (Ember), then Frost = steam; the crate rides the steam up
     [26, 90, 29, 93, 12],   // moss: Spore grows bouncy fungus caps
     [43, 82, 46, 85, 8],    // mud: slows you; Frost turns it slippery
+    // bramble maze: burn or cut your way through
+    [51, 88, 51, 88, 3], [53, 88, 54, 88, 3], [51, 95, 54, 95, 3], [51, 89, 51, 94, 3], [54, 89, 54, 94, 3], [52, 90, 53, 90, 3], [53, 92, 53, 93, 3], [52, 94, 52, 94, 3],
   ],
   walls: [[45, 98, 49, 98]],                // cracked wall: heat + frost shatters it, or blow it up
   barrels: [[46.5, 96.5]],
-  crystals: [[30, 99, 90]],                 // [i, j, beam heading°]: Glow charges it
-  mirrors: [[36.5, 99.5, -45]],             // strike to turn 45°
+  crystals: [[30, 99, 90], [26, 95, 0]],   // [i, j, beam heading°]: Glow charges it; the second one's beam (via its mirror) charges the first
+  mirrors: [[36.5, 99.5, -45], [26.5, 99.5, 135]],   // strike to turn 45°
   doors: [[34.8, 104.5, 0, 3]],             // opens while light reaches its socket
   crates: [[40.5, 96.5]],
 };
+
+// Puzzle Playground: six vignettes around the pond, each with 3+ ways in (README "Puzzle Playground").
+// area: [x0, z0, x1, z1] reset by its stone · rune: [x, z, height above ground] · posts: Vine Hook anchors [x, z, height]
+// rects/rings: materials (see CHEM_LAYOUT) · blocks: stone [x, z, w, d, h] · others as in CHEM_LAYOUT
+export const PUZZLES = [
+  { id: 'islet', name: 'Reach the islet', area: [32.5, 38.6, 50, 46], rune: [46.2, 39.4], reset: [34.5, 43.5],
+    posts: [[45.2, 41.2]], rects: [[33, 39, 35, 41, 2], [36, 40, 36, 40, 5]],
+    log: { x: 36.9, z: 40.5, to: [44.2, 40.5], rope: [36, 40] } },             // ice · raft · pillars · hook · burn the rope
+  { id: 'vault', name: 'Sealed vault', area: [54, 36, 62, 44], rune: [58.9, 39.9], reset: [55.2, 37.2],
+    walls: [[57, 38, 60, 38], [57, 41, 60, 41], [57, 39, 57, 40], [60, 39, 60, 40]],
+    barrels: [[55.9, 39.9]], rects: [[55, 41, 56, 42, 9]], crates: [[56.45, 41.5]] },   // heat+frost · barrel · pillar climb · steam crate
+  { id: 'thicket', name: 'Bramble thicket', area: [48, 46, 57, 55], rune: [52.5, 50.5], reset: [48.8, 47],
+    rings: [[52.5, 50.5, 1.6, 3.1, 3]], posts: [[53.3, 51.4]] },                 // burn · Leaf-rang · hook the post
+  { id: 'ledge', name: 'High ledge', area: [35, 47, 44, 56], rune: [40.2, 51.2, 2.5], reset: [35.8, 54.8],
+    blocks: [[40, 51, 3, 3, 2.5]], posts: [[39.2, 50.3, 2.5]], rects: [[36, 50, 37, 51, 9], [39, 53, 41, 54, 12]], crates: [[37.95, 51]] },   // steam crate · pillar + jump · fungus bounce · hook
+  { id: 'gate', name: 'Light the gate', area: [30, 29, 40, 38.5], rune: [35, 33], reset: [31.5, 33.5],
+    blocks: [[33.05, 33, 0.8, 4.6, 2.4], [36.95, 32.8, 0.8, 4.2, 2.4], [35, 31.1, 4.7, 0.8, 2.4]], doors: [[34.7, 35.4, 0, 2.8]],
+    crystals: [[29, 37, 90]], mirrors: [[36.3, 37.5, 135]], posts: [[34.4, 32.3]] },   // charge + strike the mirror twice · pillar climb · hook
+  { id: 'lanterns', name: 'Lantern row', area: [48, 26, 57, 34], rune: [52.5, 31.8], reset: [56.2, 32],
+    lanterns: [[50.5, 29.5], [52.5, 29.5], [54.5, 29.5]], rects: [[50, 29, 51, 29, 5], [52, 29, 52, 29, 5], [54, 29, 54, 29, 5]] },   // 3 ember arrows · ember Leaf-rang · sap line + arrow · Ember Pot
+];

@@ -5,7 +5,8 @@ import { clamp, lerp, damp, rng, store, angDiff } from './core/util.js';
 import { createInput } from './core/input.js';
 import { audioInit, sfx, setSound } from './core/audio.js';
 import { createWorld } from './logic/world.js';
-import { WORLD_N, ISLAND, ZONES, PATHS, PONDS, PROPS, CHEM_LAYOUT } from './sandbox/island.js';
+import { WORLD_N, ISLAND, ZONES, PATHS, PONDS, PROPS, CHEM_LAYOUT, PUZZLES } from './sandbox/island.js';
+import { createPuzzles } from './sandbox/puzzles.js';
 import { BIOMES } from './render/biomes.js';
 import { setAniso } from './assets/registry.js';
 import { buildFacetTerrain, buildFacetFlora } from './render/doorart.js';
@@ -121,6 +122,7 @@ G.camera = camera; G.fx = createFX(scene, particles); G.tele = createTelegraphs(
 G.player = player; G.chemWorld = createChemWorld(G, CHEM_LAYOUT);
 G.elemental = createElemental(G);
 G.tools = createTools(G);
+G.puzzles = createPuzzles(G, G.chemWorld, PUZZLES);
 // tool ring (logic/tools.js flick maths, ui/toolring.js): toolSrc = who is flicking ('kb' | 'pad' | touch via the slot)
 const flick = createFlick(); let toolSrc = null, toolO = [0, 0];
 const toolAim = () => { if (input.touch && !(input.aimStick && input.aimStick.on)) { const t = G.aim.nearest(14); if (t) return { x: t.x, z: t.z }; return { x: P.x + Math.sin(P.yaw) * 7, z: P.z + Math.cos(P.yaw) * 7 }; } return readIntent.lastAim; };
@@ -434,7 +436,8 @@ function spawnAction(a) {
   if (a === 'ashling' || a === 'mite' || a === 'wave' || a === 'pack' || a === 'mites') spawnWave(a);
   else if (a.startsWith('bhp')) G.bosses.setHp(+a.slice(3) / 100);
   else if (a === 'ehp') G.enemies.healAll();
-  else if (a === 'clear') { G.enemies.clear(); G.elemental.reset(); G.tools.reset(); }
+  else if (a === 'clear') { G.enemies.clear(); G.elemental.reset(); G.tools.reset(); G.puzzles.resetAll(); }
+  else if (a === 'puzzles') G.puzzles.resetAll();
   else if (a === 'thorn' || a === 'golem' || a === 'moth') startBoss(a);
   else if (a === 'phase') G.bosses.nextPhase();
   else if (a === 'endboss') G.bosses.end();
@@ -624,7 +627,7 @@ function frame(now) {
   if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); G.tools.update(dt); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
   flick.update(rdt); toolRing.render({ equipped: G.tools.equipped, cdFrac: G.tools.cdFrac, center: input.pointerLocked() || !toolO ? [W / 2, H / 2] : toolO, W, H });
-  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.tele.update(dt);
+  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.puzzles.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.tele.update(dt);
   applyDark();
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);

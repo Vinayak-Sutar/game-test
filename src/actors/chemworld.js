@@ -81,7 +81,7 @@ export function createChemWorld(G, layout) {
     const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), woodMat)); const bandG = new THREE.BoxGeometry(0.94, 0.08, 0.94);
     for (const y of [-0.3, 0.3]) { const b = new THREE.Mesh(bandG, ironMat); b.position.y = y; g.add(b); }
     g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); scene.add(g);
-    const c = { x, z, y0: world.baseHeight(x, z), lift: 0, g }; crates.push(c); return c;
+    const c = { x, z, hx: x, hz: z, y0: world.baseHeight(x, z), lift: 0, g }; crates.push(c); return c;
   }
   function barrel(x, z) {
     const g = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.8, 12), std('#5a2a1a')); body.position.y = 0.4; g.add(body);
@@ -96,11 +96,11 @@ export function createChemWorld(G, layout) {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(1.24, 1.44, 0.05), brass); frame.position.set(0, 1.0, -0.03); g.add(frame);
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.4, 8), ironMat); post.position.y = 0.2; g.add(post);
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.position.set(x, world.baseHeight(x, z), z); scene.add(g);
-    const m = { id: 'mirror' + mirrors.length, x, z, yaw: yawDeg * Math.PI / 180, g, spin: 0 }; g.rotation.y = m.yaw - Math.PI; m.col = addCol({ x, z, r: 0.45, h: 1.7, obj: m, kind: 'mirror' }); mirrors.push(m); return m;
+    const m = { id: 'mirror' + mirrors.length, x, z, yaw: yawDeg * Math.PI / 180, yaw0: yawDeg * Math.PI / 180, g, spin: 0 }; g.rotation.y = m.yaw - Math.PI; m.col = addCol({ x, z, r: 0.45, h: 1.7, obj: m, kind: 'mirror' }); mirrors.push(m); return m;
   }
   function crystal(i, j, yawDeg) {
     chem.place(i, j, M.CRYSTAL); const x = i + 0.5, z = j + 0.5, c = { id: 'crystal' + crystals.length, k: j * N + i, x, z, yaw: yawDeg * Math.PI / 180 };
-    c.col = addCol({ x, z, r: 0.45, h: 1.8, obj: c, kind: 'crystal' }); crystals.push(c); return c;
+    c.col = addCol({ x, z, r: 0.45, h: 1.8, obj: c, kind: 'crystal', noBody: true }); crystals.push(c); return c;
   }
   function door(x, z, yawDeg, w = 3) {
     const g = new THREE.Group(), bars = new THREE.Group(); g.add(bars); const a = yawDeg * Math.PI / 180;
@@ -113,6 +113,22 @@ export function createChemWorld(G, layout) {
     const sx = x + Math.cos(a) * (w / 2 + 0.2), sz = z - Math.sin(a) * (w / 2 + 0.2); d.sock = { x: sx, z: sz };
     for (let t = -w / 2 + 0.3; t <= w / 2 - 0.3 + 1e-6; t += 0.6) d.cols.push(addCol({ x: x + Math.cos(a) * t, z: z - Math.sin(a) * t, r: 0.36, h: 2.6, obj: d, kind: 'door' }));
     doors.push(d); return d;
+  }
+  // a solid stone block (ledge, pen wall): you can stand on top; arrows and beams stop at it
+  const stoneMat = std('#8d877d');
+  function block(x, z, w, d, h) {
+    const base = world.baseHeight(x, z), m = new THREE.Mesh(new THREE.BoxGeometry(w, h + 0.4, d), stoneMat); m.position.set(x, base + (h - 0.4) / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+    const b = { x, z, w, d, h, m, stand: { x, z, hw: w / 2, hd: d / 2, top: base + h }, cols: [] }; stands.push(b.stand);
+    const nx = Math.max(1, Math.round(w / 0.9)), nz = Math.max(1, Math.round(d / 0.9));
+    for (let a = 0; a < nx; a++) for (let c = 0; c < nz; c++) b.cols.push(addCol({ x: x - w / 2 + (a + 0.5) * w / nx, z: z - d / 2 + (c + 0.5) * d / nz, r: Math.min(w / nx, d / nz) * 0.6, h, kind: 'block', obj: b, noBody: true }));
+    return b;
+  }
+  // a wooden post with an iron ring: something to throw the Vine Hook at
+  function post(x, z) {
+    const g = new THREE.Group(), p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.2, 7), woodMat); p.position.y = 1.1; g.add(p);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 14), brass); ring.position.y = 2.0; ring.rotation.x = Math.PI / 2; g.add(ring);
+    g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.position.set(x, world.baseHeight(x, z), z); scene.add(g);
+    return { x, z, g, col: addCol({ x, z, r: 0.25, h: 2.2, anchor: true, kind: 'post' }) };
   }
   // fungus raft: spore on water — a floating pad you can stand on (it joins world.ice, like a frost floe)
   const raftMat = std('#c88a5a', { emissive: '#4a1a10', emissiveIntensity: 0.3 });
@@ -165,7 +181,7 @@ export function createChemWorld(G, layout) {
 
   // ---------------- layout (testbeds; Stage 5 adds the puzzle vignettes) ----------------
   function rect(i0, j0, i1, j1, m) { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) chem.place(i, j, m); }
-  function wall(i0, j0, i1, j1) { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { chem.place(i, j, M.CRACKED); addCol({ x: i + 0.5, z: j + 0.5, r: 0.6, h: 2.4, kind: 'wall', k: j * N + i, obj: null }); } }
+  function wall(i0, j0, i1, j1) { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { chem.place(i, j, M.CRACKED); addCol({ x: i + 0.5, z: j + 0.5, r: 0.6, h: 2.4, kind: 'wall', k: j * N + i, obj: null, noBody: true }); } }
   const L = layout || {};
   for (const f of L.rects || []) rect(...f);
   for (const w of L.walls || []) wall(...w);
@@ -179,7 +195,10 @@ export function createChemWorld(G, layout) {
   // ---------------- hooks for the rest of the game ----------------
   world.block = (x, z) => { const inf = INFO[chem.at(x, z)]; return !!inf.block; };
   const stands = [];   // other walkable tops (Earth Pillars): { x, z, r, top }
-  world.extra = (x, z) => { let h = null; for (const s of stands) if ((x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r && (h == null || s.top > h)) h = s.top; for (const c of crates) if (Math.abs(x - c.x) < 0.48 && Math.abs(z - c.z) < 0.48) { const t = c.y0 + 0.9 + c.lift; if (h == null || t > h) h = t; } return h; };
+  world.extra = (x, z) => { let h = null;
+    const k = chem.idx(x, z), tp = k >= 0 ? INFO[chem.mat[k]].top : 0; if (tp) h = world.baseHeight(x, z) + tp;
+    for (const s of stands) { const inside = s.hw != null ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : (x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r; if (inside && (h == null || s.top > h)) h = s.top; }
+    for (const c of crates) if (Math.abs(x - c.x) < 0.48 && Math.abs(z - c.z) < 0.48) { const t = c.y0 + 0.9 + c.lift; if (h == null || t > h) h = t; } return h; };
   G.chemSurface = (x, z) => { const m = chem.at(x, z), inf = INFO[m], fr = chem.frosted(x, z); return { slow: inf.slow || 1, slip: !!inf.slip || fr, bounce: inf.bounce || 0, hurt: !!inf.hurt, m }; };
   const steamAt = (x, y, z) => { for (const s of steams) { const dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz < s.r * s.r && y > s.y - 0.2 && y < s.y + 4.2) return s; } return null; };
   G.steamBlock = (x, y, z) => { const s = steamAt(x, y, z); return !!s && y < s.y + 3.2; };
@@ -213,7 +232,7 @@ export function createChemWorld(G, layout) {
       for (const m of mirrors) objs.push({ id: m.id, kind: 'mirror', x: m.x, z: m.z, nx: Math.sin(m.yaw), nz: Math.cos(m.yaw), half: 0.55, ref: m });
       for (const d of doors) objs.push({ id: d.id, kind: 'receiver', x: d.sock.x, z: d.sock.z, r: 0.45, ref: d });
       for (const c of crystals) objs.push({ id: c.id, kind: 'crystal', x: c.x, z: c.z, r: 0.45, ref: c });
-      for (const c of G.colliders) if (c.kind === 'pillar' || (!c.obj && (c.kind === 'wall' || c.tree || c.r > 0.6))) objs.push({ id: c, kind: 'block', x: c.x, z: c.z, r: c.r * 0.8 });
+      for (const c of G.colliders) if (c.kind === 'pillar' || c.kind === 'block' || (!c.obj && (c.kind === 'wall' || c.tree || c.r > 0.6))) objs.push({ id: c, kind: 'block', x: c.x, z: c.z, r: c.r * 0.8 });
       for (const d of doors) if (d.open < 0.5) for (const c of d.cols) objs.push({ id: c, kind: 'block', x: c.x, z: c.z, r: 0.3 });
       for (const c of charged) {
         const near = objs.filter(o => Math.hypot(o.x - c.x, o.z - c.z) < 42), r = traceBeam(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw), near, { skip: c.id }), y = world.baseHeight(c.x, c.z) + 1.0;
@@ -239,13 +258,25 @@ export function createChemWorld(G, layout) {
     for (const c of crates) { const s = steamAt(c.x, c.y0 + 0.5 + c.lift, c.z); c.lift += ((s ? 1.7 : 0) - c.lift) * (1 - Math.exp(-(s ? 1.6 : 4) * dt)); c.g.position.set(c.x, c.y0 + 0.45 + c.lift + (s ? Math.sin(performance.now() * 0.003) * 0.05 : 0), c.z); }
     for (let i = rafts.length - 1; i >= 0; i--) { const r = rafts[i]; r.t -= dt; r.g.position.y = r.level - 0.33 + Math.sin(performance.now() * 0.002 + r.x) * 0.03; if (r.t < 2) r.g.scale.setScalar(Math.max(0.05, r.t / 2)); if (r.t <= 0) { scene.remove(r.g); rafts.splice(i, 1); const w = world.ice.indexOf(r); if (w >= 0) world.ice.splice(w, 1); } }
   }
+  function resetArea(x0, z0, x1, z1) {
+    const inA = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    for (let j = Math.floor(z0); j <= Math.floor(z1); j++) for (let i = Math.floor(x0); i <= Math.floor(x1); i++) {
+      if (i < 0 || j < 0 || i >= N || j >= N) continue; const k = j * N + i; chem.extinguish(k); if (chem.mat[k] !== chem.base[k]) chem.place(i, j, chem.base[k]); if (frostSlot.has(k)) showFrost(k, false);
+      if (chem.base[k] === M.CRACKED && ![...colliders].some(c => c.kind === 'wall' && c.k === k)) addCol({ x: i + 0.5, z: j + 0.5, r: 0.6, h: 2.4, kind: 'wall', k, obj: null, noBody: true });
+    }
+    for (const b of barrels) if (!b.alive && inA(b.x, b.z)) { b.alive = true; b.fuseT = -1; scene.add(b.g); addCol(b.col); }
+    for (const c of crates) if (inA(c.hx, c.hz)) { c.x = c.hx; c.z = c.hz; c.y0 = world.baseHeight(c.x, c.z); c.lift = 0; c.pull = null; }
+    for (const m of mirrors) if (inA(m.x, m.z)) m.yaw = m.yaw0;
+  }
   function reset() {
     chem.reset(); for (const s of [...steams]) steams.splice(steams.indexOf(s), 1);
     for (const r of rafts) { scene.remove(r.g); const w = world.ice.indexOf(r); if (w >= 0) world.ice.splice(w, 1); } rafts.length = 0;
     for (const k of [...frostSlot.keys()]) showFrost(k, false);
     for (const b of barrels) if (!b.alive) { b.alive = true; b.fuseT = -1; scene.add(b.g); addCol(b.col); }
+    for (const c of crates) { c.x = c.hx; c.z = c.hz; c.y0 = world.baseHeight(c.x, c.z); c.lift = 0; c.pull = null; }
+    for (const m of mirrors) m.yaw = m.yaw0;
     for (const c of [...colliders]) if (c.kind === 'wall') dropCol(c);
     for (const w of L.walls || []) wall(...w);
   }
-  return { chem, update, hitPoint, melee, reset, stands, addCol, dropCol, steam, raft, explode, crates, barrels, mirrors, crystals, doors, steams, rafts };
+  return { chem, update, hitPoint, melee, reset, resetArea, stands, addCol, dropCol, rect, wall, crate, barrel, mirror, crystal, door, block, post, steam, raft, explode, crates, barrels, mirrors, crystals, doors, steams, rafts };
 }

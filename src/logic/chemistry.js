@@ -6,7 +6,8 @@ export const EL = { EMBER: 0, FROST: 1, SPORE: 2, GLOW: 3 };
 export const M = { NONE: 0, GRASS: 1, DRY: 2, BRAMBLE: 3, WOOD: 4, SAP: 5, WATER: 6, ICE: 7, MUD: 8, STONE: 9, HOT: 10, CRYSTAL: 11, MOSS: 12, FUNGUS: 13, ASH: 14, FMUD: 15, CRACKED: 16, CRACKHOT: 17, CHARGED: 18 };
 
 // burn: seconds a cell burns · catch: chance per spread tick that fire jumps onto it · fuse: sap passes fire on every
-// `fuse` seconds, no dice · regrow: seconds until the plant is back after burning · block: stops walking ·
+// `fuse` seconds, no dice · regrow: seconds until the plant is back after burning · block: stops walking (and jumping) ·
+// top: a solid you can stand on, this tall (walls, crystals) ·
 // slow / slip / bounce: how it feels underfoot · hurt: hurts to stand on
 export const INFO = {
   [M.NONE]: { name: 'ground' },
@@ -21,13 +22,13 @@ export const INFO = {
   [M.FMUD]: { name: 'frozen mud', slip: true },
   [M.STONE]: { name: 'stone' },
   [M.HOT]: { name: 'heated stone', hurt: true },
-  [M.CRYSTAL]: { name: 'crystal', block: true },
-  [M.CHARGED]: { name: 'charged crystal', block: true, light: true },
+  [M.CRYSTAL]: { name: 'crystal', top: 1.8 },
+  [M.CHARGED]: { name: 'charged crystal', top: 1.8, light: true },
   [M.MOSS]: { name: 'moss', burn: 3, catch: 0.09, regrow: 45 },
   [M.FUNGUS]: { name: 'fungus cap', burn: 4, catch: 0.06, bounce: 14, regrow: 0 },
   [M.ASH]: { name: 'ash' },
-  [M.CRACKED]: { name: 'cracked wall', block: true },
-  [M.CRACKHOT]: { name: 'glowing cracked wall', block: true, hurt: true },
+  [M.CRACKED]: { name: 'cracked wall', top: 2.4 },
+  [M.CRACKHOT]: { name: 'glowing cracked wall', top: 2.4, hurt: true },
 };
 
 // RULES[material][element]: ignite | { to, t (seconds until it turns into `then`), then, grow (turns into `grow` after

@@ -70,7 +70,20 @@ The island is a 1 m material grid (`src/logic/chemistry.js`, pure and unit-teste
 - **Steam** clouds stop arrows, carry you up if you jump into them, and lift **crates** (stand on a crate and ride it).
 - **Powder barrels** go off when fire reaches them or an Ember arrow hits; the blast shatters cracked walls and sets off other barrels.
 - **Beams** from charged crystals bounce off **mirrors** (strike a mirror to turn it 45°), charge other crystals and open **doors** while light reaches their socket.
-- Element Garden testbeds: a dry-grass field, a bramble hedge, a sap fuse to a barrel by a cracked wall, a stone slab with a crate, moss, mud, a crystal → mirror → door, and the pond. *Clear* in the spawn menu resets them.
+- Cracked walls, crystals, stone blocks and Earth Pillars are solid you can **stand on** (climb from a pillar or a lifted crate); brambles and wood block you outright.
+- Element Garden testbeds: a dry-grass field, a bramble hedge and a small bramble maze, a sap fuse to a barrel by a cracked wall, a stone slab with a crate, moss (the fungus bed), mud, a crystal grove (one crystal's beam, via a mirror, charges the next, which opens a door), and the pond. *Clear* in the spawn menu resets them.
+
+## Puzzle Playground
+Six vignettes around the pond (`src/sandbox/puzzles.js`, layouts in `src/sandbox/island.js` `PUZZLES`). Reach a vignette's **rune** to solve it (saved; it turns gold); strike its **reset stone** with the sword to put it back (*Reset puzzles* in the spawn menu does all six).
+
+| Vignette | Ways in |
+|---|---|
+| Reach the islet | freeze the water · a fungus raft · Earth Pillar stepping stones · Vine Hook the islet post · burn the rope and the log falls as a bridge |
+| Sealed vault | heat + frost the cracked wall · blow it with the powder barrel · a pillar to climb onto the wall · ride a steam-lifted crate up |
+| Bramble thicket | burn through · cut through with the Leaf-rang · Vine Hook the post inside |
+| High ledge | steam-lift the crate · pillar, then jump · bounce off a fungus cap · Vine Hook the post on top |
+| Light the gate | charge the crystal and strike the mirror twice so the beam reaches the gate's socket · pillar to climb the wall · Vine Hook the post inside |
+| Lantern row | light all three lanterns: Ember arrows · one Ember Leaf-rang through the row · the sap line plus an arrow · an Ember Pot |
 
 ## The Knight: armour and look
 **Default: the Knight set** (after Elden Ring's knights and Titan Quest's heroes), sculpted rather than low-poly: smooth plate with a hammered, brushed finish, polished and dull patches, and gilded rolled edges. An armet helm (beaked visor under a brow plate, the eye slit set back between them, rows of breaths, crown ridge, rondel) with a horsehair crest; a ridged breastplate with a plackart, layered faulds and a belt; heavy pauldrons (domed cap, three lames, upright neck guard); mail sleeves, fanned elbows and knees, ridged greaves, laminated sabatons; a crimson tabard with a gilded border and a cape. Theme *Knight Steel*. The **Ashen Warden** set (blackened plate cracked by an inner fire, after Ashfall) is still in the Armoury. Every set now uses the smooth textured materials, and each piece is merged per material after it is built, so detail costs few draw calls.

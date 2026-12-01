@@ -56,7 +56,8 @@ export function createTools(G) {
   const pillarMat = std('#9a8f7e');
   function raisePillar(x, z) {
     if (pillars.length >= 3) sink(pillars[0]);
-    const w = world.waterAt(x, z), base = world.baseHeight(x, z), top = w ? w.level + 0.28 : base + 1.0, r = w ? 0.8 : 0.65, hgt = top - base + 0.2;
+    const base = world.baseHeight(x, z), pond = world.ponds.find(p => Math.hypot(x - p.x, z - p.z) < p.r && base < p.level), w = pond ? { level: pond.level } : null,   // (looks under ice: a pillar on a floe is still a stepping stone)
+      top = w ? w.level + 0.28 : base + 1.0, r = w ? 0.8 : 0.65, hgt = top - base + 0.2;
     const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 1.08, Math.max(0.4, hgt), 7), pillarMat); m.castShadow = m.receiveShadow = true; scene.add(m);
     const p = { x, z, r, top, base, hgt, t: 14, grow: 0, m, stand: { x, z, r: r * 0.95, top: base }, col: null }; pillars.push(p); G.chemWorld.stands.push(p.stand);
     p.col = G.chemWorld.addCol({ x, z, r: r * 0.9, h: hgt, kind: 'pillar', obj: p, noBody: true });
@@ -71,7 +72,7 @@ export function createTools(G) {
     const along = (x, z, r) => { const rx = x - P.x, rz = z - P.z, a = rx * dx + rz * dz; if (a < 0.3 || a > R) return null; const pp = Math.abs(rx * dz - rz * dx); return pp < r ? a : null; };
     for (const e of G.enemies.list) { if (e.dead) continue; const a = along(e.x, e.z, (e.r || 0.5) + 0.4); if (a != null && a < bd) { bd = a; best = { kind: 'foe', e }; } }
     for (const c of G.chemWorld.crates) { const a = along(c.x, c.z, 0.7); if (a != null && a < bd) { bd = a; best = { kind: 'crate', c }; } }
-    for (const c of G.colliders) { if (!(c.tree || c.kind === 'pillar' || (!c.obj && c.r > 0.6 && !c.kind))) continue; const a = along(c.x, c.z, c.r + 0.3); if (a != null && a < bd) { bd = a; best = { kind: 'anchor', c }; } }
+    for (const c of G.colliders) { if (!(c.tree || c.anchor || c.kind === 'pillar' || (!c.obj && c.r > 0.6 && !c.kind))) continue; const a = along(c.x, c.z, c.r + 0.3); if (a != null && a < bd) { bd = a; best = { kind: 'anchor', c }; } }
     const h = hand(), end = best ? (best.kind === 'foe' ? best.e : best.kind === 'crate' ? best.c : best.c) : { x: P.x + dx * R, z: P.z + dz * R };
     vine(h.x, h.y, h.z, end.x, world.heightAt(end.x, end.z) + 1, end.z); sfx('whoosh');
     if (!best) return;

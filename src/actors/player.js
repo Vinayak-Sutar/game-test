@@ -117,7 +117,7 @@ export function createPlayer(G) {
   }
   function swingHits() {
     const A = P.atk, S = A.S, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); let landed = 0;
-    if (!A.chemHit && G.chemWorld) { A.chemHit = true; G.chemWorld.melee(P.x, P.z, P.yaw, S.range, S.arc); }   // strike a mirror to turn it
+    if (!A.chemHit && G.chemWorld) { A.chemHit = true; G.chemWorld.melee(P.x, P.z, P.yaw, S.range, S.arc); if (G.puzzles) G.puzzles.melee(P.x, P.z, P.yaw, S.range, S.arc); }   // strike a mirror to turn it
     for (const t of targets()) {
       if (A.hit.has(t.ref)) continue;
       const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz);
