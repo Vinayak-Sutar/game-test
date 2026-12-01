@@ -675,6 +675,9 @@ export function buildKnight() {
       }
       for (const L of legs) L.ankle.rotation.x = lerp(L.ankle.rotation.x, -(L.hip.rotation.x + L.knee.rotation.x) * 0.7, w0);
     }
+    // --- tool throw: the off hand winds up behind the head and snaps forward ---
+    if (st.throwK > 0) { const t = st.throwK, w = Math.sin(t * Math.PI), A = arms[1], wind = t < 0.42;
+      A.sh.rotation.set(lerp(A.sh.rotation.x, wind ? -2.8 : -1.0, w), lerp(A.sh.rotation.y, 0.25, w), lerp(A.sh.rotation.z, 0.2, w)); A.el.rotation.x = lerp(A.el.rotation.x, wind ? -1.4 : -0.2, w); torso.rotation.y += (wind ? 0.35 : -0.3) * w; }
     // --- hurt: snap back from the hit ---
     if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
     // --- roll: crouch (anticipation) → tucked forward somersault around the centre → land and rise ---

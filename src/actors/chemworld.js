@@ -178,7 +178,8 @@ export function createChemWorld(G, layout) {
 
   // ---------------- hooks for the rest of the game ----------------
   world.block = (x, z) => { const inf = INFO[chem.at(x, z)]; return !!inf.block; };
-  world.extra = (x, z) => { let h = null; for (const c of crates) if (Math.abs(x - c.x) < 0.48 && Math.abs(z - c.z) < 0.48) { const t = c.y0 + 0.9 + c.lift; if (h == null || t > h) h = t; } return h; };
+  const stands = [];   // other walkable tops (Earth Pillars): { x, z, r, top }
+  world.extra = (x, z) => { let h = null; for (const s of stands) if ((x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r && (h == null || s.top > h)) h = s.top; for (const c of crates) if (Math.abs(x - c.x) < 0.48 && Math.abs(z - c.z) < 0.48) { const t = c.y0 + 0.9 + c.lift; if (h == null || t > h) h = t; } return h; };
   G.chemSurface = (x, z) => { const m = chem.at(x, z), inf = INFO[m], fr = chem.frosted(x, z); return { slow: inf.slow || 1, slip: !!inf.slip || fr, bounce: inf.bounce || 0, hurt: !!inf.hurt, m }; };
   const steamAt = (x, y, z) => { for (const s of steams) { const dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz < s.r * s.r && y > s.y - 0.2 && y < s.y + 4.2) return s; } return null; };
   G.steamBlock = (x, y, z) => { const s = steamAt(x, y, z); return !!s && y < s.y + 3.2; };
@@ -212,7 +213,7 @@ export function createChemWorld(G, layout) {
       for (const m of mirrors) objs.push({ id: m.id, kind: 'mirror', x: m.x, z: m.z, nx: Math.sin(m.yaw), nz: Math.cos(m.yaw), half: 0.55, ref: m });
       for (const d of doors) objs.push({ id: d.id, kind: 'receiver', x: d.sock.x, z: d.sock.z, r: 0.45, ref: d });
       for (const c of crystals) objs.push({ id: c.id, kind: 'crystal', x: c.x, z: c.z, r: 0.45, ref: c });
-      for (const c of G.colliders) if (!c.obj && (c.kind === 'wall' || c.tree || c.r > 0.6)) objs.push({ id: c, kind: 'block', x: c.x, z: c.z, r: c.r * 0.8 });
+      for (const c of G.colliders) if (c.kind === 'pillar' || (!c.obj && (c.kind === 'wall' || c.tree || c.r > 0.6))) objs.push({ id: c, kind: 'block', x: c.x, z: c.z, r: c.r * 0.8 });
       for (const d of doors) if (d.open < 0.5) for (const c of d.cols) objs.push({ id: c, kind: 'block', x: c.x, z: c.z, r: 0.3 });
       for (const c of charged) {
         const near = objs.filter(o => Math.hypot(o.x - c.x, o.z - c.z) < 42), r = traceBeam(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw), near, { skip: c.id }), y = world.baseHeight(c.x, c.z) + 1.0;
@@ -246,5 +247,5 @@ export function createChemWorld(G, layout) {
     for (const c of [...colliders]) if (c.kind === 'wall') dropCol(c);
     for (const w of L.walls || []) wall(...w);
   }
-  return { chem, update, hitPoint, melee, reset, steam, raft, explode, crates, barrels, mirrors, crystals, doors, steams, rafts };
+  return { chem, update, hitPoint, melee, reset, stands, addCol, dropCol, steam, raft, explode, crates, barrels, mirrors, crystals, doors, steams, rafts };
 }

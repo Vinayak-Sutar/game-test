@@ -95,6 +95,20 @@ export function createElemental(G) {
       if (!w && chem.burningNear(x, z, 2)) detonate(clouds[clouds.length - 1]);
     } else if (el === GLOW) { orb(x, z); CW.hitPoint(x, z, GLOW, col); }
   }
+  // a thrown pot: the element over a radius — the world (like an arrow, but wide) and every foe inside it
+  function areaElement(x, z, el, r, opts = {}) {
+    const w = world.waterAt(x, z), y = world.heightAt(x, z);
+    if (el === FIRE) { const c = clouds.find(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2); if (c) detonate(c); const f = world.onIce(x, z); if (f && !f.raft) melt(f, true); }
+    if (el === FROST && w) freeze(x, z, w);
+    if (el === SPORE && !w) cloud(x, z);
+    if (el === GLOW) { orb(x, z); if (opts.long) orbs[orbs.length - 1].t = 22; }
+    G.chemWorld.hitPoint(x, z, el, null); chem.apply(x, z, el, r);
+    if (el === FIRE) G.bosses.arrowNear(x, y + 0.8, z, 0);
+    for (const e of G.enemies.list) { if (e.dead) continue; const dx = e.x - x, dz = e.z - z; if (dx * dx + dz * dz < r * r) { e.es = e.es || newStatus(); const rr = applyElement(e.es, el); if (rr) react(rr, e.x, e.y + 0.6, e.z); G.enemies.hit(e, 6, dx || 0.01, dz, 2, { el }); } }
+    for (const t of G.bosses.targets()) { const dx = t.x - x, dz = t.z - z; if (Math.hypot(dx, dz) - t.r < r) t.hit(8, dx || 0.01, dz, 2, { el }); }
+    const col = ['#ff7a3a', '#8fd8ff', '#9be36b', '#ffe27a'][el];
+    particles.burst(x, y + 0.4, z, 28, [col, '#ffffff'], { s1: 5, up: 3, size: 0.1, l1: 0.7 }); G.fx.slash(x, y + 0.3, z, 0, 0, Math.PI * 2, 0.2, r, col, 0.3, 0); sfx('hit');
+  }
   function detonate(c) { clouds.splice(clouds.indexOf(c), 1); scene.remove(c.disc); react('toxic', c.x, world.heightAt(c.x, c.z), c.z); }
   function groundBlast(x, z, r) { extinguish(x, z, r); }
 
@@ -142,5 +156,5 @@ export function createElemental(G) {
       if (b.t <= 0) { scene.remove(b.s); orbs.splice(o, 1); } }
   }
   function reset() { if (G.chemWorld) G.chemWorld.reset(); for (const d of [...floes]) melt(d, false); for (const c of clouds) scene.remove(c.disc); clouds.length = 0; for (const b of orbs) scene.remove(b.s); orbs.length = 0; }
-  return { update, onEnemyHit, arrowLand, groundBlast, reset, lights, hookRecolor, canAct, moveMul, get burning() { return chem.burning.size; }, get floes() { return floes.length; }, get clouds() { return clouds.length; } };
+  return { update, onEnemyHit, arrowLand, areaElement, groundBlast, reset, lights, hookRecolor, canAct, moveMul, get burning() { return chem.burning.size; }, get floes() { return floes.length; }, get clouds() { return clouds.length; } };
 }

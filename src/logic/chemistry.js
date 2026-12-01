@@ -128,11 +128,13 @@ export function createChemistry(N, init = () => M.NONE) {
       }
     }
   }
+  // cut a plant down (Leaf-rang): brambles and dry grass become ash and grow back later
+  function cut(k) { if (k < 0 || burning.has(k)) return false; const m = mat[k]; if (m !== M.BRAMBLE && m !== M.DRY) return false; mat[k] = M.ASH; emit('cut', k, m, M.ASH); const rg = INFO[base[k]].regrow; if (rg) setTimer(k, rg, base[k]); return true; }
   function reset() { burning.clear(); timed.clear(); frosted.clear(); for (let k = 0; k < C; k++) { fire[k] = 0; frost[k] = 0; if (mat[k] !== base[k]) setMat(k, base[k], 'reset'); } }
 
   const at = (x, z) => { const k = idx(x, z); return k < 0 ? M.NONE : mat[k]; };
   return {
-    N, mat, base, fire, frost, timer, burning, idx, at, place, ignite: k => ignite(k), extinguish, applyCell, apply, step, reset,
+    N, mat, base, fire, frost, timer, burning, idx, at, place, cut, ignite: k => ignite(k), extinguish, applyCell, apply, step, reset,
     on: f => { listeners.push(f); return () => listeners.splice(listeners.indexOf(f), 1); },
     isBurning: (x, z) => { const k = idx(x, z); return k >= 0 && burning.has(k); },
     frosted: (x, z) => { const k = idx(x, z); return k >= 0 && frost[k] > 0; },

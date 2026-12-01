@@ -25,6 +25,9 @@ import { createEnemies } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { createElemental } from './actors/elemental.js';
 import { createChemWorld } from './actors/chemworld.js';
+import { createTools } from './actors/tools.js';
+import { createToolRing } from './ui/toolring.js';
+import { TOOL_ORDER, createFlick } from './logic/tools.js';
 import { buildDevPanel } from './ui/devpanel.js';
 import { buildMap } from './ui/map.js';
 import './ui/fullscreen.js';
@@ -117,6 +120,11 @@ const P = player.P;
 G.camera = camera; G.fx = createFX(scene, particles); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
 G.player = player; G.chemWorld = createChemWorld(G, CHEM_LAYOUT);
 G.elemental = createElemental(G);
+G.tools = createTools(G);
+// tool ring (logic/tools.js flick maths, ui/toolring.js): toolSrc = who is flicking ('kb' | 'pad' | touch via the slot)
+const flick = createFlick(); let toolSrc = null, toolO = [0, 0];
+const toolAim = () => { if (input.touch && !(input.aimStick && input.aimStick.on)) { const t = G.aim.nearest(14); if (t) return { x: t.x, z: t.z }; return { x: P.x + Math.sin(P.yaw) * 7, z: P.z + Math.cos(P.yaw) * 7 }; } return readIntent.lastAim; };
+const toolRing = createToolRing($('#hud'), { flick, toApp: (x, y) => input.toApp(x, y), onPick: id => G.tools.equip(id), onUse: () => { if (state === 'play') G.tools.use({ aim: toolAim(), elem: P.elem }); } });
 G.onArrowLand = (x, z, el, col) => { G.bosses.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el, col); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
 G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
@@ -393,7 +401,7 @@ function updHud() {
 const dev = buildDevPanel($('#dev'), S, k => {
   if (k === '@close') { $('#dev').hidden = true; return; }
   if (['@ashling', '@mite', '@wave', '@pack', '@mites', '@ehp', '@bhp100', '@bhp50', '@bhp25', '@bhp10'].includes(k)) { spawnAction(k.slice(1)); return; }
-  if (k === '@clear') { G.enemies.clear(); return; }
+  if (k === '@clear') { G.enemies.clear(); G.tools.reset(); return; }
   if (k === 'enemyHpK') G.enemies.healAll();
   if (k === '@thorn' || k === '@golem' || k === '@moth') { startBoss(k.slice(1)); $('#dev').hidden = true; return; }
   if (k === '@phase') { G.bosses.nextPhase(); return; }
@@ -426,7 +434,7 @@ function spawnAction(a) {
   if (a === 'ashling' || a === 'mite' || a === 'wave' || a === 'pack' || a === 'mites') spawnWave(a);
   else if (a.startsWith('bhp')) G.bosses.setHp(+a.slice(3) / 100);
   else if (a === 'ehp') G.enemies.healAll();
-  else if (a === 'clear') { G.enemies.clear(); G.elemental.reset(); }
+  else if (a === 'clear') { G.enemies.clear(); G.elemental.reset(); G.tools.reset(); }
   else if (a === 'thorn' || a === 'golem' || a === 'moth') startBoss(a);
   else if (a === 'phase') G.bosses.nextPhase();
   else if (a === 'endboss') G.bosses.end();
@@ -469,7 +477,7 @@ function readIntent() {
   const curve = m => m < 0.12 ? 0 : m < 0.62 ? 0.17 + (m - 0.12) / 0.5 * 0.23 : Math.min(1, 0.4 + (m - 0.62) / 0.2 * 0.6);
   { const tm = Math.hypot(input.move.x, input.move.y); if (tm > 0) { const k = curve(Math.min(1, tm)) / tm; mx += input.move.x * k; my -= input.move.y * k; } }
   const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false, gJump = false;
-  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, gm = Math.hypot(ax, ay); if (gm > 0.18) { const k = curve(Math.min(1, gm)) / gm; mx += ax * k; my -= ay * k; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed && !readIntent.gb; readIntent.gb = gp.buttons[1] && gp.buttons[1].pressed; /* B: press = dash, hold = sprint */ gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
+  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, gm = Math.hypot(ax, ay); if (gm > 0.18) { const k = curve(Math.min(1, gm)) / gm; mx += ax * k; my -= ay * k; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3 && !(gp.buttons[4] && gp.buttons[4].pressed)) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed && !readIntent.gb; readIntent.gb = gp.buttons[1] && gp.buttons[1].pressed; /* B: press = dash, hold = sprint */ gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const gElev = gp ? ((gp.buttons[12] && gp.buttons[12].pressed ? 1 : 0) - (gp.buttons[13] && gp.buttons[13].pressed ? 1 : 0)) * 0.025 : 0;
   if (input.touch || !gp) readIntent.padAim = false;
@@ -480,7 +488,20 @@ function readIntent() {
   out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
-  if (gp) { const step = (gpHit(3) || gpHit(15) ? 1 : 0) - (gpHit(4) || gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
+  if (gp) { const step = (gpHit(15) ? 1 : 0) - (gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
+  // tools: PC hold E + flick (tap E = previous), F = use · gamepad hold LB + right stick (tap LB = previous), Y = use
+  if (!input.touch) {
+    if (input.hit('e') && !flick.active) { flick.start(); toolSrc = 'kb'; toolO = [input.mouse.x, input.mouse.y]; }
+    if (toolSrc === 'kb') { if (input.pointerLocked()) flick.move(input.mouse.ldx, input.mouse.ldy); else flick.set(input.mouse.x - toolO[0], input.mouse.y - toolO[1]);
+      if (!input.down('e')) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
+    if (input.hit('f')) out.toolUse = true;
+  }
+  if (gp) {
+    if (gpHit(4) && !flick.active) { flick.start(); toolSrc = 'pad'; }
+    if (toolSrc === 'pad') { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.hypot(sx, sy) > 0.35) flick.set(sx * 90, sy * 90);
+      if (!gpDown(4)) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
+    if (gpHit(3)) out.toolUse = true;
+  }
   const padActive = gp && (gAim || gDraw || gpDown(5)), tpp = viewMode === 'third';
   if (tpp) {
     const touchBow = input.touch && !padActive; crossAim(out, touchBow ? 0.16 : 0.1);
@@ -546,10 +567,10 @@ function readIntent() {
       if (LOCK.switchT <= 0 && Math.abs(input.look.dx) > 22) { switchLock(Math.sign(input.look.dx)); LOCK.switchT = 0.35; }
       const sx = gp ? gp.axes[2] || 0 : 0; if (LOCK.switchT <= 0 && Math.abs(sx) > 0.75) { switchLock(Math.sign(sx)); LOCK.switchT = 0.35; }
     } else {
-      TP.yaw -= input.mouse.ldx * 0.0024; TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018, TP_PMIN, 1.1);
+      if (toolSrc !== 'kb') TP.yaw -= input.mouse.ldx * 0.0024; if (toolSrc !== 'kb') TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018, TP_PMIN, 1.1);
       if (input.look.dx || input.look.dy) { const k = (S.touchLook || 1) * (P.drawing ? 0.65 : 1) * (G.aim.magnet(camYawNow + Math.PI, 0.07) ? 0.55 : 1);   // slower while drawing and over a target (aim assist)
         TP.yaw -= input.look.dx * 0.0065 * k; TP.pitch = clamp(TP.pitch + input.look.dy * 0.005 * k, TP_PMIN, 1.1); }
-      if (gp) { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03, TP_PMIN, 1.1); }
+      if (gp && toolSrc !== 'pad') { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03, TP_PMIN, 1.1); }
     }
   }
   if (input.mouse.mid && (input.mouse.mdx || input.mouse.mdy) && viewMode !== 'third') {   // middle-drag: orbit the isometric view
@@ -562,6 +583,8 @@ function readIntent() {
   if (gpHit(9)) { if (!$('#map').hidden) closeMap(); else openMenu(); }
   if (input.hit('escape')) { if (armoury.isOpen) armoury.close(); else if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
   const zw = P.drawing ? 0 : input.wheel; if (viewMode === 'third') { if (zw || input.pinch) TP.dist = clamp(TP.dist + (zw + input.pinch) * 0.6, 3, 14); } else if (zw || input.pinch) { S.dist = clamp(S.dist + (zw + input.pinch) * 1.4, 8, 40); dev.sync(); }
+  readIntent.lastAim = out.aim;
+  if (out.toolUse && state === 'play') G.tools.use({ aim: toolAim() || out.aim, elem: P.elem });
   return out;
 }
 
@@ -598,8 +621,9 @@ function frame(now) {
   let dt = rdt * S.timeScale * (slowT > 0 ? slowK : 1);
   if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
   if (state === 'menu' && input.gp && (gpHit(9) || gpHit(0)) && !$('#bPlay').disabled) startSandbox();
-  if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); zoneCheck(); updHud(); }
+  if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); G.tools.update(dt); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
+  flick.update(rdt); toolRing.render({ equipped: G.tools.equipped, cdFrac: G.tools.cdFrac, center: input.pointerLocked() || !toolO ? [W / 2, H / 2] : toolO, W, H });
   G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.tele.update(dt);
   applyDark();
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }

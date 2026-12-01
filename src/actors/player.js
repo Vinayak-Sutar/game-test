@@ -266,7 +266,7 @@ export function createPlayer(G) {
     };
     if (ok(P.x, P.z, nx, P.z)) P.x = nx;
     if (ok(P.x, P.z, P.x, nz)) P.z = nz;
-    for (const c of G.colliders) { if (P.y - world.heightAt(c.x, c.z) > (c.h || 2.5)) continue; /* jumped over it */ const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { const nx2 = c.x + dx / d * r, nz2 = c.z + dz / d * r; if (ok(P.x, P.z, nx2, nz2)) { P.x = nx2; P.z = nz2; } } }
+    for (const c of G.colliders) { if (c.noBody || P.y - world.heightAt(c.x, c.z) > (c.h || 2.5)) continue; /* jumped over it */ const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { const nx2 = c.x + dx / d * r, nz2 = c.z + dz / d * r; if (ok(P.x, P.z, nx2, nz2)) { P.x = nx2; P.z = nz2; } } }
   }
 
   // inp: { mx, mz, aim, drawHeld, fire, dash, elem, walk, attackPress, attackHeld }
@@ -377,7 +377,11 @@ export function createPlayer(G) {
     if (surf && surf.bounce && P.dashT <= 0 && !P.plunge) { P.air = true; P.vy = surf.bounce; P.jumped = true; P.airT = 0; P.airDash = false; P.airSlash = 0; P.squash = -0.1; P.jumpRun = 0.6; sfx('dash'); particles.burst(P.x, P.y + 0.2, P.z, 10, ['#d07a4a', '#ffd9b0'], { s1: 3, up: 2, size: 0.08 }); }   // fungus cap: boing
     if (surf && surf.hurt) { P.hotT = (P.hotT || 0) - dt; if (P.hotT <= 0) { P.hotT = 0.6; G.hurtPlayer(4, P.x - 0.1, P.z, 'ground'); } }
     const spd = Math.hypot(P.vx, P.vz);
-    tryMove(P.x + P.vx * dt, P.z + P.vz * dt);
+    if (P.zip) {   // Vine Hook: pulled through the air to the anchor (over water too)
+      P.zip.t += dt; const dx = P.zip.tx - P.x, dz = P.zip.tz - P.z, d = Math.hypot(dx, dz), st = 17 * dt;
+      if (d <= st || P.zip.t > 1.4) { if (d <= st) { P.x = P.zip.tx; P.z = P.zip.tz; } P.zip = null; P.vx *= 0.25; P.vz *= 0.25; }
+      else { P.x += dx / d * st; P.z += dz / d * st; P.vx = dx / d * 17; P.vz = dz / d * 17; P.yaw = Math.atan2(dx, dz); P.air = true; P.vy = Math.max(P.vy, 0.8); }
+    } else tryMove(P.x + P.vx * dt, P.z + P.vz * dt);
     const gy = world.heightAt(P.x, P.z);
     if (P.ghost) { P.y = Math.max(gy, 0) + 0.25; P.air = false; P.vy = 0; }
     else {
@@ -414,7 +418,7 @@ export function createPlayer(G) {
     const whip = P.whip; P.whip = 0;
     knight.root.position.set(P.x, P.y, P.z);
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
-    knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
+    knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, throwK: P.throwT > 0 ? 1 - P.throwT / 0.32 : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: G.lockTarget && G.lockTarget() && spd > 0.4 && !P.atk ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const tppAim = !!P.aimPt, lobbing = P.drawing && (tppAim ? P.elev > 0.25 : Math.abs(P.elev || 0) > 0.03);

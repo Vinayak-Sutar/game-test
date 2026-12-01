@@ -9,13 +9,14 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **Jump** Space — in the air: click = **air slash** (a quick cut with a little hang, 2 per jump); keep holding the click = **plunge** (reverse-grip down-thrust: hands lift at the apex, drive straight down blade-first, kneel into a shockwave that cracks the ground; damage grows with the fall height; dash cancels the landing), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
 - **Dash** goes the way you push the stick / keys. Roaming, the Knight turns into it and lunges; in combat (locked on, bow up, mid-swing or just after, or within ~2 s of fighting while standing his ground) he keeps facing his foe and **side-steps** (leans into it, lead leg reaching, arms out for balance) or **hops back** (feet off the ground, blade up on guard), a little shorter than the lunge; diagonals blend the two. With no direction it lunges forward.
 - **Dash key** tap Shift · **Sprint** hold Shift (after the dash) · **Walk** hold Ctrl · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
+- **Tools** hold E and flick toward one, let go (tap E = previous tool) · F uses it
 - **View** V switches Isometric ↔ Third person · **Lock on** Q or middle-click · **Sheathe / draw** H
 - Touch: left thumb moves (analog: a light push walks, a full push runs; hold **Dash** to sprint), **Strike**, **Jump**, **Dash** buttons, right stick: drag to aim and draw a flat shot; **hold still** to draw at the nearest target (left stick steers), then **slide up to raise the bow into a lob, or down to shoot at the ground near you**; tap = quick shot (straight ahead if nothing is near). 
 
 ## Controls (gamepad, standard layout)
 - **Left stick** move (analog: light push walks, full push runs) · **Right stick** aim · **RT** bow (tap = quick shot, hold = draw; with the right stick centred it aims along your movement, else at the nearest target)
 - **RB (hold) + right stick up/down** = set the trajectory (up = lob, down = at the ground near you; direction stays put) · **D-pad up/down** also raises/lowers it while drawing
-- **X** strike (hold = charged spin; in the air: tap = air slash, hold = plunge) · **A** jump · **B** dash (hold = sprint) · **Y / LB** next / previous element (also D-pad left/right)
+- **X** strike (hold = charged spin; in the air: tap = air slash, hold = plunge) · **A** jump · **B** dash (hold = sprint) · **D-pad left / right** previous / next element · **hold LB + right stick** pick a tool (tap LB = previous) · **Y** use the tool
 - **R3** lock on (flick the right stick to switch target) · **D-pad down** sheathe / draw (when not drawing the bow) · in third person the **right stick turns the camera**
 - **Start** menu / enter the sandbox · **Back** map
 
@@ -38,6 +39,18 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 | **Spore (3)** | poison stacks | leaves a poison cloud |
 | **Glow (4)** | marks ("lit") | plants a light orb that lights the dark |
 Reactions: Ember + Frost = **Steam** · Ember + Spore = **Toxic Blast** (also: fire into a spore cloud) · Ember + Glow = **Flare** (stuns) · hit a frozen foe = **Shatter**.
+
+## Tools
+Nine tools on a **real-time ring** (`src/logic/tools.js` maths, `src/ui/toolring.js` ring, `src/actors/tools.js` behaviour): picked by flick *direction*, a flick made before the ring has even appeared still counts, and the game never pauses (the Dev panel *Time scale* can slow it for comparison). Each sector shows its cooldown; the HUD slot by the element bar shows the equipped tool (on touch it is the button: tap = use, hold and drag = pick).
+
+| Tool | Kind | Does |
+|---|---|---|
+| Ember Pot · Frost Bell · Spore Pouch · Lantern Seed | thrown | the element over a wide circle: the world (like an arrow, but wide) and every foe inside; the Lantern Seed's light lasts |
+| Root Snare | thrown | the first foe to step in is held for 3 s |
+| Vine Hook | aimed | yanks small foes and crates to you, or pulls you to a tree, rock or pillar (across water too) |
+| Stone Ward | instant | a stone shell for 3 s: blocks hits, sends shots back, stops charging foes |
+| Leaf-rang | aimed | out and back: cuts brambles and dry grass, hits foes, carries your **arrow element** (Frost lays ice across water, Ember lights braziers on the way) |
+| Earth Pillar | thrown | a 1 m step to climb, a stepping stone on water; knocks foes up; blocks beams (up to 3, they sink after 14 s) |
 
 ## Chemistry (materials)
 The island is a 1 m material grid (`src/logic/chemistry.js`, pure and unit-tested; shown and made physical by `src/actors/chemworld.js`). Arrows (and later tools) apply their element where they land or to what they strike.
