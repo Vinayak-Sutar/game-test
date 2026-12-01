@@ -5,6 +5,7 @@ import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 import { createArchery, aimSpeed, solvePitch } from './archery.js';
 
+const AIR_HOLD = 0.18;   // in the air: a tap slashes, holding this long turns it into the plunge
 const FOCUS_T = 0.22, FOCUS_LINGER = 0.55, QUICK_CD = 0.22;   // aim focus: camera effects only for a draw held this long (lingers after a held shot) · quick-shot cadence
 const SPRINT_K = 1.48, REL_T = 0.5, QUICK_POW = 0.4, QUICK_RATE = 3.6, STANCE_T = 1.1, DRAW_T = 0.6, PERFECT_WIN = 0.2, SPEED = 5.2, MAX_CHARGES = 4, DASH_T = 0.2, DASH_IFRAMES = 0.22, DASH_CD = 0.3, BUFFER = 0.25;
 // phases in seconds: [wind-up, strike, recovery]; range, half-arc, damage, knockback, smear arc (a0→a1), roll (vertical arc)
@@ -136,8 +137,13 @@ export function createPlayer(G) {
   function updSword(dt, inp) {
     // input: press = light attack / queue combo; hold from idle = charge heavy
     if (P.air) {   // aerial: tap = slash with a little hang (2 per jump), hold = plunge
-      // attack in the air = plunge (see updPlunge): stall at the apex, then a committed dive and a slam
-      if (inp.attackPress && !P.plunge) startPlunge();
+      // press = an air slash right away (2 per jump, a little hang); keep holding ~0.18 s and it becomes the plunge
+      // (see updPlunge: stall at the apex, then a committed dive and a slam)
+      if (inp.attackPress && !P.plunge) {
+        if ((P.airSlash || 0) < 2 && !(P.atk && P.atk.ph < 2)) { startSwing('air'); P.airSlash = (P.airSlash || 0) + 1; P.vy = Math.max(P.vy * 0.35, 1.0); }
+        P.airHoldT = 0;
+      }
+      if (P.airHoldT != null && !P.plunge) { if (inp.attackHeld) { P.airHoldT += dt; if (P.airHoldT >= AIR_HOLD) { P.airHoldT = null; P.atk = null; startPlunge(); } } else P.airHoldT = null; }
       if (P.plunge) return;
       const A0 = P.atk; if (!A0) return;
       A0.t += dt; const [w0, s0, r0] = A0.S.t; A0.ph = A0.t < w0 ? A0.t / w0 : A0.t < w0 + s0 ? 1 + (A0.t - w0) / s0 : 2 + Math.min(1, (A0.t - w0 - s0) / r0);
@@ -148,6 +154,7 @@ export function createPlayer(G) {
       if (A0.t >= w0 + s0 + r0) P.atk = null;
       return;
     }
+    P.airHoldT = null;
     if (P.atkLock) { if (!inp.attackHeld) P.atkLock = false; else { P.downT = 0; return; } }   // still holding the plunge press
     if (inp.attackPress) P.buf = BUFFER;
     if (P.buf > 0) {

@@ -36,7 +36,8 @@ const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.1
 const DEFAULTS = { bowPC: 'release', touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig4) { S.bowPC = 'release'; S.mig4 = true; ST.save(); }   // the mouse bow is right-click only again (hold to draw, release / tap to shoot)
-if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original) if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';
+if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original)
+if (!S.biome || !BIOMES[S.biome]) S.biome = 'hollow';   // a stale saved biome falls back to the default
 const TIERS = {
   high: { pr: 2, shadow: 2048, grass: 1, post: true, fxaa: true },
   med: { pr: 1.5, shadow: 1024, grass: 0.55, post: true, fxaa: false },
@@ -76,7 +77,7 @@ for (const p of PROPS) {
 }
 // Tree, rock and fern placement (deterministic).
 const nearZoneCore = (x, z, pad = 0) => ZONES.some(zn => Math.hypot(x - zn.x, z - zn.z) < zn.r - 1 + pad);
-const treeSpots = [], rockSpots = [], fernSpots = [];
+const treeSpots = [], rockSpots = [];
 {
   const r = rng(42);
   for (let t = 0; t < 6000 && treeSpots.length < 190; t++) {
@@ -89,7 +90,7 @@ const treeSpots = [], rockSpots = [], fernSpots = [];
     const roll = r(), type = nearMonument && roll < 0.65 ? 'cypress' : roll < 0.25 ? 'olive' : roll < 0.38 ? 'cypress' : 'oak';
     treeSpots.push({ x, z, type, scale: 0.8 + r() * 0.45 });
   }
-  for (const t of treeSpots) { G.colliders.push({ x: t.x, z: t.z, r: 0.45, h: 5, tree: true }); const n = Math.floor(r() * 3); for (let i = 0; i < n; i++) { const a = r() * 6.28, d = 1 + r() * 1.6, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; if (!world.isVoid(x, z) && !world.waterAt(x, z)) fernSpots.push({ x, y: world.heightAt(x, z) - 0.05, z, ry: r() * 6.28, scale: 1.3 + r() * 0.9, v: i + Math.floor(r() * 4) }); } }
+  for (const t of treeSpots) { G.colliders.push({ x: t.x, z: t.z, r: 0.45, h: 5, tree: true }); const n = Math.floor(r() * 3); for (let i = 0; i < n; i++) { const a = r() * 6.28, d = 1 + r() * 1.6, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; if (!world.isVoid(x, z) && !world.waterAt(x, z)) { r(); r(); r(); } } }   // (fern spots were here: the draws keep the seeded layout identical)
   for (let t = 0; t < 4000 && rockSpots.length < 55; t++) {
     const x = 3 + r() * (WORLD_N - 6), z = 3 + r() * (WORLD_N - 6);
     if (world.isVoid(x, z) || world.heightAt(x, z) < 0.8 || nearZoneCore(x, z, -2) || world.waterAt(x, z)) continue;

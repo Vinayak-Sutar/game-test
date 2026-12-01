@@ -1,7 +1,6 @@
 // The Knight: procedural armoured model, procedural animation, bow, and a verlet cloth cape.
 import * as THREE from 'three';
 import { clamp, lerp, angDiff } from '../core/util.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS } from './armour.js';
 import { armourTextures } from '../render/armourtex.js';
@@ -63,14 +62,6 @@ POSES.plunge = { coil: P_({ tp: -0.2, ax: -2.9, ay: 0.1, ae: -0.9, ox: -2.5, oy:
 const mixPose = (a, b, t) => { const o = {}; for (const k in POSE0) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-
-// Sabaton: rounded box, toe tapered and lowered, instep raised: reads as an armoured boot, not a brick.
-function sabaton() {
-  const g = new RoundedBoxGeometry(0.15, 0.085, 0.3, 2, 0.03), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i), t = Math.max(0, z / 0.15);
-    p.setX(i, p.getX(i) * (1 - 0.38 * t)); p.setY(i, y < 0 ? y : y * (1 - 0.55 * t) + (z < -0.02 ? 0.012 : 0)); }
-  g.computeVertexNormals(); return g;
-}
 
 export function buildKnight() {
   const mats = {

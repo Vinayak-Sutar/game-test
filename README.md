@@ -6,7 +6,7 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 ## Controls (PC)
 - **Move** WASD · **Strike** left click (3-hit combo, hold = charged spin; steer swings mid-attack with WASD)
 - **Bow** right click only: tap = quick shot (a fast snap draw, works anywhere, no target needed) · hold = draw (a thin aim line on the ground; its cone closes as the draw fills) · release to shoot; release when the string flashes white = perfect shot (×1.7, pierces 2). Taps fire at a steady rhythm (about 3 a second, one tap buffered) with a light kick and no camera movement; the camera's aim focus (draw zoom, the view sliding toward the landing point, the third-person over-the-shoulder close-in) only starts once a draw is held about a quarter second, and holds steady through follow-up held shots. Left click stays the sword. Dev panel *Mouse bow* also offers a Where Winds Meet style scheme (hold right to aim, left click to shoot). While drawing, the **mouse wheel raises or lowers the bow**: wheel down aims at the ground (down to right by your feet; frost on water there makes an ice road you can walk out on), wheel up lobs: the arrow flies a real ballistic arc (over walls, or steeply onto the water right in front of you) with a dotted arc preview and landing mark (Dev panel: full / first part only / off). Hovering an enemy aims at it. Bow taps during a swing are buffered and cancel its recovery · **Elements** 1–4
-- **Jump** Space — in the air: click = **plunge** (reverse-grip down-thrust: hands lift at the apex, drive straight down blade-first, kneel into a shockwave that cracks the ground; damage grows with the fall height; dash cancels the landing), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
+- **Jump** Space — in the air: click = **air slash** (a quick cut with a little hang, 2 per jump); keep holding the click = **plunge** (reverse-grip down-thrust: hands lift at the apex, drive straight down blade-first, kneel into a shockwave that cracks the ground; damage grows with the fall height; dash cancels the landing), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
 - **Dash** goes the way you push the stick / keys. Roaming, the Knight turns into it and lunges; in combat (locked on, bow up, mid-swing or just after, or within ~2 s of fighting while standing his ground) he keeps facing his foe and **side-steps** (leans into it, lead leg reaching, arms out for balance) or **hops back** (feet off the ground, blade up on guard), a little shorter than the lunge; diagonals blend the two. With no direction it lunges forward.
 - **Dash key** tap Shift · **Sprint** hold Shift (after the dash) · **Walk** hold Ctrl · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
 - **View** V switches Isometric ↔ Third person · **Lock on** Q or middle-click · **Sheathe / draw** H
@@ -15,7 +15,7 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 ## Controls (gamepad, standard layout)
 - **Left stick** move (analog: light push walks, full push runs) · **Right stick** aim · **RT** bow (tap = quick shot, hold = draw; with the right stick centred it aims along your movement, else at the nearest target)
 - **RB (hold) + right stick up/down** = set the trajectory (up = lob, down = at the ground near you; direction stays put) · **D-pad up/down** also raises/lowers it while drawing
-- **X** strike (hold = charged spin; in the air = plunge) · **A** jump · **B** dash (hold = sprint) · **Y / LB** next / previous element (also D-pad left/right)
+- **X** strike (hold = charged spin; in the air: tap = air slash, hold = plunge) · **A** jump · **B** dash (hold = sprint) · **Y / LB** next / previous element (also D-pad left/right)
 - **R3** lock on (flick the right stick to switch target) · **D-pad down** sheathe / draw (when not drawing the bow) · in third person the **right stick turns the camera**
 - **Start** menu / enter the sandbox · **Back** map
 
@@ -64,4 +64,3 @@ Before each commit run `node tools/stamp.mjs "short note"`. It writes the build 
 - `src/actors/` — the Knight (procedural model + cloth cape) and player controller.
 - `src/sandbox/island.js` — sandbox island layout (zones, paths, ponds, props).
 - `classic/` — the original 2D prototype ("Classic levels").
-- `assets/` — CC0 textures/models, see `CREDITS.md`.

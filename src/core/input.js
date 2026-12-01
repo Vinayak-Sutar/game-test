@@ -21,7 +21,7 @@ export function createInput(app) {
   cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; setTouch(false); [I.mouse.x, I.mouse.y] = toApp(e.clientX, e.clientY); btns(e); });
   addEventListener('pointerup', e => { if (e.pointerType === 'touch') return; I.mouse.l = !!(e.buttons & 1); I.mouse.r = !!(e.buttons & 2); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
-  // middle button (editor-style view control): click = next view, drag = orbit. No browser autoscroll.
+  // middle button: click = lock on (main.js), drag = orbit the isometric view. No browser autoscroll.
   cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
   cv.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
   cv.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || e.button !== 1) return; e.preventDefault(); I.mouse.mid = true; I.mouse.mT = performance.now(); I.mouse.mMoved = 0; });
