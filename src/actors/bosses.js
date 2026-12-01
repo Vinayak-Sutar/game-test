@@ -26,7 +26,9 @@ function thornModel() {
   const r = (a, b) => a + Math.random() * (b - a);
   for (let i = 0; i < 14; i++) { const c = add(body, new THREE.ConeGeometry(0.13, r(0.5, 0.9), 4), thorn, r(-0.8, 0.8), 2.1 + r(-0.1, 0.25), r(-1.4, 1.0)); c.rotation.set(r(-0.5, 0.3), 0, r(-0.4, 0.4)); }
   const legs = [[-0.75, 0.9], [0.75, 0.9], [-0.75, -1.0], [0.75, -1.0]].map(([x, z]) => { const L = new THREE.Group(); L.position.set(x, 1.0, z); body.add(L); add(L, new THREE.CylinderGeometry(0.2, 0.26, 1.0, 5), hide, 0, -0.45, 0); add(L, new THREE.CylinderGeometry(0.3, 0.32, 0.18, 5), hoof, 0, -0.92, 0); return L; });
-  return { g, body, head, legs, mats: [hide, thorn], plate, eye, scale: 1 };
+  const weakMat = glow('#ffcf6a', 1.6), weak = new THREE.Group(); body.add(weak);   // weak point: soft plates along the back, they glow
+  for (const [y, z, s, tx] of [[2.47, -0.6, 0.46, -0.15], [2.31, -1.2, 0.4, -0.4], [2.02, -1.7, 0.32, -0.75]]) { const w = add(weak, new THREE.OctahedronGeometry(s, 0), weakMat, 0, y, z); w.scale.set(1.3, 0.3, 1); w.rotation.x = tx; }   // on the hide of its back, following the slope
+  return { g, body, head, legs, mats: [hide, thorn], plate, eye, weakMat, scale: 1 };
 }
 function golemModel() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -68,7 +70,8 @@ function mothModel() {
     if (s < 0) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
     const m = add(pivot, geo, wingMat); m.castShadow = true; wings.push({ pivot, s, k });
   }
-  return { g, body, wings, shell, mats: [fur, bark], eye, scale: 1 };
+  const heartMat = glow('#ffe3a0', 5), heart = add(body, new THREE.IcosahedronGeometry(0.32, 1), heartMat, 0, 0.35, 0.2); heart.visible = false;   // weak point when exposed
+  return { g, body, wings, shell, mats: [fur, bark], eye, heart, heartMat, scale: 1 };
 }
 
 /* ---------------- boss controller ---------------- */
@@ -124,7 +127,9 @@ export function createBosses(G) {
     let k = 1, note = null;
     const el = meta.el;
     if (b.kind === 'thorn') {
+      const fx0 = Math.sin(b.yaw), fz0 = Math.cos(b.yaw), l0 = Math.hypot(dx, dz) || 1, dp0 = (dx / l0) * fx0 + (dz / l0) * fz0;
       if (b.st === 'dazed') k = 2.4;
+      else if (dp0 > 0.35) { k = 1.8; weakHit(b, b.x - fx0 * 1.5, b.y + 2, b.z - fz0 * 1.5, '#ffcf6a'); note = 'weak point'; }   // the glowing back plates
       else { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), l = Math.hypot(dx, dz) || 1, dp = (dx / l) * fx + (dz / l) * fz; if (dp < -0.3) { k = 0.2; note = 'armoured'; sfx('thunk'); particles.burst(b.x + fx * 2, b.y + 1.3, b.z + fz * 2, 8, ['#ffffff', '#ffe2b8'], { s1: 6, size: 0.06 }); } }
       if (el === 1 && b.st !== 'dazed' && b.st !== 'charge') { daze(b, 1.6); note = 'frozen!'; }
     } else if (b.kind === 'golem') {
@@ -134,6 +139,7 @@ export function createBosses(G) {
         else { b.hp = Math.min(b.max, b.hp + 8); G.num(b.x, b.y + 4, b.z, '+8', false, '#ffb15c'); G.num(b.x, b.y + 4.8, b.z, 'absorbs fire', false, '#ffd36b'); flashB(b); return; }
       }
       if (el !== 0 || b.coolT > 0) k = b.coolT > 0 ? 2 : 0.55;
+      if (b.coolT > 0 && k > 0) { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), l = Math.hypot(dx, dz) || 1; if ((dx / l) * fx + (dz / l) * fz < -0.3) { k = 3; weakHit(b, b.x + fx * 0.8, b.y + 2.6, b.z + fz * 0.8, '#8fd8ff'); note = 'CORE!'; } }   // cooled: the core on its chest is open
     } else {
       if (el === 1) b.frostT = G.now();
       if (el === 3) { b.litT = 4.5; G.flash(b.x, b.y + b.hy, b.z, '#ffe27a', 14, 0.6); }
@@ -143,6 +149,7 @@ export function createBosses(G) {
         else { k = 0.12; note = 'the shell holds'; sfx('thunk'); }
       } else if (b.phase === 3) k = exposed(b) ? 1.6 : 0.3;
       else if (b.st === 'rest') k = 1.3;
+      if (k >= 1.3) weakHit(b, b.x, b.y + b.hy, b.z, '#ffe3a0');
     }
     const d = Math.round(dmg * k);
     if (d > 0) { b.hp -= d; G.num(b.x, b.y + (b.kind === 'moth' ? b.hy + 1.2 : 3.6), b.z, d, k > 1.2, k < 0.5 ? '#bdb3c8' : '#fff4e0'); }
@@ -150,13 +157,22 @@ export function createBosses(G) {
     flashB(b); check(b);
   }
   function flashB(b) { b.flash = 1; b.pop = 1; }
+  function weakHit(b, x, y, z, col) { b.weakFlash = 1; G.hitstop(0.045); particles.burst(x, y, z, 12, [col, '#ffffff'], { s1: 5, size: 0.08, l1: 0.5 }); sfx('perfect', 0.4); }
+  // Dev / spawn menu: set the boss's health; the phase follows it (going down only, like a real fight)
+  function setHp(frac) {
+    const b = B; if (!b || b.dead || b.st === 'intro') return;
+    b.hp = Math.max(1, Math.round(b.max * frac));
+    if (b.kind === 'moth') { const want = b.hp > 600 ? 1 : b.hp > 300 ? 2 : 3; if (want > b.phase) { const hp = b.hp; phaseUp(b, want); b.hp = hp; } }
+    else { if (frac > 0.5) b.phase = 1; check(b); }
+    G.num(b.x, b.y + (b.kind === 'moth' ? b.hy + 2 : 4.4), b.z, Math.round(frac * 100) + '% HP', false, '#ffd36b');
+  }
   function steam(x, y, z) { for (let i = 0; i < 30; i++) particles.dust.spawn({ x: x + (Math.random() - 0.5), y: y + Math.random(), z: z + (Math.random() - 0.5), vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 3, vz: (Math.random() - 0.5) * 4, drag: 2, life: 1.2, size: 0.8, grow: 2, a: 0.5, col: new THREE.Color('#eef6ff') }); G.shake(0.5); G.hitstop(0.1); sfx('whoosh'); }
   function breakShell(b, steamy) {
     b.shell = false; b.shellT = 7.5; b.st = 'rest'; b.t = 2.2; G.num(b.x, b.y + b.hy + 2, b.z, 'SHELL BROKEN', true, '#ffd36b'); G.shake(0.6); G.hitstop(0.12); G.slowmo(0.5, 0.3);
     if (steamy) steam(b.x, b.y + b.hy, b.z);
     particles.burst(b.x, b.y + b.hy, b.z, 30, ['#8a6a4f', '#b39a7c', '#5e4634'], { s1: 7, up: 3, size: 0.12, g: 12, l1: 1 });
   }
-  function daze(b, t) { b.st = 'dazed'; b.t = t; b.chain = false; if (b.tele) { b.tele.kill = true; b.tele = null; } G.num(b.x, b.y + 4, b.z, 'DAZED', true, '#ffd36b'); G.shake(0.3); }
+  function daze(b, t) { b.st = 'dazed'; b.t = t; b.chain = false; if (b.tele) { b.tele.kill = true; b.tele = null; } G.num(b.x, b.y + 4, b.z, 'DAZED', true, '#ffd36b'); G.shake(0.3); G.slowmo(0.45, 0.4); G.hitstop(0.06); }
   function check(b) {
     if (b.kind === 'moth') { if (b.phase === 1 && b.hp <= 600) { b.hp = 600; phaseUp(b, 2); } else if (b.phase === 2 && b.hp <= 300) { b.hp = 300; phaseUp(b, 3); } else if (b.hp <= 0) die(b); return; }
     if (b.phase === 1 && b.hp <= b.max / 2) { b.phase = 2; G.num(b.x, b.y + 4.5, b.z, 'ENRAGED', true, '#ff7a6a'); G.shake(0.5); sfx('hit', true); }
@@ -171,7 +187,7 @@ export function createBosses(G) {
   function die(b) {
     b.hp = 0; b.dead = true; b.deathT = 2.6; G.slowmo(2, 0.25); G.shake(1); G.hitstop(0.15); sfx('hit', true);
     for (const e of G.enemies.list) if (e.summoned) G.enemies.hit(e, 999, 0, 1, 0);
-    for (let i = 0; i < 5; i++) setTimeout(() => { if (!B) return; particles.burst(b.x + (Math.random() - 0.5) * 2, b.y + 1 + Math.random() * 2 + (b.kind === 'moth' ? b.hy - 1 : 0), b.z + (Math.random() - 0.5) * 2, 22, ['#2a2428', '#6a6268', '#f3e2c7', '#ffd36b'], { s1: 7, up: 4, size: 0.14, g: 10, l1: 1.2 }); G.shake(0.35); }, i * 300);
+    for (let i = 0; i < 5; i++) setTimeout(() => { if (!B) return; { const yy = b.y + 1 + Math.random() * 2 + (b.kind === 'moth' ? b.hy - 1 : 0); G.fx.dissolve(b.x + (Math.random() - 0.5) * 2, yy, b.z + (Math.random() - 0.5) * 2, { n: 18, cols: b.kind === 'golem' ? ['#2f2a28', '#3e3632', '#ff7a2a'] : b.kind === 'thorn' ? ['#4c5244', '#a49c8e', '#2c3426'] : ['#3a2e3a', '#6a5644', '#c97b8e'], size: 0.2, spread: 1.6, ground: b.y, wisp: '#f3e2c7', wisps: 10 }); } G.shake(0.35); }, i * 300);
     G.dark = 0; G.toast(b.D.name + ' falls', '');
   }
 
@@ -203,7 +219,7 @@ export function createBosses(G) {
         // pillar ahead? crash into it: pillar shatters, boss is dazed
         const hx = b.x + Math.sin(b.dir) * (b.r + 0.3), hz = b.z + Math.cos(b.dir) * (b.r + 0.3);
         const pil = G.arenaPillars.find(p => !p.broken && Math.hypot(p.col.x - hx, p.col.z - hz) < p.col.r + 0.4);
-        if (pil) { breakPillar(pil); daze(b, 2.6); G.shake(0.6); G.hitstop(0.1); sfx('hit', true); G.num(b.x, b.y + 4.6, b.z, 'CRASH!', true, '#ffd36b'); break; }
+        if (pil) { breakPillar(pil); daze(b, 2.6); G.shake(0.6); G.hitstop(0.1); G.slowmo(0.8, 0.3); sfx('hit', true); G.num(b.x, b.y + 4.6, b.z, 'CRASH!', true, '#ffd36b'); break; }
         if (Math.hypot(nx - AC.x, nz - AC.z) > LEASH || (b.t -= dt) <= 0) {
           if (b.phase === 2 && !b.chain) { b.chain = true; b.st = 'wind'; b.t = 0.55; } else { b.chain = false; b.st = 'walk'; b.t = 1.5; particles.puff(b.x, b.y, b.z, 10, '#8a8478', { s: 2 }); }
         } else { b.x = nx; b.z = nz; }
@@ -220,6 +236,7 @@ export function createBosses(G) {
     M.body.rotation.x = b.st === 'wind' ? -0.2 : b.st === 'charge' ? 0.18 : b.st === 'stompw' ? -0.35 * (1 - b.t / 0.8) : 0;
     M.body.rotation.z = b.st === 'dazed' ? Math.sin(performance.now() * 0.01) * 0.12 : 0;
     M.eye.emissiveIntensity = b.st === 'wind' ? 14 : b.st === 'dazed' ? 1 : 5;
+    M.weakMat.emissiveIntensity = 0.65 + Math.sin(performance.now() * 0.004) * 0.3 + 6 * (b.weakFlash || 0);
   }
   function breakPillar(p) {
     p.broken = true; p.col.h = 1.2; p.obj.scale.set(1, 0.32, 1);
@@ -249,7 +266,7 @@ export function createBosses(G) {
     if (d < b.r + 0.5 && !cool) G.hurtPlayer(8, b.x, b.z);   // heat aura
     M.arms.forEach(A => { A.rotation.x = -arm * 2.6 + (b.st === 'rest' ? 0.6 : Math.sin(performance.now() * 0.003) * 0.1); });
     M.body.position.y = b.st === 'walk' ? Math.abs(Math.sin(performance.now() * 0.004)) * 0.1 : 0;
-    const c = cool ? new THREE.Color('#5aa0c8') : new THREE.Color('#ff7a2a'); M.magma.emissive.copy(c); M.magma.emissiveIntensity = cool ? 1.2 : 3.5 + Math.sin(performance.now() * 0.005) * 0.6; M.core.emissive.copy(cool ? new THREE.Color('#8fd8ff') : new THREE.Color('#ffb04a'));
+    const c = cool ? new THREE.Color('#5aa0c8') : new THREE.Color('#ff7a2a'); M.magma.emissive.copy(c); M.magma.emissiveIntensity = cool ? 1.2 : 3.5 + Math.sin(performance.now() * 0.005) * 0.6; M.core.emissive.copy(cool ? new THREE.Color('#8fd8ff') : new THREE.Color('#ffb04a')); M.core.emissiveIntensity = cool ? 9 + Math.sin(performance.now() * 0.012) * 4 + 8 * (b.weakFlash || 0) : 6;
   }
 
   function updMoth(b, dt, P) {
@@ -279,6 +296,7 @@ export function createBosses(G) {
     b.hy = damp(b.hy, wantH + Math.sin(performance.now() * 0.003) * 0.15, b.st === 'dive' ? 10 : 3, dt);
     M.wings.forEach(w => { w.pivot.rotation.z = w.s * (Math.sin(b.wing) * 0.6 * w.k + (b.st === 'rest' ? -0.5 : 0.1)); });
     M.shell.visible = b.phase === 1 && b.shell;
+    { const ex = (b.phase === 1 && !b.shell) || b.st === 'rest' || (b.phase === 3 && exposed(b)); M.heart.visible = ex; M.heartMat.emissiveIntensity = 4 + 3 * (b.weakFlash || 0) + Math.sin(performance.now() * 0.008) * 1.5; }
     M.eye.emissiveIntensity = b.phase === 3 ? 10 : 5;
     M.body.rotation.x = b.st === 'dive' ? 0.5 : b.st === 'rest' ? -0.2 : 0;
     G.dark = damp(G.dark, b.phase === 3 ? 0.88 : 0, 1.5, dt);
@@ -294,6 +312,7 @@ export function createBosses(G) {
   }
 
   function update(dt, P) {
+    if (B) B.weakFlash = Math.max(0, (B.weakFlash || 0) - dt * 3);
     // lobbed magma
     for (let i = lobs.length - 1; i >= 0; i--) { const l = lobs[i]; l.t += dt; if (l.t < 0) { l.m.visible = false; continue; } l.m.visible = true; const u = Math.min(1, l.t / l.dur);
       const x = lerp(l.x0, l.x1, u), z = lerp(l.z0, l.z1, u), y = lerp(l.y0, groundY(l.x1, l.z1), u) + Math.sin(u * Math.PI) * 5; l.m.position.set(x, y, z); l.m.rotation.x += dt * 6;
@@ -323,6 +342,7 @@ export function createBosses(G) {
   }
 
   // lets the player's targeting / arrows / deflected orbs see the boss
+  // (weakFlash decays in update)
   function targets() {
     if (!B || B.dead || B.st === 'intro') return [];
     const b = B, low = b.kind !== 'moth' || b.hy < 1.4;
@@ -340,5 +360,5 @@ export function createBosses(G) {
     return false;
   }
   function nextPhase() { if (!B || B.dead) return; const b = B; if (b.kind === 'moth') { if (b.phase < 3) { b.hp = b.phase === 1 ? 600 : 300; phaseUp(b, b.phase + 1); } else die(b); } else if (b.phase === 1) { b.hp = Math.floor(b.max / 2); check(b); } else die(b); }
-  return { start, end, update, targets, orbHit, arrowLand, arrowNear, nextPhase, get active() { return B; } };
+  return { start, end, update, targets, orbHit, arrowLand, arrowNear, nextPhase, setHp, get active() { return B; } };
 }

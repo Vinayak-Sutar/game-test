@@ -42,9 +42,11 @@ export function createEnemies(G) {
     const M = type === 'mite' ? miteModel() : ashlingModel();
     const e = { es: newStatus(), type, M, x, z, y: world.heightAt(x, z), yaw: Math.random() * 6.28, hp: type === 'mite' ? 22 : 46, max: type === 'mite' ? 22 : 46, r: type === 'mite' ? 0.45 : 0.55,
       st: 'idle', t: 0, vx: 0, vz: 0, flash: 0, home: [x, z], tele: null, dir: 0, dead: false, deathT: 0, cd: 1 + Math.random(), bob: Math.random() * 6.28, hitT: 0 };
+    { const k = G.enemyHpK ? G.enemyHpK() : 1; e.hp = e.max = Math.round(e.max * k); }   // Dev panel: enemy HP ×
     M.g.position.set(x, e.y, z); scene.add(M.g); list.push(e);
     particles.puff(x, e.y, z, 10, '#6a6470'); return e;
   }
+  function healAll() { for (const e of list) if (!e.dead) { const k = G.enemyHpK ? G.enemyHpK() : 1, base = e.type === 'mite' ? 22 : 46; e.max = Math.round(base * k); e.hp = e.max; } }
   function clear() { for (const e of list) scene.remove(e.M.g); list.length = 0; for (const o of orbs) scene.remove(o.m); orbs.length = 0; }
 
   function hit(e, dmg, dx, dz, knock, meta) {
@@ -62,7 +64,8 @@ export function createEnemies(G) {
   function die(e) {
     e.dead = true; e.deathT = 0.45; if (e.tele) { e.tele.kill = true; e.tele = null; }
     const y = e.y + (e.type === 'mite' ? 1.5 : 1);
-    particles.burst(e.x, y, e.z, 26, ['#2a2428', '#4a4248', '#6a6268'], { s1: 7, up: 3, size: 0.12, l1: 0.9, g: 12 });
+    G.fx.dissolve(e.x, y, e.z, { n: e.type === 'mite' ? 12 : 16, cols: e.type === 'mite' ? ['#3a3448', '#5a5068', '#ffd27a'] : ['#2a2428', '#4a4248', '#6a6268', '#8a7f86'], size: e.type === 'mite' ? 0.08 : 0.11, ground: e.y, wisp: e.type === 'mite' ? '#ffe7a8' : '#d8cfd8', wisps: 0 });
+    particles.burst(e.x, y, e.z, 10, ['#2a2428', '#4a4248'], { s1: 5, up: 2, size: 0.08, l1: 0.6, g: 12 });
     for (let i = 0; i < 6; i++) particles.add.spawn({ x: e.x + (Math.random() - 0.5) * 0.6, y, z: e.z + (Math.random() - 0.5) * 0.6, vy: 1.2 + Math.random() * 1.2, vx: (Math.random() - 0.5), vz: (Math.random() - 0.5), g: -0.6, drag: 1.2, life: 1.4 + Math.random(), size: 0.16, col: new THREE.Color('#dff6ff'), a: 0.9 });
     G.hitstop(0.09); G.shake(0.3); G.slowmo && G.slowmo(0.25, 0.35); sfx('hit', true);
   }
@@ -154,5 +157,5 @@ export function createEnemies(G) {
     const m = new THREE.Mesh(orbGeo, orbMats.get(col)); m.position.set(x, y, z); if (o.r) m.scale.setScalar(1 + o.r * 3); scene.add(m);
     orbs.push({ m, x, y, z, vx, vz, life: o.life || 4, owner: 'enemy', dmg: o.dmg || 12, r: o.r || 0 }); return orbs[orbs.length - 1];
   }
-  return { list, orbs, spawn, clear, hit, update, deflect, makeOrb };
+  return { list, orbs, spawn, clear, healAll, hit, update, deflect, makeOrb };
 }

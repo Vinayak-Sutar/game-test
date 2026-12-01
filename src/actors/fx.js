@@ -21,8 +21,11 @@ const SLASH_F = `uniform float uHead, uLife; uniform vec3 uCol; varying vec2 vSR
     float a = tail * (edge * 0.55 + core) * uLife;
     gl_FragColor = vec4(mix(uCol, vec3(1.0), core * 0.6), a); }`;
 
-export function createFX(scene) {
+export function createFX(scene, particles) {
   const geo = arcGeometry(), pool = [], live = [];
+  // death dissolve: a pool of instanced shards (tumble out, bounce once, shrink away) + wisps rising off the body
+  const SH_N = 220, shards = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.15, flatShading: true }), SH_N), shL = [], shM = new THREE.Matrix4(), shQ = new THREE.Quaternion(), shE = new THREE.Euler(), shV = new THREE.Vector3(), shS = new THREE.Vector3(), shC = new THREE.Color();
+  shards.instanceMatrix.setUsage(THREE.DynamicDrawUsage); shards.count = 0; shards.frustumCulled = false; shards.castShadow = true; shards.setColorAt(0, shC.set('#fff')); scene.add(shards);
   function get() {
     let m = pool.pop();
     if (!m) {
@@ -33,6 +36,14 @@ export function createFX(scene) {
     scene.add(m); return m;
   }
   return {
+    // o: { n, cols, size, ground (y of the floor), up, spread, wisp (colour), wisps }
+    dissolve(x, y, z, o = {}) {
+      const n = o.n || 14, cols = o.cols || ['#2a2428', '#4a4248', '#6a6268'], sz = o.size || 0.11, sp = o.spread || 1;
+      for (let i = 0; i < n; i++) { if (shL.length >= SH_N) shL.shift(); const a = Math.random() * Math.PI * 2, v = (2 + Math.random() * 4) * sp;
+        shL.push({ x: x + (Math.random() - 0.5) * 0.5 * sp, y: y + (Math.random() - 0.3) * 0.6 * sp, z: z + (Math.random() - 0.5) * 0.5 * sp, vx: Math.cos(a) * v, vy: (o.up || 3) + Math.random() * 3, vz: Math.sin(a) * v,
+          rx: Math.random() * 6, ry: Math.random() * 6, wx: (Math.random() - 0.5) * 14, wy: (Math.random() - 0.5) * 14, s: sz * (0.6 + Math.random() * 0.9), t: 0, life: 0.9 + Math.random() * 0.6, g: o.ground ?? y - 1, bounced: false, col: cols[i % cols.length] }); }
+      if (particles) for (let i = 0; i < (o.wisps ?? 7); i++) particles.add.spawn({ x: x + (Math.random() - 0.5) * 0.7 * sp, y, z: z + (Math.random() - 0.5) * 0.7 * sp, vx: (Math.random() - 0.5) * 0.6, vy: 0.9 + Math.random() * 1.1, vz: (Math.random() - 0.5) * 0.6, g: -0.5, drag: 1.1, life: 1.3 + Math.random() * 0.9, size: 0.1 + Math.random() * 0.08, grow: 0.6, col: new THREE.Color(o.wisp || '#f3e2c7') });
+    },
     // yaw: facing; a0/a1: arc relative to facing (radians, + = to the knight's left); roll π/2 turns it into a vertical (overhead) arc
     slash(x, y, z, yaw, a0, a1, r0, r1, col, dur = 0.16, roll = 0) {
       const m = get(), u = m.material.uniforms; m.position.set(x, y, z); m.rotation.set(0, yaw, roll, 'YXZ');
@@ -40,6 +51,12 @@ export function createFX(scene) {
       live.push({ m, t: 0, dur });
     },
     update(dt) {
+      let n = 0;
+      for (let i = shL.length - 1; i >= 0; i--) { const p = shL[i]; p.t += dt; if (p.t >= p.life) { shL.splice(i, 1); continue; }
+        p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rx += p.wx * dt; p.ry += p.wy * dt;
+        if (p.y < p.g + p.s * 0.5) { p.y = p.g + p.s * 0.5; if (!p.bounced) { p.bounced = true; p.vy = -p.vy * 0.35; p.vx *= 0.5; p.vz *= 0.5; p.wx *= 0.4; p.wy *= 0.4; } else { p.vy = 0; p.vx *= 0.85; p.vz *= 0.85; p.wx *= 0.8; p.wy *= 0.8; } } }
+      for (const p of shL) { if (n >= SH_N) break; const k = 1 - Math.max(0, (p.t - p.life * 0.55) / (p.life * 0.45)); shQ.setFromEuler(shE.set(p.rx, p.ry, 0)); shM.compose(shV.set(p.x, p.y, p.z), shQ, shS.setScalar(p.s * k)); shards.setMatrixAt(n, shM); shards.setColorAt(n, shC.set(p.col)); n++; }
+      shards.count = n; shards.instanceMatrix.needsUpdate = true; if (shards.instanceColor) shards.instanceColor.needsUpdate = true;
       for (let i = live.length - 1; i >= 0; i--) {
         const s = live[i]; s.t += dt; const u = s.m.material.uniforms, k = s.t / s.dur;
         u.uHead.value = Math.min(1, k * 1.6); u.uLife.value = 1 - Math.max(0, (k - 0.6) / 0.4);

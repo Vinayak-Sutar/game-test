@@ -24,6 +24,12 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **Hand aim** (touch drag, right stick): pulled gently onto an enemy within a few degrees; further off it stays manual. The mouse is fully manual (hovering an enemy aims at it).
 - Assisted shots **lead moving targets**; a quick tap keeps the aim and target it had when pressed. The aim line's dot gets lock ticks on an assisted target.
 
+## Sandbox: enemies and bosses
+- **Spawn menu (B) / Dev panel:** Ashling, Lantern Mite, 3 Ashlings, 3 Mites, Mixed wave, Clear. Standing inside the **Enemy Pens** they appear around the pen centre, elsewhere in front of you. *Enemy HP ×* (Dev panel, 0.25–4) scales new and current foes; *Heal all foes* refills them.
+- **Bosses:** Thornback, Cinder Golem, Gloom Moth; *Boss 100% / 50% / 25% / 10%* sets its health (the phase follows), *Next phase*, *End boss*. The Dev panel line under the settings shows the boss's HP and phase and each foe's HP.
+- **Weak points** glow: Thornback's back plates (×1.8 from behind; its face is armoured, ×0.2), the Golem's core once it is cooled (×3 from the front), the Moth's heart while it is exposed. Hitting one flashes it with a short hitstop.
+- Thornback's daze and pillar crash slow time for a moment. Foes and bosses break apart into tumbling shards and rising wisps when they die.
+
 ## Elements (arrows)
 | | On enemies | In the world |
 |---|---|---|

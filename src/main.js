@@ -33,7 +33,7 @@ const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
 const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
 const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
-const DEFAULTS = { bowPC: 'release', touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const DEFAULTS = { enemyHpK: 1, bowPC: 'release', touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig4) { S.bowPC = 'release'; S.mig4 = true; ST.save(); }   // the mouse bow is right-click only again (hold to draw, release / tap to shoot)
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original)
@@ -113,18 +113,22 @@ const player = createPlayer(Object.assign(G, {
   trail: () => {},
 }));
 const P = player.P;
-G.camera = camera; G.fx = createFX(scene); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
+G.camera = camera; G.fx = createFX(scene, particles); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
 G.elemental = createElemental(G);
 G.onArrowLand = (x, z, el) => { G.bosses.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
-G.arcMode = () => S.arcPreview || 'full'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
+G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
 G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
 function spawnWave(kind) {
-  const ahead = (d, s) => [P.x + Math.sin(P.yaw) * d + Math.cos(P.yaw) * s, P.z + Math.cos(P.yaw) * d - Math.sin(P.yaw) * s];
+  const pen = ZONES.find(z => z.id === 'pens'), inPen = pen && Math.hypot(P.x - pen.x, P.z - pen.z) < pen.r - 1;
+  const awayYaw = inPen ? Math.atan2(pen.x - P.x, pen.z - P.z) + (Math.hypot(P.x - pen.x, P.z - pen.z) < 2 ? P.yaw : 0) : P.yaw;
+  const ahead = (d, s) => { if (inPen) { const a = awayYaw + s * 0.12, dd = Math.min(d, pen.r - 3); return [P.x + Math.sin(a) * dd, P.z + Math.cos(a) * dd]; } return [P.x + Math.sin(P.yaw) * d + Math.cos(P.yaw) * s, P.z + Math.cos(P.yaw) * d - Math.sin(P.yaw) * s]; };
   const put = (t, d, s) => { const [x, z] = ahead(d, s); if (!world.isVoid(x, z) && !world.waterAt(x, z)) G.enemies.spawn(t, x, z); };
   if (kind === 'ashling') put('ashling', 7, 0); else if (kind === 'mite') put('mite', 9, 0);
+  else if (kind === 'pack') { put('ashling', 7, -3); put('ashling', 8, 0); put('ashling', 7, 3); }
+  else if (kind === 'mites') { put('mite', 9, -4); put('mite', 10, 0); put('mite', 9, 4); }
   else { put('ashling', 7, -2); put('ashling', 8, 2); put('ashling', 10, 0); put('mite', 11, -4); put('mite', 11, 4); }
 }
 
@@ -386,8 +390,9 @@ function updHud() {
 }
 const dev = buildDevPanel($('#dev'), S, k => {
   if (k === '@close') { $('#dev').hidden = true; return; }
-  if (k === '@ashling' || k === '@mite' || k === '@wave') { spawnWave(k.slice(1)); return; }
+  if (['@ashling', '@mite', '@wave', '@pack', '@mites', '@ehp', '@bhp100', '@bhp50', '@bhp25', '@bhp10'].includes(k)) { spawnAction(k.slice(1)); return; }
   if (k === '@clear') { G.enemies.clear(); return; }
+  if (k === 'enemyHpK') G.enemies.healAll();
   if (k === '@thorn' || k === '@golem' || k === '@moth') { startBoss(k.slice(1)); $('#dev').hidden = true; return; }
   if (k === '@phase') { G.bosses.nextPhase(); return; }
   if (k === '@endboss') { G.bosses.end(); return; }
@@ -416,7 +421,9 @@ $('#viewB').addEventListener('click', () => { setView(viewMode === 'third' ? 'is
 $('#mapB').addEventListener('click', () => ($('#map').hidden ? openMap() : closeMap()));
 // Spawn quick menu (button / B key): enemies spawn in front of the Knight, bosses take you to the arena.
 function spawnAction(a) {
-  if (a === 'ashling' || a === 'mite' || a === 'wave') spawnWave(a);
+  if (a === 'ashling' || a === 'mite' || a === 'wave' || a === 'pack' || a === 'mites') spawnWave(a);
+  else if (a.startsWith('bhp')) G.bosses.setHp(+a.slice(3) / 100);
+  else if (a === 'ehp') G.enemies.healAll();
   else if (a === 'clear') { G.enemies.clear(); G.elemental.reset(); }
   else if (a === 'thorn' || a === 'golem' || a === 'moth') startBoss(a);
   else if (a === 'phase') G.bosses.nextPhase();
@@ -573,7 +580,7 @@ function updAmbient(dt) {
 let last = performance.now(), T = 0, ema = 16, bad = 0, good = 0, fpsAcc = 0, fpsN = 0;
 function autoQuality(ms, dt) {
   ema = lerp(ema, ms, 0.05); fpsAcc += ms; fpsN++;
-  if (fpsN >= 30) { const f = $('#fpsOut'); if (f) f.textContent = `${(1000 / (fpsAcc / fpsN)).toFixed(0)} fps · ${tierName} · ${renderer.info.render.calls} draws · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris`; fpsAcc = fpsN = 0; }
+  if (fpsN >= 30) { const f = $('#fpsOut'); if (f) f.textContent = `${(1000 / (fpsAcc / fpsN)).toFixed(0)} fps · ${tierName} · ${renderer.info.render.calls} draws · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris` + (G.bosses.active && !G.bosses.active.dead ? ` · boss ${Math.max(0, Math.round(G.bosses.active.hp))}/${G.bosses.active.max} (phase ${G.bosses.active.phase})` : '') + (G.enemies.list.length ? ` · ${G.enemies.list.filter(e => !e.dead).length} foes (${G.enemies.list.filter(e => !e.dead).map(e => Math.round(e.hp)).join('/')} hp)` : ''); fpsAcc = fpsN = 0; }
   if (S.quality !== 'auto' || state !== 'play') return;
   const i = TIER_ORDER.indexOf(tierName);
   if (ema > 24) { bad += dt; good = 0; if (bad > 3 && i > 0) { tierName = TIER_ORDER[i - 1]; bad = 0; applyTier(); } }
