@@ -1,10 +1,12 @@
 // The real-time tool ring (selection maths in logic/tools.js) and the HUD tool slot.
-// PC: hold E, flick toward a tool, let go (tap E = previous tool); F uses it. Gamepad: hold LB + right stick; tap LB =
-// previous; Y uses. Touch: the tool slot is the button — tap = use, hold and drag = pick. The game never pauses.
+// Picking and using are separate. Pick: PC hold E and flick (tap E = previous tool) · gamepad hold LB + right stick (tap =
+// previous) · touch the small ring button (hold and drag; tap = previous). Use (actors/tools.js, Ashfall's grenade):
+// PC F · gamepad Y · touch the Use button — tap = throw at the nearest foe, hold = aim, let go = throw; touch: let go on
+// the ✕ to cancel. The game never pauses.
 import { TOOLS, TOOL_ORDER, sectorAngle } from '../logic/tools.js';
 
 const LABEL = { ember: 'Pot', frost: 'Bell', spore: 'Pouch', seed: 'Seed', root: 'Snare', hook: 'Hook', ward: 'Ward', rang: 'Rang', pillar: 'Pillar' };
-export function createToolRing(hud, { flick, toApp, onPick, onUse }) {
+export function createToolRing(hud, { flick, toApp, onPick, onPrev, onUseDown, onUseVec, onUseUp }) {
   const n = TOOL_ORDER.length, R0 = 52, R1 = 116, C = 130;
   const wedge = (i, r0, r1, frac = 1) => {
     const a0 = sectorAngle(i, n) - Math.PI / n, a1 = a0 + (2 * Math.PI / n) * frac, pt = (a, r) => `${(C + Math.sin(a) * r).toFixed(1)},${(C - Math.cos(a) * r).toFixed(1)}`, big = (a1 - a0) > Math.PI ? 1 : 0;
@@ -16,23 +18,35 @@ export function createToolRing(hud, { flick, toApp, onPick, onUse }) {
     <circle cx="130" cy="130" r="46" class="mid"/><text x="130" y="128" class="nm"></text><text x="130" y="144" class="kd"></text></svg>`;
   hud.appendChild(ring);
   const secs = [...ring.querySelectorAll('.sec')], cds = [...ring.querySelectorAll('.cdw')], nm = ring.querySelector('.nm'), kd = ring.querySelector('.kd');
-  const slot = document.createElement('button'); slot.id = 'toolSlot'; slot.className = 'frame'; slot.title = 'Tool (F to use · hold E to choose)';
-  slot.innerHTML = '<i class="cd"></i><b></b><small>F</small>'; hud.appendChild(slot);
+  const slot = document.createElement('button'); slot.id = 'toolSlot'; slot.className = 'frame'; slot.title = 'Tool — hold E to choose, F to use (tap = nearest foe, hold = aim)';
+  slot.innerHTML = '<i class="cd"></i><b></b><small>E · F</small>'; hud.appendChild(slot);
+  const useB = document.createElement('button'); useB.id = 'toolUseB'; useB.className = 'frame'; useB.innerHTML = '<i class="cd"></i><b></b><small>use</small>'; hud.appendChild(useB);
+  const cancelZ = document.createElement('div'); cancelZ.id = 'toolCancel'; cancelZ.textContent = '✕'; cancelZ.hidden = true; hud.appendChild(cancelZ);
+  const ub = useB.querySelector('b'), ucd = useB.querySelector('.cd');
   const sb = slot.querySelector('b'), scd = slot.querySelector('.cd');
   // touch: the slot is the tool button
   let tid = null, o = [0, 0], origin = null;
-  slot.addEventListener('pointerdown', e => { e.preventDefault(); if (e.pointerType !== 'touch') { onUse(); return; } tid = e.pointerId; try { slot.setPointerCapture(tid); } catch (_) {} o = toApp(e.clientX, e.clientY); flick.start(); const r = slot.getBoundingClientRect(); origin = toApp(r.left + r.width / 2, r.top + r.height / 2); });
+  slot.addEventListener('pointerdown', e => { e.preventDefault(); if (e.pointerType !== 'touch') { onPrev(); return; } tid = e.pointerId; try { slot.setPointerCapture(tid); } catch (_) {} o = toApp(e.clientX, e.clientY); flick.start(); const r = slot.getBoundingClientRect(); origin = toApp(r.left + r.width / 2, r.top + r.height / 2); });
   slot.addEventListener('pointermove', e => { if (e.pointerId !== tid) return; const q = toApp(e.clientX, e.clientY); flick.set(q[0] - o[0], q[1] - o[1]); });
-  const end = e => { if (e.pointerId !== tid) return; tid = null; const r = flick.end(); origin = null; if (r.pick >= 0) onPick(TOOL_ORDER[r.pick]); else if (r.tap) onUse(); };
+  const end = e => { if (e.pointerId !== tid) return; tid = null; const r = flick.end(); origin = null; if (r.pick >= 0) onPick(TOOL_ORDER[r.pick]); else if (r.tap) onPrev(); };
   slot.addEventListener('pointerup', end); slot.addEventListener('pointercancel', end);
+  // the Use button is a mini-stick: drag from it to aim (78 px = full reach); let go on the ✕ to cancel
+  let uid = null, uo = [0, 0], inCancel = false;
+  const overCancel = (x, y) => { if (cancelZ.hidden) return false; const r = cancelZ.getBoundingClientRect(), c = toApp(r.left + r.width / 2, r.top + r.height / 2); return Math.hypot(x - c[0], y - c[1]) < r.width * 0.75; };
+  useB.addEventListener('pointerdown', e => { e.preventDefault(); if (uid !== null) return; uid = e.pointerId; try { useB.setPointerCapture(uid); } catch (_) {} uo = toApp(e.clientX, e.clientY); inCancel = false; onUseVec(null); onUseDown(); });
+  useB.addEventListener('pointermove', e => { if (e.pointerId !== uid) return; const q = toApp(e.clientX, e.clientY), dx = q[0] - uo[0], dy = q[1] - uo[1], m = Math.hypot(dx, dy), k = Math.min(1, m / 78);
+    onUseVec(m > 1 ? { x: dx / m * k, y: dy / m * k, m: k } : null); inCancel = overCancel(q[0], q[1]); cancelZ.classList.toggle('on', inCancel); });
+  const uend = e => { if (e.pointerId !== uid) return; uid = null; onUseUp(inCancel); inCancel = false; cancelZ.classList.remove('on'); onUseVec(null); };
+  useB.addEventListener('pointerup', uend); useB.addEventListener('pointercancel', uend);
   let lastEq = null;
   return {
     get touchActive() { return tid !== null; },
     // st: { equipped, cdFrac(id), center: [x, y] for the ring (app pixels), W, H }
     render(st) {
       const eq = st.equipped;
-      if (eq !== lastEq) { lastEq = eq; slot.style.setProperty('--c', TOOLS[eq].col); sb.textContent = LABEL[eq]; slot.title = `${TOOLS[eq].name} — ${TOOLS[eq].desc}`; }
-      const f = st.cdFrac(eq); scd.style.background = f > 0 ? `conic-gradient(rgba(0,0,0,.62) ${(f * 360).toFixed(0)}deg, transparent 0)` : 'none';
+      if (eq !== lastEq) { lastEq = eq; slot.style.setProperty('--c', TOOLS[eq].col); useB.style.setProperty('--c', TOOLS[eq].col); sb.textContent = LABEL[eq]; ub.textContent = LABEL[eq]; slot.title = `${TOOLS[eq].name} — ${TOOLS[eq].desc} (hold E to choose, F to use: tap = nearest foe, hold = aim)`; }
+      const f = st.cdFrac(eq), cg = f > 0 ? `conic-gradient(rgba(0,0,0,.62) ${(f * 360).toFixed(0)}deg, transparent 0)` : 'none'; scd.style.background = cg; ucd.style.background = cg;
+      const showX = !!st.touchAiming; if (cancelZ.hidden === showX) cancelZ.hidden = !showX;
       const vis = flick.visible; if (ring.hidden === vis) ring.hidden = !vis; if (!vis) return;
       const c = origin || st.center, x = Math.max(132, Math.min(st.W - 132, c[0])), y = Math.max(132, Math.min(st.H - 132, c[1]));
       ring.style.left = x + 'px'; ring.style.top = y + 'px';

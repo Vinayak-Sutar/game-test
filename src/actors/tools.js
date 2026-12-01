@@ -1,8 +1,12 @@
 // The nine tools in the world (data and ring maths: logic/tools.js). Thrown tools arc to the aim point; the Vine Hook
 // and Leaf-rang fly along the aim; the Stone Ward is a shell around the Knight. Each has a cooldown; using one plays a
 // quick off-hand throw on the Knight. See README "Tools".
+// Using a tool works like Ashfall's grenade (begin / aim / release): a TAP throws at once at the nearest foe in range
+// (a thrown tool follows it in flight), else straight ahead; HOLDING past HOLD_T shows a reticle (range ring, flight
+// arc, blast circle, crosshair — or an aim line for the Hook and Leaf-rang) that you place, and letting go throws.
+// Cancel with right-click, a dash, or (touch) by letting go on the ✕.
 import * as THREE from 'three';
-import { TOOLS, TOOL_ORDER, lobFlight } from '../logic/tools.js';
+import { TOOLS, TOOL_ORDER, lobFlight, LOB_RANGE } from '../logic/tools.js';
 import { M } from '../logic/chemistry.js';
 import { newStatus, applyElement } from '../logic/elements.js';
 import { sfx } from '../core/audio.js';
@@ -24,6 +28,99 @@ export function createTools(G) {
     return hurt0(dmg, fx, fz, kind);
   };
 
+  const HOLD_T = 0.16, DEAD = 0.18;
+  const rangeOf = id => (TOOLS[id].kind === 'lob' ? LOB_RANGE : TOOLS[id].range || 8);
+  let armed = null;   // { id, t, aiming, target: { x, z, track }, src }
+  // where a tap would go: lob → the nearest foe in range (followed in flight); Hook → the nearest thing it can catch in
+  // front; Leaf-rang → the nearest foe; else straight ahead
+  function autoTarget(id) {
+    const R = rangeOf(id), T = TOOLS[id], fy = P.yaw;
+    if (id === 'hook') {
+      let best = null, bd = R;
+      const consider = (x, z, kind) => { const d = Math.hypot(x - P.x, z - P.z), a = Math.atan2(x - P.x, z - P.z); let da = a - fy; da = Math.atan2(Math.sin(da), Math.cos(da)); if (d < bd && d > 0.8 && Math.abs(da) < 1.2) { bd = d; best = { x, z, kind }; } };
+      for (const e of G.enemies.list) if (!e.dead) consider(e.x, e.z, 'foe');
+      for (const c of G.chemWorld.crates) consider(c.x, c.z, 'crate');
+      for (const c of G.colliders) if (c.tree || c.anchor || c.kind === 'pillar') consider(c.x, c.z, 'anchor');
+      if (best) return best;
+    } else {
+      const t = G.aim && G.aim.nearest(R); if (t) return { x: t.x, z: t.z, track: T.kind === 'lob' ? t.ref : null };
+    }
+    const k = T.kind === 'lob' ? 0.55 : 1; return { x: P.x + Math.sin(fy) * R * k, z: P.z + Math.cos(fy) * R * k };
+  }
+  // a held throw: src.abs = a ground point (mouse / crosshair), src.vec = { x, z, m } a direction and how far it is pushed
+  function resolveAim(id, src) {
+    const R = rangeOf(id);
+    if (src && src.abs) { const dx = src.abs.x - P.x, dz = src.abs.z - P.z, d = Math.hypot(dx, dz); return d <= R ? { x: src.abs.x, z: src.abs.z } : { x: P.x + dx / d * R, z: P.z + dz / d * R }; }
+    if (src && src.vec && src.vec.m > DEAD) { const l = Math.hypot(src.vec.x, src.vec.z) || 1, reach = TOOLS[id].kind === 'lob' ? Math.min(1, (src.vec.m - DEAD) / (1 - DEAD)) * R : R; return { x: P.x + src.vec.x / l * Math.max(1, reach), z: P.z + src.vec.z / l * Math.max(1, reach) }; }
+    return autoTarget(id);
+  }
+  function begin() {
+    const id = equipped, T = TOOLS[id];
+    if (cd[id] > 0) { sfx('thunk', 0.3); G.denyTool && G.denyTool(); return false; }
+    if (P.dashT > 0 || P.plunge || P.hp <= 0 || armed) return false;
+    if (T.kind === 'self') { use({}); return false; }
+    armed = { id, t: 0, aiming: false, target: null, src: null }; return true;
+  }
+  function aimFrom(src) { if (armed) armed.src = src; }
+  function release() {
+    if (!armed) return; const A = armed; armed = null;
+    if (A.id !== equipped || cd[A.id] > 0) return;
+    const tgt = A.aiming && A.target ? A.target : autoTarget(A.id);
+    fire(A.id, tgt, A.aiming ? null : tgt.track);
+  }
+  function cancel() { if (!armed) return; armed = null; G.num && G.num(P.x, P.y + 2.4, P.z, 'cancelled', false, '#c9c0d8'); sfx('ui'); }
+  // throw / cast the tool at a point (track: a foe a thrown tool follows in flight)
+  function fire(id, tgt, track) {
+    const T = TOOLS[id]; if (cd[id] > 0 || P.dashT > 0 || P.plunge || P.hp <= 0) return false;
+    const ay = Math.atan2(tgt.x - P.x, tgt.z - P.z); P.yaw = ay; P.throwT = 0.32; P.drawing = false; P.atk = null; cd[id] = T.cd; const h = hand();
+    if (T.kind === 'lob') {
+      const f = lobFlight(P.x, P.z, tgt.x, tgt.z), m = new THREE.Mesh(potGeo[id], std(T.col, { emissive: T.col, emissiveIntensity: 0.4 })); m.castShadow = true; scene.add(m);
+      lobs.push({ id, m, sx: h.x, sy: h.y, sz: h.z, px: P.x, pz: P.z, tx: f.x, tz: f.z, t: 0, dur: f.dur, peak: f.peak, track: track || null }); sfx('whoosh');
+    } else if (id === 'hook') hook(ay);
+    else if (id === 'rang') throwRang(ay, P.elem);
+    return true;
+  }
+
+  // ---- the aim reticle (Ashfall's grenade aim, on the ground) ----
+  const ret = new THREE.Group(); ret.visible = false; scene.add(ret);
+  const flatMat = (o = 0.5) => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: o, depthWrite: false, toneMapped: false });
+  const rangeRing = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 128).rotateX(-Math.PI / 2), flatMat(0.32)); ret.add(rangeRing);
+  const blastFill = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), flatMat(0.1)); ret.add(blastFill);
+  const blastRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), flatMat(0.7)); ret.add(blastRing);
+  const cross = new THREE.Group(); for (const [x, z, w, d] of [[0.42, 0, 0.36, 0.07], [-0.42, 0, 0.36, 0.07], [0, 0.42, 0.07, 0.36], [0, -0.42, 0.07, 0.36]]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), flatMat(0.95)); b.position.set(x, 0, z); cross.add(b); } ret.add(cross);
+  // the flight arc: a trail of beads (reads at any zoom, unlike a 1 px line)
+  const ARC_N = 20, arcLine = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), flatMat(0.85), ARC_N), arcM = new THREE.Matrix4(); arcLine.frustumCulled = false; scene.add(arcLine); arcLine.visible = false;
+  const castLine = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), flatMat(0.6)); castLine.frustumCulled = false; scene.add(castLine); castLine.visible = false;
+  const catchRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32).rotateX(-Math.PI / 2), flatMat(0.9)); scene.add(catchRing); catchRing.visible = false;
+  function updReticle() {
+    const A = armed, on = !!(A && A.aiming && A.target); ret.visible = on && TOOLS[A.id].kind === 'lob'; arcLine.visible = ret.visible; castLine.visible = on && TOOLS[A.id].kind === 'cast'; catchRing.visible = false;
+    if (!on) return;
+    const T = TOOLS[A.id], col = new THREE.Color(T.col), pulse = 0.65 + Math.sin(performance.now() * 0.007) * 0.2;
+    for (const m of [rangeRing.material, blastFill.material, blastRing.material, castLine.material, catchRing.material, arcLine.material]) m.color.copy(col);
+    for (const c of cross.children) c.material.color.copy(col);
+    const t = A.target, gy = world.heightAt(t.x, t.z) + 0.06;
+    if (T.kind === 'lob') {
+      const R = rangeOf(A.id); rangeRing.position.set(P.x - t.x, world.heightAt(P.x, P.z) + 0.05 - gy, P.z - t.z); rangeRing.scale.setScalar(R);
+      ret.position.set(t.x, gy, t.z); const r = T.r || 1; blastFill.scale.setScalar(r); blastRing.scale.setScalar(r); blastFill.material.opacity = 0.12 * pulse; blastRing.material.opacity = 0.75 * pulse;
+      const h = hand(), f = lobFlight(P.x, P.z, t.x, t.z), drift = (performance.now() * 0.0012) % 1;
+      for (let i = 0; i < ARC_N; i++) { const u = (i + drift) / ARC_N, s = 0.7 + 0.6 * Math.sin(u * Math.PI); arcM.makeScale(s, s, s).setPosition(h.x + (f.x - h.x) * u, h.y + (gy - h.y) * u + Math.sin(u * Math.PI) * f.peak, h.z + (f.z - h.z) * u); arcLine.setMatrixAt(i, arcM); }
+      arcLine.instanceMatrix.needsUpdate = true;
+    } else {
+      const dx = t.x - P.x, dz = t.z - P.z, L = Math.min(Math.hypot(dx, dz), rangeOf(A.id)) || 0.1, a = Math.atan2(dx, dz);
+      castLine.position.set(P.x, world.heightAt(P.x, P.z) + 0.08, P.z); castLine.rotation.y = a; castLine.scale.set(1, 1, A.id === 'hook' ? rangeOf('hook') : L); castLine.material.opacity = 0.55 * pulse;
+      if (A.id === 'hook') { const c = hookTarget(a); if (c) { catchRing.visible = true; catchRing.position.set(c.x, world.heightAt(c.x, c.z) + 0.07, c.z); } }
+    }
+  }
+  // what a hook thrown along `ay` would catch (same rules as hook())
+  function hookTarget(ay) {
+    const R = TOOLS.hook.range, dx = Math.sin(ay), dz = Math.cos(ay); let best = null, bd = R;
+    const along = (x, z, r) => { const rx = x - P.x, rz = z - P.z, a = rx * dx + rz * dz; if (a < 0.3 || a > R) return null; return Math.abs(rx * dz - rz * dx) < r ? a : null; };
+    for (const e of G.enemies.list) { if (e.dead) continue; const a = along(e.x, e.z, (e.r || 0.5) + 0.4); if (a != null && a < bd) { bd = a; best = e; } }
+    for (const c of G.chemWorld.crates) { const a = along(c.x, c.z, 0.7); if (a != null && a < bd) { bd = a; best = c; } }
+    for (const c of G.colliders) { if (!(c.tree || c.anchor || c.kind === 'pillar' || (!c.obj && c.r > 0.6 && !c.kind))) continue; const a = along(c.x, c.z, c.r + 0.3); if (a != null && a < bd) { bd = a; best = c; } }
+    return best;
+  }
+
   function equip(id) { if (!TOOLS[id] || id === equipped) return; prev = equipped; equipped = id; sfx('ui'); G.toast && G.toast(TOOLS[id].name, TOOLS[id].desc); }
   function swapPrev() { const p = prev; prev = equipped; equipped = p; sfx('ui'); G.toast && G.toast(TOOLS[equipped].name, ''); }
   // ctx: { aim: {x, z} } — the same aim the bow uses (cursor / crosshair point / stick / auto-aim on touch)
@@ -31,16 +128,9 @@ export function createTools(G) {
     const id = equipped, T = TOOLS[id];
     if (cd[id] > 0) { sfx('thunk', 0.3); return false; }
     if (P.dashT > 0 || P.plunge || P.hp <= 0) return false;
-    const aim = ctx.aim || { x: P.x + Math.sin(P.yaw) * 6, z: P.z + Math.cos(P.yaw) * 6 };
-    const ay = Math.atan2(aim.x - P.x, aim.z - P.z); P.yaw = ay; P.throwT = 0.32; P.drawing = false; P.atk = null;
-    cd[id] = T.cd; const h = hand();
-    if (T.kind === 'lob') {
-      const f = lobFlight(P.x, P.z, aim.x, aim.z), m = new THREE.Mesh(potGeo[id], std(T.col, { emissive: T.col, emissiveIntensity: 0.4 })); m.castShadow = true; scene.add(m);
-      lobs.push({ id, m, sx: h.x, sy: h.y, sz: h.z, tx: f.x, tz: f.z, t: 0, dur: f.dur, peak: f.peak }); sfx('whoosh');
-    } else if (id === 'ward') { P.ward = T.dur; shell.visible = true; sfx('thunk'); particles.burst(P.x, P.y + 1, P.z, 18, ['#d2c6b8', '#8a7f6e'], { s1: 4, up: 2, size: 0.1 }); }
-    else if (id === 'hook') hook(ay);
-    else if (id === 'rang') throwRang(ay, ctx.elem ?? P.elem);
-    return true;
+    if (id === 'ward') { cd[id] = T.cd; P.throwT = 0.2; P.ward = T.dur; shell.visible = true; sfx('thunk'); particles.burst(P.x, P.y + 1, P.z, 18, ['#d2c6b8', '#8a7f6e'], { s1: 4, up: 2, size: 0.1 }); return true; }
+    const aim = ctx.aim || autoTarget(id); if (id === 'rang' && ctx.elem != null) { const e0 = P.elem; P.elem = ctx.elem; const r = fire(id, aim, null); P.elem = e0; return r; }
+    return fire(id, aim, null);
   }
 
   // ---- thrown tools land ----
@@ -113,11 +203,15 @@ export function createTools(G) {
 
   function update(dt) {
     for (const id of TOOL_ORDER) cd[id] = Math.max(0, cd[id] - dt);
+    if (armed) { if (P.dashT > 0 || P.hp <= 0) cancel(); else { armed.t += dt; if (armed.t >= HOLD_T) armed.aiming = true; armed.target = armed.aiming ? resolveAim(armed.id, armed.src) : null; } }
+    updReticle();
     P.throwT = Math.max(0, (P.throwT || 0) - dt); P.wardHitT = Math.max(0, (P.wardHitT || 0) - dt);
     if (P.ward > 0) { P.ward -= dt; shell.visible = P.ward > 0; shell.position.set(P.x, P.y + 1.0, P.z); shell.rotation.y += dt; shell.material.opacity = 0.32 + 0.1 * Math.sin(performance.now() * 0.01) * Math.min(1, P.ward);
       G.enemies.deflect(P.x, P.z, P.yaw, 1.7, Math.PI * 2);
       for (const e of G.enemies.list) if (!e.dead && e.st === 'lunge' && Math.hypot(e.x - P.x, e.z - P.z) < 1.5) { e.st = 'stagger'; e.t = 0.9; e.vx = e.vz = 0; G.num(e.x, e.y + 1.8, e.z, 'BLOCKED', false, '#d2c6b8'); sfx('thunk'); } }
-    for (let i = lobs.length - 1; i >= 0; i--) { const L = lobs[i]; L.t += dt; const u = Math.min(1, L.t / L.dur), gy = world.heightAt(L.tx, L.tz);
+    for (let i = lobs.length - 1; i >= 0; i--) { const L = lobs[i]; L.t += dt;
+      if (L.track && !L.track.dead) { const f = lobFlight(L.px, L.pz, L.track.x, L.track.z); L.tx = f.x; L.tz = f.z; }   // a tapped throw follows its foe
+      const u = Math.min(1, L.t / L.dur), gy = world.heightAt(L.tx, L.tz);
       L.m.position.set(L.sx + (L.tx - L.sx) * u, L.sy + (gy + 0.1 - L.sy) * u + Math.sin(u * Math.PI) * L.peak, L.sz + (L.tz - L.sz) * u); L.m.rotation.x += dt * 9;
       if (u >= 1) { scene.remove(L.m); lobs.splice(i, 1); land(L); } }
     for (let i = snares.length - 1; i >= 0; i--) { const s = snares[i]; s.t -= dt;
@@ -134,5 +228,5 @@ export function createTools(G) {
     for (const c of G.chemWorld.crates) if (c.pull) { c.pull.t -= dt; const k = 1 - Math.exp(-10 * dt); c.x += (c.pull.tx - c.x) * k; c.z += (c.pull.tz - c.z) * k; c.y0 = world.baseHeight(c.x, c.z); if (c.pull.t <= 0) c.pull = null; }
   }
   function reset() { for (const id of TOOL_ORDER) cd[id] = 0; for (const p of pillars) p.t = Math.min(p.t, 0.6); }
-  return { equip, swapPrev, use, update, reset, cd, get equipped() { return equipped; }, get prev() { return prev; }, cdFrac: id => cd[id] / TOOLS[id].cd, pillars, snares };
+  return { equip, swapPrev, use, begin, aimFrom, release, cancel, autoTarget, update, reset, cd, get armed() { return armed; }, get equipped() { return equipped; }, get prev() { return prev; }, cdFrac: id => cd[id] / TOOLS[id].cd, pillars, snares };
 }
