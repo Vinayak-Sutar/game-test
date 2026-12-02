@@ -266,7 +266,7 @@ export function createPlayer(G) {
     };
     if (ok(P.x, P.z, nx, P.z)) P.x = nx;
     if (ok(P.x, P.z, P.x, nz)) P.z = nz;
-    for (const c of G.colliders) { if (c.noBody || P.y - world.heightAt(c.x, c.z) > (c.h || 2.5)) continue; /* jumped over it */ const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { const nx2 = c.x + dx / d * r, nz2 = c.z + dz / d * r; if (ok(P.x, P.z, nx2, nz2)) { P.x = nx2; P.z = nz2; } } }
+    for (const c of G.colliders) { if (c.noBody || (P.mom && c.tree) || P.y - world.heightAt(c.x, c.z) > (c.h || 2.5)) continue;   /* a Vine Hook fling vaults past tree trunks */ /* jumped over it */ const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz), r = c.r + 0.35; if (d < r && d > 1e-4) { const nx2 = c.x + dx / d * r, nz2 = c.z + dz / d * r; if (ok(P.x, P.z, nx2, nz2)) { P.x = nx2; P.z = nz2; } } }
   }
 
   // inp: { mx, mz, aim, drawHeld, fire, dash, elem, walk, attackPress, attackHeld }
@@ -373,15 +373,19 @@ export function createPlayer(G) {
       const gx = world.baseHeight(P.x + 0.5, P.z) - world.baseHeight(P.x - 0.5, P.z), gz = world.baseHeight(P.x, P.z + 0.5) - world.baseHeight(P.x, P.z - 0.5);
       P.vx -= gx * 14 * dt; P.vz -= gz * 14 * dt;
     }
+    else if (P.air && P.mom) { P.vx = damp(P.vx, tvx, 0.9, dt); P.vz = damp(P.vz, tvz, 0.9, dt); }   // flung by the Vine Hook: keep the momentum, steer a little
     else { P.vx = damp(P.vx, tvx, 14, dt); P.vz = damp(P.vz, tvz, 14, dt); }
     if (surf && surf.bounce && P.dashT <= 0 && !P.plunge) { P.air = true; P.vy = surf.bounce; P.jumped = true; P.airT = 0; P.airDash = false; P.airSlash = 0; P.squash = -0.1; P.jumpRun = 0.6; sfx('dash'); particles.burst(P.x, P.y + 0.2, P.z, 10, ['#d07a4a', '#ffd9b0'], { s1: 3, up: 2, size: 0.08 }); }   // fungus cap: boing
     if (surf && surf.hurt) { P.hotT = (P.hotT || 0) - dt; if (P.hotT <= 0) { P.hotT = 0.6; G.hurtPlayer(4, P.x - 0.1, P.z, 'ground'); } }
     const spd = Math.hypot(P.vx, P.vz);
-    if (P.zip) {   // Vine Hook: pulled through the air to the anchor (over water too)
-      P.zip.t += dt; const dx = P.zip.tx - P.x, dz = P.zip.tz - P.z, d = Math.hypot(dx, dz), st = 17 * dt;
-      if (d <= st || P.zip.t > 1.4) { if (d <= st) { P.x = P.zip.tx; P.z = P.zip.tz; } P.zip = null; P.vx *= 0.25; P.vz *= 0.25; }
-      else { P.x += dx / d * st; P.z += dz / d * st; P.vx = dx / d * 17; P.vz = dz / d * 17; P.yaw = Math.atan2(dx, dz); P.air = true; P.vy = Math.max(P.vy, 0.8); }
+    P.flingT = Math.max(0, (P.flingT || 0) - dt);
+    if (P.zip) {   // Vine Hook: yanked along an arc to the anchor (over water too); jump on the way = fling
+      const Z = P.zip; Z.t += dt; const u = Math.min(1, Z.t / Z.dur), e = Math.pow(u, 1.45), nx = Z.sx + (Z.tx - Z.sx) * e, nz = Z.sz + (Z.tz - Z.sz) * e;
+      if (dt > 0) { P.vx = (nx - P.x) / dt; P.vz = (nz - P.z) / dt; } P.x = nx; P.z = nz; P.zy = Z.sy + (Z.ty - Z.sy) * e + Math.sin(Math.PI * e) * Z.arc;
+      P.yaw = Math.atan2(Z.tx - Z.sx, Z.tz - Z.sz); P.air = true; P.vy = 0; P.mom = false; if (inp.jump) Z.fling = true;
+      if (u >= 1) { P.zip = null; P.y = P.zy; G.zipEnd ? G.zipEnd(Z) : (P.vy = 4); }
     } else tryMove(P.x + P.vx * dt, P.z + P.vz * dt);
+    if (!P.zip && inp.jump && P.flingT > 0 && G.fling) { G.fling(); inp.jump = false; }   // jump just after a zip lands: fling
     const gy = world.heightAt(P.x, P.z);
     if (P.ghost) { P.y = Math.max(gy, 0) + 0.25; P.air = false; P.vy = 0; }
     else {
@@ -395,11 +399,14 @@ export function createPlayer(G) {
       if (P.air) {
         const aimHover = P.drawing && P.hover < 1.1;   // drawing the bow mid-air slows the fall (aerial perfect shots)
         if (aimHover) P.hover += dt;
-        if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'rise')) P.vy -= (aimHover ? 7 : P.vy > 0 ? 26 : 34) * dt;
+        if (P.zip) { P.y = P.zy; P.vy = 0; }
+        else if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'rise')) P.vy -= (aimHover ? 7 : P.vy > 0 ? 26 : 34) * dt;
         if (aimHover) P.vy = Math.max(P.vy, -1.6);
         if (G.steamUp && G.steamUp(P.x, P.y, P.z) && !(P.plunge && P.plunge.ph !== 'rise')) P.vy = Math.min(6, P.vy + 44 * dt);   // steam carries you up
-        P.y += P.vy * dt;
-        if (P.y <= gy && P.vy <= 0) {   // landing
+        if (!P.zip) P.y += P.vy * dt;
+        if (P.y < gy && P.zip) P.y = P.zy = gy;   // the arc never dips into the ground
+        if (P.y <= gy && P.vy <= 0 && !P.zip) {   // landing
+          P.mom = false;
           const impact = -P.vy; P.landT = 0.34; P.landV = impact;   // landing absorb (legs bend by how hard we hit)
           P.y = gy; P.air = false; P.vy = 0; P.squash = 0.05 + clamp(impact / 14, 0, 1) * 0.06; particles.puff(P.x, gy, P.z, 4 + Math.round(clamp(impact / 14, 0, 1) * 8), '#8a8478', { s: 0.8 + clamp(impact / 14, 0, 1) });
           if (P.atk && P.atk.kind === 'plunge') { plungeLand(gy); P.squash = 0.24; } else sfx('thunk');

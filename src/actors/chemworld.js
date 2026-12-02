@@ -194,10 +194,10 @@ export function createChemWorld(G, layout) {
 
   // ---------------- hooks for the rest of the game ----------------
   world.block = (x, z) => { const inf = INFO[chem.at(x, z)]; return !!inf.block; };
-  const stands = [];   // other walkable tops (Earth Pillars): { x, z, r, top }
+  const stands = [];   // other walkable tops: { x, z, r, top } circles, { x, z, hw, hd, top } boxes, + { c, s } (cos/sin of the yaw) for turned boxes (Earth Wall)
   world.extra = (x, z) => { let h = null;
     const k = chem.idx(x, z), tp = k >= 0 ? INFO[chem.mat[k]].top : 0; if (tp) h = world.baseHeight(x, z) + tp;
-    for (const s of stands) { const inside = s.hw != null ? Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd : (x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r; if (inside && (h == null || s.top > h)) h = s.top; }
+    for (const s of stands) { const dx = x - s.x, dz = z - s.z, inside = s.c != null ? Math.abs(dx * s.c - dz * s.s) < s.hw && Math.abs(dx * s.s + dz * s.c) < s.hd : s.hw != null ? Math.abs(dx) < s.hw && Math.abs(dz) < s.hd : dx * dx + dz * dz < s.r * s.r; if (inside && (h == null || s.top > h)) h = s.top; }
     for (const c of crates) if (Math.abs(x - c.x) < 0.48 && Math.abs(z - c.z) < 0.48) { const t = c.y0 + 0.9 + c.lift; if (h == null || t > h) h = t; } return h; };
   G.chemSurface = (x, z) => { const m = chem.at(x, z), inf = INFO[m], fr = chem.frosted(x, z); return { slow: inf.slow || 1, slip: !!inf.slip || fr, bounce: inf.bounce || 0, hurt: !!inf.hurt, m }; };
   const steamAt = (x, y, z) => { for (const s of steams) { const dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz < s.r * s.r && y > s.y - 0.2 && y < s.y + 4.2) return s; } return null; };

@@ -35,6 +35,19 @@ const SFX = {
   dash: () => noise(0.2, { f: 600, f2: 3000, ft: 'bandpass', q: 1.5, vol: 0.12 }),
   ui: () => { tone(700, 0.08, { vol: 0.06 }); tone(1050, 0.1, { vol: 0.04, delay: 0.04 }); },
   whoosh: () => noise(0.4, { f: 400, f2: 1600, ft: 'bandpass', q: 1.2, vol: 0.1 }),
+  // tools
+  boom: () => { tone(58, 0.6, { type: 'triangle', slide: 0.4, vol: 0.32 }); noise(0.6, { f: 1800, f2: 120, vol: 0.3 }); noise(0.15, { f: 3000, ft: 'highpass', vol: 0.1 }); },
+  chime: () => { tone(1568, 1.1, { vol: 0.06 }); tone(2093, 1.0, { vol: 0.05, delay: 0.02 }); tone(2637, 0.9, { vol: 0.035, delay: 0.05 }); noise(0.25, { f: 5000, ft: 'highpass', vol: 0.06 }); },
+  poof: () => { noise(0.35, { f: 900, f2: 300, vol: 0.16 }); tone(180, 0.2, { slide: 0.6, vol: 0.06 }); },
+  sun: () => { tone(523, 0.4, { vol: 0.05 }); tone(784, 0.45, { vol: 0.04, delay: 0.06 }); tone(1047, 0.5, { vol: 0.035, delay: 0.12 }); },
+  roots: () => { noise(0.45, { f: 220, f2: 900, ft: 'bandpass', q: 4, vol: 0.2 }); tone(70, 0.4, { type: 'square', slide: 0.7, vol: 0.05 }); },
+  vine: () => { noise(0.12, { f: 2400, f2: 600, ft: 'bandpass', q: 2, vol: 0.14 }); tone(900, 0.06, { slide: 0.5, vol: 0.05 }); },
+  latch: () => { tone(240, 0.08, { type: 'triangle', vol: 0.14 }); noise(0.04, { f: 1500, vol: 0.1 }); },
+  rumble: () => { tone(45, 0.7, { type: 'triangle', slide: 0.8, vol: 0.3 }); noise(0.7, { f: 500, f2: 90, vol: 0.26 }); },
+  clink: () => { tone(1800, 0.12, { type: 'triangle', vol: 0.1 }); tone(2600, 0.1, { vol: 0.05, delay: 0.01 }); noise(0.05, { f: 4000, ft: 'highpass', vol: 0.08 }); },
+  shatter: () => { noise(0.4, { f: 4000, f2: 800, ft: 'highpass', vol: 0.22 }); tone(140, 0.3, { slide: 0.5, vol: 0.18 }); },
+  buzz: () => { tone(220, 0.4, { type: 'sawtooth', slide: 1.3, vol: 0.05 }); noise(0.4, { f: 1200, ft: 'bandpass', q: 5, vol: 0.08 }); },
+  catch: () => { tone(880, 0.07, { vol: 0.08 }); tone(1320, 0.09, { vol: 0.06, delay: 0.05 }); },
 };
 const last = {};
 export function sfx(n, a, b) { if (!AU.ctx) return; const now = performance.now(); if (last[n] && now - last[n] < 40) return; last[n] = now; try { SFX[n](a, b); } catch (_) {} }

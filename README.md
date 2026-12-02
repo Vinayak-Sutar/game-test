@@ -45,14 +45,19 @@ Nine tools on a **real-time ring** (`src/logic/tools.js` maths, `src/ui/toolring
 
 **Using a tool** is separate from picking one and works like Ashfall's grenade: a **tap** throws at once at the nearest foe in range (a thrown tool follows them in flight), or straight ahead; **holding** shows a reticle — the range ring, a beaded flight arc, the blast circle and a crosshair (the Hook and Leaf-rang show an aim line, and the Hook rings what it will catch) — and **letting go** throws there. Mouse: the reticle follows the cursor (third person: the crosshair). Gamepad: the right stick, and how far you push sets the distance. Touch: the **Use** button is a mini-stick — drag from it to aim, let go on the **✕** to cancel; the small ring button above it picks (hold and drag) or swaps back (tap). The Stone Ward is instant.
 
-| Tool | Kind | Does |
-|---|---|---|
-| Ember Pot · Frost Bell · Spore Pouch · Lantern Seed | thrown | the element over a wide circle: the world (like an arrow, but wide) and every foe inside; the Lantern Seed's light lasts |
-| Root Snare | thrown | the first foe to step in is held for 3 s |
-| Vine Hook | aimed | yanks small foes and crates to you, or pulls you to a tree, rock or pillar (across water too) |
-| Stone Ward | instant | a stone shell for 3 s: blocks hits, sends shots back, stops charging foes |
-| Leaf-rang | aimed | out and back: cuts brambles and dry grass, hits foes, carries your **arrow element** (Frost lays ice across water, Ember lights braziers on the way) |
-| Earth Pillar | thrown | a 1 m step to climb, a stepping stone on water; knocks foes up; blocks beams (up to 3, they sink after 14 s) |
+Each tool has one clear job, and they all hit hard; cooldowns are short (the Vine Hook's is half a second).
+
+| Tool | Kind | Cooldown | Does |
+|---|---|---|---|
+| Ember Pot | thrown | 3.5 s | a firebomb: blasts foes clear and leaves a **pool of fire** that burns anything standing in it; burns brambles and grass, heats stone, sets off barrels |
+| Frost Bell | thrown | 4 s | a ringing **shockwave** with ice spikes: every foe in it is **frozen solid** (a hit shatters them); on water, a wide floe; puts fires out |
+| Spore Pouch | thrown | 4 s | a poison cloud that sprouts **bouncy fungus caps** for 10 s (step on one to spring up ~2.7 m); a raft on water; fire on the cloud = Toxic Blast |
+| Sunseed | thrown | 6 s | a **beacon of light** for 9 s: every 1.25 s it pulses, dazing and marking foes, **healing you** if you stand in it, and charging crystals |
+| Root Snare | thrown | 5 s | roots burst up and drag **every** foe in reach into a vortex, then hold them for 3 s; it keeps catching foes that walk in for 6 s |
+| Vine Hook | aimed | 0.5 s | the traversal tool: **zip** to a tree, rock, post or your Earth Wall along an arc (across water too). **Jump during the zip** (or just after) to **fling** yourself on past the anchor (~14 m), then hook the next one in the air. Yanks small foes and crates to you; flies you to a boss for a **vine kick** |
+| Stone Ward | instant | 6 s | a stone shell for 2.5 s that blocks everything and sends shots back. A hit in its first 0.35 s is a **PARRY** (foes around are knocked back and dazed); every hit it takes charges it. Press again (or wait) to **burst** it into stone shards, harder for every hit it took |
+| Leaf-rang | aimed | 3 s | flies to the aim point (homing a little), **spins there as a buzzsaw**, then comes back, hitting on both passes; cuts brambles and dry grass, carries your **arrow element** (Frost lays ice across water, Ember lights braziers). **Catch it** and it is ready again in 0.3 s |
+| Earth Wall | thrown | 5 s | a **5 m stepped wall** across the throw (0.9 · 1.4 · 1.8 m, climb it from the ends or hook onto it): throws foes clear, blocks foes, shots and beams; **on water it is a 7 m bridge** along the throw. Two at a time, 12 s each |
 
 ## Chemistry (materials)
 The island is a 1 m material grid (`src/logic/chemistry.js`, pure and unit-tested; shown and made physical by `src/actors/chemworld.js`). Arrows (and later tools) apply their element where they land or to what they strike.
@@ -72,7 +77,7 @@ The island is a 1 m material grid (`src/logic/chemistry.js`, pure and unit-teste
 - **Steam** clouds stop arrows, carry you up if you jump into them, and lift **crates** (stand on a crate and ride it).
 - **Powder barrels** go off when fire reaches them or an Ember arrow hits; the blast shatters cracked walls and sets off other barrels.
 - **Beams** from charged crystals bounce off **mirrors** (strike a mirror to turn it 45°), charge other crystals and open **doors** while light reaches their socket.
-- Cracked walls, crystals, stone blocks and Earth Pillars are solid you can **stand on** (climb from a pillar or a lifted crate); brambles and wood block you outright.
+- Cracked walls, crystals, stone blocks and Earth Walls are solid you can **stand on** (climb from a pillar or a lifted crate); brambles and wood block you outright.
 - Element Garden testbeds: a dry-grass field, a bramble hedge and a small bramble maze, a sap fuse to a barrel by a cracked wall, a stone slab with a crate, moss (the fungus bed), mud, a crystal grove (one crystal's beam, via a mirror, charges the next, which opens a door), and the pond. *Clear* in the spawn menu resets them.
 
 ## Puzzle Playground
@@ -80,11 +85,11 @@ Six vignettes around the pond (`src/sandbox/puzzles.js`, layouts in `src/sandbox
 
 | Vignette | Ways in |
 |---|---|
-| Reach the islet | freeze the water · a fungus raft · Earth Pillar stepping stones · Vine Hook the islet post · burn the rope and the log falls as a bridge |
+| Reach the islet | freeze the water · a fungus raft · an Earth Wall bridge · Vine Hook the islet post · burn the rope and the log falls as a bridge |
 | Sealed vault | heat + frost the cracked wall · blow it with the powder barrel · a pillar to climb onto the wall · ride a steam-lifted crate up |
 | Bramble thicket | burn through · cut through with the Leaf-rang · Vine Hook the post inside |
-| High ledge | steam-lift the crate · pillar, then jump · bounce off a fungus cap · Vine Hook the post on top |
-| Light the gate | charge the crystal and strike the mirror twice so the beam reaches the gate's socket · pillar to climb the wall · Vine Hook the post inside |
+| High ledge | steam-lift the crate · Earth Wall, then jump · bounce off a fungus cap · Vine Hook the post on top |
+| Light the gate | charge the crystal and strike the mirror twice so the beam reaches the gate's socket · Earth Wall to climb the wall · Vine Hook the post inside |
 | Lantern row | light all three lanterns: Ember arrows · one Ember Leaf-rang through the row · the sap line plus an arrow · an Ember Pot |
 
 ## The Knight: armour and look

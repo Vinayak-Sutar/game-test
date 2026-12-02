@@ -2,15 +2,15 @@
 // Ring: fixed sectors, picked by flick DIRECTION (not distance), with mouse-ahead: a flick made before the ring has even
 // been drawn still picks. A short tap with no flick swaps back to the previous tool. The game keeps running throughout.
 export const TOOLS = {
-  ember:  { name: 'Ember Pot',    col: '#ff7a3a', cd: 7, kind: 'lob',  el: 0, r: 2.1, desc: 'Bursts into flame: burns brambles and grass, heats stone, sets off barrels.' },
-  frost:  { name: 'Frost Bell',   col: '#8fd8ff', cd: 7, kind: 'lob',  el: 1, r: 2.4, desc: 'A freezing chime: freezes foes and water, puts fires out, cools hot stone.' },
-  spore:  { name: 'Spore Pouch',  col: '#9be36b', cd: 8, kind: 'lob',  el: 2, r: 2.2, desc: 'A poison cloud; grows fungus on moss and a raft on water. Add fire: Toxic Blast.' },
-  seed:   { name: 'Lantern Seed', col: '#ffe27a', cd: 9, kind: 'lob',  el: 3, r: 2.6, desc: 'Plants a lasting light; charges crystals and marks foes.' },
-  root:   { name: 'Root Snare',   col: '#c8955a', cd: 6, kind: 'lob',  r: 1.0, desc: 'A root trap: the first foe to step in is held fast.' },
-  hook:   { name: 'Vine Hook',    col: '#7ed957', cd: 4, kind: 'cast', range: 11, desc: 'Yanks small foes and crates to you, or pulls you to a tree, rock or pillar.' },
-  ward:   { name: 'Stone Ward',   col: '#d2c6b8', cd: 8, kind: 'self', dur: 3, desc: 'A stone shell for 3 s: blocks hits, sends shots back, stops chargers.' },
-  rang:   { name: 'Leaf-rang',    col: '#a6d86b', cd: 5, kind: 'cast', range: 10, desc: 'Out and back: cuts brambles, hits foes, and carries your arrow element.' },
-  pillar: { name: 'Earth Pillar', col: '#b39a7c', cd: 7, kind: 'lob',  r: 1.3, desc: 'Raises stone: knocks foes up, a step to climb, a stepping stone on water, blocks beams.' },
+  ember:  { name: 'Ember Pot',    col: '#ff7a3a', cd: 3.5, kind: 'lob',  el: 0, r: 2.6, desc: 'A firebomb: blasts foes back and leaves a pool of fire. Burns brambles, heats stone, sets off barrels.' },
+  frost:  { name: 'Frost Bell',   col: '#8fd8ff', cd: 4,   kind: 'lob',  el: 1, r: 3.2, desc: 'A ringing shockwave: freezes foes solid (hit them to shatter), freezes water into a wide floe, puts fires out.' },
+  spore:  { name: 'Spore Pouch',  col: '#9be36b', cd: 4,   kind: 'lob',  el: 2, r: 2.6, desc: 'A poison cloud that sprouts bouncy fungus caps (jump on them); a raft on water. Add fire: Toxic Blast.' },
+  seed:   { name: 'Sunseed',      col: '#ffe27a', cd: 6,   kind: 'lob',  el: 3, r: 3.4, desc: 'Plants a beacon of light: its pulses daze and mark foes, heal you, and charge crystals.' },
+  root:   { name: 'Root Snare',   col: '#c8955a', cd: 5,   kind: 'lob',  r: 2.8, desc: 'Roots burst up, drag every foe in reach into the middle and hold them; it keeps catching for a while.' },
+  hook:   { name: 'Vine Hook',    col: '#7ed957', cd: 0.5, kind: 'cast', range: 14, desc: 'Zip to trees, rocks, posts and walls; jump mid-zip to fling yourself on, and chain it in the air. Yanks small foes; flies you to big ones for a kick.' },
+  ward:   { name: 'Stone Ward',   col: '#d2c6b8', cd: 6,   kind: 'self', dur: 2.5, desc: 'A stone shell that blocks everything. Get hit as it forms: PARRY. Press again (or wait) to burst it into shards, stronger for every hit it took.' },
+  rang:   { name: 'Leaf-rang',    col: '#a6d86b', cd: 3,   kind: 'cast', range: 12, desc: 'Flies to the aim point, spins there as a buzzsaw, then comes back, hitting both ways. Cuts brambles, carries your arrow element. Catch it to reload fast.' },
+  pillar: { name: 'Earth Wall',   col: '#b39a7c', cd: 5,   kind: 'lob',  r: 2.5, desc: 'A 5 m stepped stone wall across the throw: knocks foes away, blocks foes, shots and beams, and you can climb it. On water: a bridge.' },
 };
 export const TOOL_ORDER = ['ember', 'frost', 'spore', 'seed', 'root', 'hook', 'ward', 'rang', 'pillar'];
 export const LOB_RANGE = 14;

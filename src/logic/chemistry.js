@@ -134,8 +134,10 @@ export function createChemistry(N, init = () => M.NONE) {
   function reset() { burning.clear(); timed.clear(); frosted.clear(); for (let k = 0; k < C; k++) { fire[k] = 0; frost[k] = 0; if (mat[k] !== base[k]) setMat(k, base[k], 'reset'); } }
 
   const at = (x, z) => { const k = idx(x, z); return k < 0 ? M.NONE : mat[k]; };
+  // a short-lived material (Spore Pouch fungus caps): becomes `m` now, back to the base after `t` seconds
+  function temp(k, m, t) { if (k < 0) return false; burning.delete(k); fire[k] = 0; setMat(k, m, 'sprout'); setTimer(k, t, base[k]); return true; }
   return {
-    N, mat, base, fire, frost, timer, burning, idx, at, place, cut, ignite: k => ignite(k), extinguish, applyCell, apply, step, reset,
+    N, mat, base, fire, frost, timer, burning, idx, at, place, cut, ignite: k => ignite(k), extinguish, temp, applyCell, apply, step, reset,
     on: f => { listeners.push(f); return () => listeners.splice(listeners.indexOf(f), 1); },
     isBurning: (x, z) => { const k = idx(x, z); return k >= 0 && burning.has(k); },
     frosted: (x, z) => { const k = idx(x, z); return k >= 0 && frost[k] > 0; },

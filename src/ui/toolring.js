@@ -5,7 +5,7 @@
 // the ✕ to cancel. The game never pauses.
 import { TOOLS, TOOL_ORDER, sectorAngle } from '../logic/tools.js';
 
-const LABEL = { ember: 'Pot', frost: 'Bell', spore: 'Pouch', seed: 'Seed', root: 'Snare', hook: 'Hook', ward: 'Ward', rang: 'Rang', pillar: 'Pillar' };
+const LABEL = { ember: 'Pot', frost: 'Bell', spore: 'Pouch', seed: 'Sun', root: 'Snare', hook: 'Hook', ward: 'Ward', rang: 'Rang', pillar: 'Wall' };
 export function createToolRing(hud, { flick, toApp, onPick, onPrev, onUseDown, onUseVec, onUseUp }) {
   const n = TOOL_ORDER.length, R0 = 52, R1 = 116, C = 130;
   const wedge = (i, r0, r1, frac = 1) => {
