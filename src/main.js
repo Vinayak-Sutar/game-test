@@ -21,6 +21,7 @@ import { buildParticles } from './render/particles.js';
 import { buildPost } from './render/post.js';
 import { buildKnight, ELEM } from './actors/knight.js';
 import { createPlayer } from './actors/player.js';
+import { BOW, BOW_DEFAULTS } from './actors/archery.js';
 import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
 import { createEnemies, ENEMY_TYPES } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
@@ -38,7 +39,7 @@ const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
 const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
 const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
-const DEFAULTS = { enemyHpK: 1, bowPC: 'release', touchLook: 1, lookMouse: 1, lookPad: 1, drawLook: 1, aimAssist: true, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', pathMode: 'faint', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const DEFAULTS = { enemyHpK: 1, bowPC: 'release', touchLook: 1, lookMouse: 1, lookPad: 1, drawLook: 1, aimAssist: true, bowTap: BOW_DEFAULTS.tap, bowFull: BOW_DEFAULTS.full, bowPerfect: BOW_DEFAULTS.perfect, bowGrav: BOW_DEFAULTS.grav, bowDrag: BOW_DEFAULTS.drag, bowImpact: BOW_DEFAULTS.impact, bowSpeedDmg: true, bowAssistComp: true, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', pathMode: 'faint', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig4) { S.bowPC = 'release'; S.mig4 = true; ST.save(); }   // the mouse bow is right-click only again (hold to draw, release / tap to shoot)
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original)
@@ -130,7 +131,10 @@ const toolRing = createToolRing($('#hud'), { flick, toApp: (x, y) => input.toApp
   onUseDown: () => { if (state === 'play' && G.tools.begin()) useSrc = 'touch'; }, onUseVec: v => { touchVec = v; }, onUseUp: cancel => { if (useSrc === 'touch') { if (cancel) G.tools.cancel(); else G.tools.release(); useSrc = null; } } });
 G.onArrowLand = (x, z, el, col) => { G.bosses.arrowLand(x, z, el); G.enemies.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el, col); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
-G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.pathMode = () => S.pathMode || 'faint'; G.aimAssistOn = () => S.aimAssist !== false; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
+G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.pathMode = () => S.pathMode || 'faint'; G.aimAssistOn = () => S.aimAssist !== false;
+// Bow physics (third person), live from settings (Dev panel > Bow)
+function applyBow() { Object.assign(BOW, { tap: S.bowTap, full: S.bowFull, perfect: S.bowPerfect, grav: S.bowGrav, drag: S.bowDrag, impact: S.bowImpact, speedDmg: S.bowSpeedDmg !== false, assistComp: S.bowAssistComp !== false }); }
+applyBow(); G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
 G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
@@ -415,7 +419,12 @@ const dev = buildDevPanel($('#dev'), S, k => {
   if (['@thorn', '@golem', '@moth', '@warden', '@duelist'].includes(k)) { startBoss(k.slice(1)); $('#dev').hidden = true; return; }
   if (k === '@phase') { G.bosses.nextPhase(); return; }
   if (k === '@endboss') { G.bosses.end(); return; }
-  if (k === '@reset') { Object.assign(S, { exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1 }); dev.sync(); }
+  const resetKeys = ks => { for (const q of ks) S[q] = DEFAULTS[q]; dev.sync(); syncCtrl(); };
+  if (k === '@reset') resetKeys(['exposure', 'bloomMul', 'satMul', 'fogMul', 'sunOverride', 'sunAz', 'sunEl', 'wind']);
+  if (k === '@resetCam') resetKeys(['pitch', 'fov', 'dist', 'yaw', 'drawZoom', 'occlusion']);
+  if (k === '@resetBow') resetKeys(['bowTap', 'bowFull', 'bowPerfect', 'bowGrav', 'bowDrag', 'bowImpact', 'bowSpeedDmg', 'bowAssistComp']);
+  if (k.startsWith('bow') || k.startsWith('@resetBow')) applyBow();
+  if (['lookMouse', 'touchLook', 'lookPad', 'drawLook', 'aimAssist', 'pathMode'].includes(k)) syncCtrl();
   if (k === 'quality') { if (S.quality !== 'auto') tierName = S.quality; tierUps = 0; applyTier(); }
   if (k === 'ghost') setGhost(S.ghost);
   ST.save(); applyLook();

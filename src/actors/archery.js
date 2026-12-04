@@ -13,12 +13,31 @@ const TRAIL_N = 10, MAX_STUCK = 40, GRAV_EARLY = 2.5, GRAV_LATE = 20;
 // Lobbed shots (launched with elevation) are plain ballistic: one constant gravity, so the arc preview is exact.
 export const G_ARC = 22;
 export const lobSpeed = power => 12 + power * 11;
-// Third person (how modern third-person bows work): the camera ray picks the point under the crosshair, and the arrow
-// is fired from the bow to land exactly there. Arrows are moderately fast with real gravity: nearly flat to ~20 m, then
-// a visible lob, and a hard limit on reach (tap ~30 m, full draw ~70 m at the 45-degree max) so range is a skill, not a given. The crosshair is always truthful; a thin path line (setting: clear / faint / off) shows the
-// flight while drawing. The isometric view keeps the lob above.
-export const G_TPP = 13;
-export const tppSpeed = (power, perfect) => perfect ? 34 : 14 + power * 16;   // tap (0.4) 20 m/s, full draw 30, perfect 34
+// Third person: a physical projectile. The arrow leaves the bow pointing straight at the crosshair point, fast, and from
+// there gravity pulls it down and air drag (quadratic, like a real arrow) bleeds its speed, so it is punchy up close and
+// drops more and more with distance: range comes from the physics, not a cap. Every number is live-tunable (Dev panel >
+// Bow); the path preview runs the same integrator, so it shows exactly where the arrow will go. Isometric keeps the lob above.
+export const BOW = { tap: 45, full: 65, perfect: 80, grav: 12, drag: 0.015, impact: 1.2, speedDmg: true, assistComp: true };
+export const BOW_DEFAULTS = { ...BOW };
+export const tppSpeed = (power, perfect) => perfect ? BOW.perfect : BOW.tap + (BOW.full - BOW.tap) * Math.max(0, Math.min(1, (power - 0.4) / 0.6));   // power 0.4 = a tap, 1 = full draw
+// one physics step for a third-person arrow: gravity + quadratic drag (a = -drag * |v| * v)
+export function arrowStep(a, h) {
+  const k = BOW.drag * Math.hypot(a.vx, a.vy, a.vz) * h;
+  a.vx -= a.vx * k; a.vz -= a.vz * k; a.vy -= a.vy * k + BOW.grav * h;
+  a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h;
+}
+// height of a third-person arrow once it has flown d metres horizontally (launch pitch, speed); null if it never gets there
+export function heightAfter(d, pitch, speed) {
+  const a = { x: 0, y: 0, z: 0, vx: speed * Math.cos(pitch), vy: speed * Math.sin(pitch), vz: 0 }, H = 1 / 240;
+  for (let i = 0; i < 6 * 240; i++) { const px = a.x, py = a.y; arrowStep(a, H); if (a.x >= d) { const u = (d - px) / Math.max(1e-6, a.x - px); return py + (a.y - py) * u; } if (a.vx < 0.5) return null; }
+  return null;
+}
+// the launch pitch whose flight passes through (d, dy): the low arc; null if out of reach
+export function pitchFor(d, dy, speed) {
+  let lo = -1.2, hi = 0.75; const top = heightAfter(d, hi, speed); if (top == null || top < dy) return null;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2, h = heightAfter(d, m, speed); if (h == null || h < dy) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
 // launch pitch that carries an arrow (speed v, gravity g) d metres out and dy up; the low, direct arc.
 // Out of reach: the 45-degree max-range shot, ok = false.
 export function solvePitch(d, dy, v, g = G_ARC) {
@@ -104,7 +123,7 @@ export function createArchery(G, opts) {
     const pitch = o.pitch || 0, aimed = !!o.speed, lob = !o.tpp && (aimed || Math.abs(pitch) > 0.03), dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
     const sp = aimed ? o.speed : lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob || o.tpp ? Math.cos(pitch) : 1;
     const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob || o.tpp ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, tpp: !!o.tpp, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
-      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : o.tpp ? 5 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
+      v0: sp, dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : o.tpp ? 9 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
     for (let i = 0; i < TRAIL_N; i++) a.hist.push(new THREE.Vector3(a.x, a.y, a.z));
     list.push(a); place(a);
     // release: a few embers shaken off the string; a perfect shot adds a soft ring and a chime
@@ -142,12 +161,16 @@ export function createArchery(G, opts) {
 
   function hitTarget(a, t, ux, uz) {
     const c = ELEM[a.el].col, big = a.perfect;
-    t.hit(a.dmg, a.vx, a.vz, big ? 6 : 2 + a.power * 1.5, a);
+    // third person: the hit carries the arrow's speed at impact. Close, fast arrows hit full and shove hard; a long,
+    // slowed arrow lands softer (Bow > Speed affects damage / Impact).
+    const vk = a.tpp ? Math.min(1, Math.hypot(a.vx, a.vy, a.vz) / (a.v0 || 1)) : 1, ik = a.tpp ? BOW.impact * (0.5 + 0.5 * vk) : 1;
+    const dmg = a.tpp && BOW.speedDmg ? Math.max(1, Math.round(a.dmg * (0.55 + 0.45 * vk))) : a.dmg;
+    t.hit(dmg, a.vx, a.vz, (big ? 6 : 2 + a.power * 1.5) * ik, a);
     onHitFx(a.x, a.y, a.z, a.el, big);
-    sparks(a.x, a.y, a.z, ux, 0, uz, c, big ? 12 : 6, big ? 5 : 3.5);
-    G.flash(a.x, a.y, a.z, big ? '#fff2c8' : c, big ? 8 : 3, big ? 0.3 : 0.18);
-    if (big) G.hitstop(0.035);   // only perfect hits pause, and barely
-    G.shake(big ? 0.18 : 0.05 + a.power * 0.05); sfx('hit', big);
+    sparks(a.x, a.y, a.z, ux, 0, uz, c, Math.round((big ? 12 : 6) * Math.min(1.6, ik)), (big ? 5 : 3.5) * Math.min(1.5, ik));
+    G.flash(a.x, a.y, a.z, big ? '#fff2c8' : c, (big ? 8 : 3) * Math.min(1.5, ik), big ? 0.3 : 0.18);
+    if (big) G.hitstop(0.035 * Math.max(1, ik)); else if (a.tpp && a.power > 0.85 && ik > 0.9) G.hitstop(0.018 * ik);   // a full-draw hit lands with a tiny pause
+    G.shake((big ? 0.18 : 0.05 + a.power * 0.05) * ik); sfx('hit', big);
   }
 
   function landFx(a, x, y, z) {
@@ -173,12 +196,12 @@ export function createArchery(G, opts) {
         continue;
       }
       a.t += dt;
-      const steps = Math.max(1, Math.ceil(Math.hypot(a.vx, a.vy, a.vz) * dt / 0.3)), h = dt / steps;
+      const steps = Math.max(1, Math.ceil(Math.hypot(a.vx, a.vy, a.vz) * dt / 0.3), a.tpp ? Math.ceil(dt * 120) : 1), h = dt / steps;   // third person: at least the path preview's 1/120 s step
       let done = false;
       for (let s = 0; s < steps && !done; s++) {
         const ox = a.x, oy = a.y, oz = a.z;
-        a.vy -= (a.tpp ? G_TPP : a.lob ? G_ARC : a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h;
-        a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h;
+        if (a.tpp) arrowStep(a, h);
+        else { a.vy -= (a.lob ? G_ARC : a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h; a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h; }
         const sp = Math.hypot(a.vx, a.vz) || 1, ux = a.vx / sp, uz = a.vz / sp;
         if (G.steamBlock && G.steamBlock(a.x, a.y, a.z)) { particles.puff(a.x, a.y, a.z, 6, '#f2f8ff', { s: 0.8 }); remove(a); done = true; break; }   // steam swallows arrows
         if (G.bosses && G.bosses.arrowNear(a.x, a.y, a.z, a.el)) { sparks(a.x, a.y, a.z, ux, 0, uz, ELEM[a.el].col, 8, 4); remove(a); done = true; break; }
@@ -320,23 +343,24 @@ export function createArchery(G, opts) {
   const land = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), landMat); land.renderOrder = 3; land.frustumCulled = false; scene.add(land);
   const aPts = Array.from({ length: ARC_N }, () => new THREE.Vector3()), av = new THREE.Vector3(), at2 = new THREE.Vector3();
   let arcA = 0, arcT = 0;
-  // st: { active, x, y, z (launch), yaw, pitch, power, el, mode, g (gravity), a (opacity), landA (landing mark opacity) }
+  // st: { active, x, y, z (launch), yaw, pitch, power, el, mode, tpp (third-person physics), a (opacity), landA (landing mark opacity) }
   function updArc(dt, st) {
     arcA += ((st.active && st.mode !== 'off' ? 1 : 0) - arcA) * (1 - Math.exp(-14 * dt)); arcT += dt;
     if (!st.active && aimEndOn === 'arc') aimEndOn = false;
     arc.visible = land.visible = arcA > 0.01; if (!arc.visible) return;
     const sp = st.speed || lobSpeed(st.power), dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), ch = Math.cos(st.pitch);
     let x = st.x + dx * 0.7, y = st.y, z = st.z + dz * 0.7, vx = dx * sp * ch, vy = sp * Math.sin(st.pitch), vz = dz * sp * ch;
-    const T = targets(), H = 1 / 60, grav = st.g || G_ARC; let n = 0, hitT = false, end = null;
+    const T = targets(), H = st.tpp ? 1 / 120 : 1 / 60, ph = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; let n = 0, hitT = false, end = null;
     aPts[n++].set(x, y, z);
-    for (let k = 0; k < 7 * 60 && n < ARC_N; k++) {
-      vy -= grav * H; x += vx * H; y += vy * H; z += vz * H;
+    for (let k = 0; k < 7 / H && n < ARC_N; k++) {
+      if (st.tpp) { Object.assign(ph, { x, y, z, vx, vy, vz }); arrowStep(ph, H); ({ x, y, z, vx, vy, vz } = ph); }
+      else { vy -= G_ARC * H; x += vx * H; y += vy * H; z += vz * H; }
       let stop = false;
       for (const t of T) { const ddx = x - t.x, ddz = z - t.z; if (ddx * ddx + ddz * ddz < t.r * t.r && y > t.y - 0.2 && y < t.y + t.h + 0.3) { stop = true; hitT = true; break; } }
       const gyv = world.heightAt(x, z), w = world.waterAt(x, z);
       if (!stop && (y < gyv || (w && y < w.level))) { stop = true; y = Math.max(gyv, w ? w.level : gyv); }
       if (!stop) for (const c of G.colliders) { const ddx = x - c.x, ddz = z - c.z; if (ddx * ddx + ddz * ddz < c.r * c.r && y < world.heightAt(c.x, c.z) + (c.h || 2.5)) { stop = true; break; } }
-      if (k % 2 === 0 || stop) aPts[n++].set(x, y, z);
+      if (k % (st.tpp ? 4 : 2) === 0 || stop) aPts[n++].set(x, y, z);
       if (stop) { end = aPts[n - 1]; break; }
     }
     // camera-facing ribbon through the points
@@ -345,7 +369,7 @@ export function createArchery(G, opts) {
       const p = aPts[Math.min(i, n - 1)], q = aPts[Math.min(i + 1, n - 1)], o = aPts[Math.max(0, Math.min(i, n - 1) - 1)];
       if (i > 0 && i < n) D += aPts[i].distanceTo(aPts[i - 1]);
       av.subVectors(q, o); if (av.lengthSq() < 1e-8) av.set(dx, 0, dz);
-      at2.subVectors(cam.position, p); const cw = st.g ? Math.min(0.09, Math.max(0.012, at2.length() * 0.0028)) : 0.045; av.cross(at2).normalize().multiplyScalar(cw);   // third person: about the same on-screen width near and far
+      at2.subVectors(cam.position, p); const cw = st.tpp ? Math.min(0.09, Math.max(0.012, at2.length() * 0.0028)) : 0.045; av.cross(at2).normalize().multiplyScalar(cw);   // third person: about the same on-screen width near and far
       pos.setXYZ(i * 2, p.x + av.x, p.y + av.y, p.z + av.z); pos.setXYZ(i * 2 + 1, p.x - av.x, p.y - av.y, p.z - av.z);
       dist.setX(i * 2, D); dist.setX(i * 2 + 1, D);
     }
