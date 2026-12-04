@@ -11,7 +11,8 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **Dash key** tap Shift · **Sprint** hold Shift (after the dash) · **Walk** hold Ctrl · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** G · **Dev panel** ` · zoom with the wheel · Esc menu
 - **Tools** pick: hold **Tab** and flick toward one, let go (tap Tab = previous tool) · use: **E** — tap = throw at the nearest foe (it follows them), hold = aim with the reticle, let go = throw; right-click or dash cancels
 - **View** V switches Isometric ↔ Third person · **Lock on** Q or middle-click · **Sheathe / draw** H
-- Touch: left thumb moves (analog: a light push walks, a full push runs; hold **Dash** to sprint), **Strike**, **Jump**, **Dash** buttons, right stick: drag to aim and draw a flat shot; **hold still** to draw at the nearest target (left stick steers), then **slide up to raise the bow into a lob, or down to shoot at the ground near you**; tap = quick shot (straight ahead if nothing is near). 
+- **Weapon skills** R · F · C · X (slots 1–4; clicking a slot on the skill bar also casts) · **K** or the HUD *Skills* button picks which skills sit in the slots
+- Touch: left thumb moves (analog: a light push walks, a full push runs; hold **Dash** to sprint), **Strike**, **Jump**, **Dash** buttons, right stick: drag to aim and draw a flat shot; **hold still** to draw at the nearest target (left stick steers), then **slide up to raise the bow into a lob, or down to shoot at the ground near you**; tap = quick shot (straight ahead if nothing is near). Four **skill buttons** arc around Strike: tap = cast (aims at the lock-on target or the nearest foe), drag = aim (a ground marker shows the skill's area), drag back onto the button and let go = cancel.
 
 ## Controls (gamepad, standard layout)
 - **Left stick** move (analog: light push walks, full push runs) · **Right stick** aim · **RT** bow (tap = quick shot, hold = draw; with the right stick centred it aims along your movement, else at the nearest target)
@@ -19,6 +20,7 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **X** strike (hold = charged spin; in the air: tap = air slash, hold = plunge) · **A** jump · **B** dash (hold = sprint) · **D-pad left / right** previous / next element · **hold LB + right stick** pick a tool (tap LB = previous) · **Y** use the tool (tap = nearest foe, hold + right stick = aim, the push sets the distance; B cancels)
 - **R3** lock on (flick the right stick to switch target) · **D-pad down** sheathe / draw (when not drawing the bow) · in third person the **right stick turns the camera**
 - **Start** menu / enter the sandbox · **Back** map
+- **Hold LT + X / Y / B / A** = weapon skills 1–4 (while LT is held those buttons do nothing else; the skill diamond at the bottom right lights up)
 
 ## Bow aim assist (Ashfall-style)
 - **No explicit aim** (touch tap or hold-still, gamepad RT with the right stick centred): the bow targets the **nearest valid enemy** in range, else the way you move, else where you face. Dead, hidden or burrowed enemies and boss armour flagged *noTarget* are skipped; the lock is sticky so it doesn't flicker between two foes.
@@ -119,6 +121,18 @@ pick the **head** (Warden Helm, Garuda Helm, Ascetic Hood, Kula Khud), **body** 
 
 **Characters** (HUD *Character*, main menu *Characters*): make, switch, duplicate, delete, export and import characters, saved on this device. Every armour slot can be taken off (*None*). Under it is a **realistic human body**: the MakeHuman base mesh (CC0), skinned to the Knight's skeleton so it moves with every animation, with two body types (Type A / Type B) and sliders for height, build, muscle, shoulders, waist, hips, head size and neck, plus 15 face sliders and presets (MakeHuman shape targets), hair and beard styles, skin, eye and hair colours, markings and underclothes. The body asset is `assets/human/` (built by `tools/mhconvert.mjs` from a MakeHuman checkout, see CREDITS.md); armour hides the body parts it covers.
 
+## Weapon skills
+Eight original sword skills, four equipped at a time (HUD *Skills* / K; saved on this device). Each has a cooldown (landed sword hits shave a little off it) and takes the **colour and element** you have selected, spreading it where it lands (Ember sets grass alight, Frost freezes water, and so on). Most skills carry **hyper armour** (hits still hurt but don't break the move); a dash cancels a skill only in its recovery.
+- **Earthsplitter** — leap and slam: a shockwave, a dust wall, a ring of stone spikes bursting out of the ground and glowing cracks that cool; an aftershock follows. From the air it becomes a dive.
+- **Crescent Rend** — a wide cut that throws a crescent of force 17 m forward, piercing everything and leaving a glowing gash.
+- **Cyclone Waltz** — three steerable whirling turns inside a cyclone that drag foes in, then an outward burst.
+- **Rising Fang** — a rising slash that launches foes into the air and carries you up after them (air slashes follow up).
+- **Meteor Lunge** — a charged thrust that blinks through a line of foes (sonic rings, afterimages); the cuts open a beat later.
+- **Thousand Cuts** — a storm of blade cuts fills the space around the nearest foe ahead, then all of them burst at once.
+- **Storm Brand** — plant the blade in a rune circle; five bolts of your element strike the nearest foes.
+- **Iron Vow** — a guard stance; a blow landing inside it is blocked and answered with a dashing cross-cut counter.
+The skills panel has a *Practice: no cooldowns* switch. Effects come from `src/actors/vfx.js` (shockwave rings, dust walls, domes, light pillars, stone spikes, cooling cracks and scars, crescent waves, cyclones, lightning, cut lines, streak sparks, sigils), plus a screen flash and a chromatic pulse on big impacts.
+
 ## Camera and visibility
 - **Views:** **V** switches between **Isometric** (the game view) and **Third person** (over the right shoulder). The Dev panel *View* also has **Top-down**. In isometric, middle-drag orbits the camera; the wheel zooms in both.
 - **Third person camera:** the mouse looks around (the pointer is captured; click the game to capture it again, Esc frees it). Gamepad: right stick. On touch the HUD **View** button switches views (on PC too).
@@ -145,6 +159,6 @@ Before each commit run `node tools/stamp.mjs "short note"`. It writes the build 
 - `index.html` — menu + HUD; `src/main.js` boots everything.
 - `src/logic/` — pure game logic (no Three.js), unit-tested with `npm test`.
 - `src/render/` — terrain, water, foliage, sky, props, particles, post-processing, biome presets.
-- `src/actors/` — the Knight (procedural model + cloth cape) and player controller.
+- `src/actors/` — the Knight (procedural model + cloth cape), player controller, weapon skills (`skills.js`) and the skill VFX library (`vfx.js`).
 - `src/sandbox/island.js` — sandbox island layout (zones, paths, ponds, props).
 - `classic/` — the original 2D prototype ("Classic levels").

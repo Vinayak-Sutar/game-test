@@ -8,10 +8,11 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1 }, uCon: { value: 1 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uVig: { value: 0.3 }, uAspect: { value: 1.7 }, uHurt: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1 }, uCon: { value: 1 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uVig: { value: 0.3 }, uAspect: { value: 1.7 }, uHurt: { value: 0 }, uAb: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uCon, uVig, uAspect, uHurt; uniform vec3 uLift, uGain; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uCon, uVig, uAspect, uHurt, uAb; uniform vec3 uLift, uGain; varying vec2 vUv;
     void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uAb > 0.0001) { vec2 o = (vUv - 0.5) * uAb; c.r = texture2D(tDiffuse, vUv + o).r; c.b = texture2D(tDiffuse, vUv - o).b; }   // skill impacts: a chromatic pulse
       c = c * uGain + uLift * (1.0 - c);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, uSat);
       c = (c - 0.5) * uCon + 0.5;

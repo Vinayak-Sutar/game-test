@@ -289,6 +289,7 @@ export function createEnemies(G) {
     e.hp -= dmg; e.flash = 1; e.pop = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
     if (e.st === 'windup' && knock >= 6 && e.tele) { killTele(e); e.st = 'stagger'; e.t = 0.5; }   // heavy hits interrupt wind-ups
     else if (!COMMIT.has(e.st) && knock > 0.5) { e.st = 'stagger'; e.t = 0.22 + knock * 0.02; }
+    if (meta && meta.launch && !e.fly && e.type !== 'mud' && e.hp > dmg) { const v = meta.launch * (e.T.heavy || 1); if (v > (e.lvy || 0)) { e.lvy = v; killTele(e); e.st = 'stagger'; e.t = Math.max(e.t, 0.4 + v * 0.06); } }   // skills throw foes up
     G.num(e.x, e.y + e.ty + 1.8, e.z, dmg, knock >= 6 || k > 1.3, k < 0.6 ? '#bdb3c8' : k > 1.3 ? '#ffd36b' : '#fff4e0');
     particles.burst(e.x, e.y + e.ty + 0.8, e.z, 10, ['#ffffff', '#ffd9b0'], { s1: 5, size: 0.08 });
     if (e.hp > 0 && meta && G.elemental) G.elemental.onEnemyHit(e, meta);
@@ -598,7 +599,11 @@ export function createEnemies(G) {
       if (!c.moved) { const k = act ? mm : 0; move(e, e.x + (e.vx + c.mvx * k) * dt, e.z + (e.vz + c.mvz * k) * dt); }
       e.y = damp(e.y, e.yFix ?? world.heightAt(e.x, e.z), 20, dt);
       if (e.type !== 'mud') e.ty = e.fly ? e.fly - 0.5 : 0;
-      M.g.position.set(e.x, e.y, e.z); M.g.rotation.y = e.yaw;
+      if (e.lvy || e.ly) {   // launched: fly up, fall back, thump down
+        e.ly = (e.ly || 0) + (e.lvy || 0) * dt; e.lvy = (e.lvy || 0) - 24 * dt;
+        if (e.ly <= 0) { if (e.lvy < -5) { particles.puff(e.x, e.y, e.z, 6, '#8a8478', { s: 1.2 }); sfx('thunk'); } e.ly = 0; e.lvy = 0; } else if (e.st === 'stagger') e.t = Math.max(e.t, 0.12);
+      }
+      M.g.position.set(e.x, e.y + (e.ly || 0), e.z); M.g.rotation.y = e.yaw;
       e.pop = Math.max(0, (e.pop || 0) - dt * 7); const p = e.pop; if (e.st !== 'blink') M.g.scale.set(1 + p * 0.2, 1 - p * 0.16, 1 + p * 0.2);   // hit squash
       // status tints: frozen ice-blue, chilled cool, burning orange, lit gold; frozen enemies get an ice shell
       const es = e.es, fr = es.frozen > 0 || e.st === 'trapped' ? 1 : 0, ch = es.chill / 3, bu = es.burn > 0 ? 0.5 + Math.sin(now() * 0.02) * 0.15 : 0, li = es.lit > 0 ? 0.35 : 0;

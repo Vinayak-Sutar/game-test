@@ -23,6 +23,9 @@ import { buildKnight, ELEM } from './actors/knight.js';
 import { createPlayer } from './actors/player.js';
 import { BOW, BOW_DEFAULTS } from './actors/archery.js';
 import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
+import { createVFX } from './actors/vfx.js';
+import { createSkills, SKILLS } from './actors/skills.js';
+import { createSkillBar } from './ui/skillbar.js';
 import { createEnemies, ENEMY_TYPES } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { createElemental } from './actors/elemental.js';
@@ -119,11 +122,19 @@ const player = createPlayer(Object.assign(G, {
   trail: () => {},
 }));
 const P = player.P;
-G.camera = camera; G.fx = createFX(scene, particles); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
+G.camera = camera; G.fx = createFX(scene, particles); G.vfx = createVFX(scene, particles, camera, world); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
 G.player = player; G.chemWorld = createChemWorld(G, CHEM_LAYOUT);
 G.elemental = createElemental(G);
 G.tools = createTools(G);
 G.puzzles = createPuzzles(G, G.chemWorld, PUZZLES);
+// weapon skills (actors/skills.js) + their slots UI (ui/skillbar.js)
+G.skills = createSkills(G, player); G.skillCdK = () => (S.skillNoCd ? 0.04 : 1);
+let pendingSkill = null, padSkill = false; const skPrev = [];
+let skillbar = null;   // built once input exists (below)
+// full-screen flash (an overlay, every quality tier) + a chromatic pulse (post grade, when post is on)
+const fxFlash = document.createElement('div'); fxFlash.id = 'fxFlash'; $('#c').after(fxFlash);
+let flA = 0, flT = 0, flD = 1, abA = 0;
+G.screenFx = (col, a, dur, ab = 0) => { if (a >= flA * (flT / flD)) { const h = '#' + new THREE.Color(col).getHexString(); fxFlash.style.background = `radial-gradient(ellipse at 50% 55%, ${h}40 0%, ${h}00 38%, ${h}b0 125%)`; flA = a; flT = flD = dur; } abA = Math.max(abA, ab); };
 // tool ring (logic/tools.js flick maths, ui/toolring.js): toolSrc = who is flicking ('kb' | 'pad' | touch via the slot)
 const flick = createFlick(); let toolSrc = null, toolO = [0, 0], useSrc = null, touchVec = null;   // useSrc: who is using a tool ('kb' | 'pad' | 'touch')
 // (tool use: see readIntent — tap throws at the nearest foe, hold aims)
@@ -388,6 +399,9 @@ function resize() {
   document.body.classList.toggle('short', H < 520);
 }
 const input = createInput(app);
+skillbar = createSkillBar({ hud: $('#hud'), touch: $('#touch'), input, skills: G.skills, onCast: i => { pendingSkill = i; }, onPanel: on => { G.skillPanelOpen = on; $('#skillsB').classList.toggle('on', on); },
+  settings: { get skillNoCd() { return !!S.skillNoCd; }, set skillNoCd(v) { S.skillNoCd = v; }, save: () => ST.save() } });
+G.skillDenied = i => { skillbar.deny(i); sfx('thunk'); }; G.skillCast = i => skillbar.fired(i);
 addEventListener('resize', () => resize()); addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 const nums = $('#nums'), numList = [];
@@ -479,6 +493,7 @@ renderer.domElement.addEventListener('pointerdown', e => { if (G.armouryOpen) SH
 addEventListener('pointermove', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) { SHOW.yaw -= (e.clientX - SHOW.drag.x) * 0.01; SHOW.drag.x = e.clientX; } });
 addEventListener('pointerup', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) SHOW.drag = null; });
 $('#armB').addEventListener('click', () => armoury.toggle());
+$('#skillsB').addEventListener('click', () => skillbar.toggle());
 $('#bArmoury').addEventListener('click', () => { if (state !== 'play') startSandbox(); armoury.open(); });
 $('#spawnB').addEventListener('click', () => { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; });
 $('#spawnMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s === 'close') { $('#spawnMenu').hidden = true; return; } spawnAction(b.dataset.s); });
@@ -514,6 +529,8 @@ function gpHit(i) { const gp = input.gp, on = !!(gp && gp.buttons[i] && gp.butto
 function gpDown(i) { const gp = input.gp; return !!(gp && gp.buttons[i] && gp.buttons[i].pressed); }
 // while the character screen is open the Knight stands still: no moves, swings, shots or element picks
 function calmIntent(o) { for (const k in o) { if (k === 'aim' || k === 'elem') o[k] = null; else if (typeof o[k] === 'boolean') o[k] = false; else if (typeof o[k] === 'number') o[k] = 0; } return o; }
+// a screen direction (x right, y down: touch drags) → a world yaw, through the camera
+function screenYaw(v) { const yaw = camYawNow, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx; return Math.atan2(rx * v.x - fx * v.y, rz * v.x - fz * v.y); }
 function readIntent() {
   if (G.aim) G.aim.tick();
   const yaw = camYawNow, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
@@ -525,15 +542,21 @@ function readIntent() {
   { const tm = Math.hypot(input.move.x, input.move.y); if (tm > 0) { const k = curve(Math.min(1, tm)) / tm; mx += input.move.x * k; my -= input.move.y * k; } }
   const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false, gJump = false;
   if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, gm = Math.hypot(ax, ay); if (gm > 0.18) { const k = curve(Math.min(1, gm)) / gm; mx += ax * k; my -= ay * k; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3 && !(gp.buttons[4] && gp.buttons[4].pressed) && !(gp.buttons[3] && gp.buttons[3].pressed)) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed && !readIntent.gb; readIntent.gb = gp.buttons[1] && gp.buttons[1].pressed; /* B: press = dash, hold = sprint */ gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
+  // weapon skills: R F C X · gamepad hold LT + X Y B A (those buttons do nothing else while LT is held) · touch skill buttons
+  padSkill = !!(gp && gp.buttons[6] && gp.buttons[6].value > 0.4); if (padSkill) { gJump = false; gDash = false; gAtk = false; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const gElev = gp ? ((gp.buttons[12] && gp.buttons[12].pressed ? 1 : 0) - (gp.buttons[13] && gp.buttons[13].pressed ? 1 : 0)) * 0.025 : 0;
   if (input.touch || !gp) readIntent.padAim = false;
-  const out = { sheathe: input.hit('h') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: input.down('shift') || !!input.dashHeld || !!(gp && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
+  const out = { sheathe: input.hit('h') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: input.down('shift') || !!input.dashHeld || !!(gp && !padSkill && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
   const bowLmb = !input.touch && S.bowPC === 'aim' && (input.mouse.r || (P.drawing && !input.mouse.l && input.mouse.lTap));
   const atkNow = (!input.touch && !bowLmb && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
   out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
+  ['r', 'f', 'c', 'x'].forEach((k, i) => { if (input.hit(k)) { out.skill = i; out.skillSrc = 'kb'; } });
+  if (gp) [2, 3, 1, 0].forEach((b, i) => { const on = padSkill && !!(gp.buttons[b] && gp.buttons[b].pressed); if (on && !skPrev[i]) { out.skill = i; out.skillSrc = 'pad'; } skPrev[i] = on; });
+  { const q = skillbar.take(); if (q) { out.skill = q.slot; out.skillSrc = 'touch'; if (q.vec) out.skillDir = screenYaw(q.vec); } }
+  if (pendingSkill != null) { out.skill = pendingSkill; out.skillSrc = 'kb'; pendingSkill = null; }
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
   if (gp) { const step = (gpHit(15) ? 1 : 0) - (gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
   // tools: PC hold Tab + flick (tap Tab = previous), E = use · gamepad hold LB + right stick (tap LB = previous), Y = use
@@ -623,16 +646,17 @@ function readIntent() {
     { S.yaw = (S.yaw - input.mouse.mdx * 0.3 + 360) % 360; if (viewMode !== 'top') S.pitch = clamp(S.pitch + input.mouse.mdy * 0.2, 20, 85); dev.sync(); }
   }
   if (input.hit('i')) armoury.toggle();
+  if (input.hit('k')) skillbar.toggle();
   if (input.hit('m') || gpHit(8)) ($('#map').hidden ? openMap() : closeMap());
   if (input.hit('b')) { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; }
   if (input.hit('`') || input.hit('f1')) { $('#dev').hidden = !$('#dev').hidden; dev.sync(); }
   if (gpHit(9)) { if (!$('#map').hidden) closeMap(); else openMenu(); }
-  if (input.hit('escape')) { if (armoury.isOpen) armoury.close(); else if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
+  if (input.hit('escape')) { if (skillbar.open) skillbar.toggle(false); else if (armoury.isOpen) armoury.close(); else if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
   const zw = P.drawing ? 0 : input.wheel; if (viewMode === 'third') { if (zw || input.pinch) TP.dist = clamp(TP.dist + (zw + input.pinch) * 0.6, 3, 14); } else if (zw || input.pinch) { S.dist = clamp(S.dist + (zw + input.pinch) * 1.4, 8, 40); dev.sync(); }
   // tool USE (separate from picking): tap = throw at the nearest foe in range (or ahead), hold = aim with the reticle,
   // let go = throw · cancel: right-click, dash, or (touch) let go on the ✕
   if (!input.touch && input.hit('e') && G.tools.begin()) useSrc = 'kb';
-  if (gp && gpHit(3) && G.tools.begin()) useSrc = 'pad';
+  if (gp && gpHit(3) && !padSkill && G.tools.begin()) useSrc = 'pad';
   if (useSrc && G.tools.armed) {
     const toWorld = (sx, sy) => ({ x: rx * sx - fx * sy, z: rz * sx - fz * sy });
     if (useSrc === 'kb') G.tools.aimFrom({ abs: out.aim });
@@ -682,7 +706,7 @@ function frame(now) {
   if (state === 'play') { const intent = readIntent(); if (G.armouryOpen) calmIntent(intent); if ($('#map').hidden) player.update(dt, intent); G.tools.update(dt); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
   flick.update(rdt); toolRing.render({ touchAiming: useSrc === 'touch' && G.tools.armed && G.tools.armed.aiming, equipped: G.tools.equipped, cdFrac: G.tools.cdFrac, center: input.pointerLocked() || !toolO ? [W / 2, H / 2] : toolO, W, H });
-  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.puzzles.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.tele.update(dt);
+  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.puzzles.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.vfx.update(dt); G.tele.update(dt);
   applyDark();
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);
@@ -690,9 +714,13 @@ function frame(now) {
   if (grass) { const R = (state === 'menu' ? 60 : viewMode === 'third' ? 70 : S.dist * distK * 2.4 + 8) ** 2; for (const c of grass.children) c.visible = (c.userData.c[0] - camT.x) ** 2 + (c.userData.c[1] - camT.z) ** 2 < R; }
   updAmbient(rdt); particles.update(dt || rdt * 0.05); updLights(rdt, T); updCamera(rdt); updNums(rdt);
   if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
+  skillbar.update(padSkill);
+  { const sa = state === 'play' ? skillbar.aiming() : null; G.vfx.aim(sa ? { x: P.x, z: P.z, yaw: screenYaw(sa.vec), shape: SKILLS[G.skills.slots[sa.slot]].shape, col: ELEM[P.elem].col } : null); }
+  if (flT > 0) { flT = Math.max(0, flT - rdt); fxFlash.style.opacity = (flA * (flT / flD) ** 1.5).toFixed(3); if (flT <= 0) flA = 0; }
+  abA *= Math.exp(-rdt * 7); post.grade.uniforms.uAb.value = abA > 0.0005 ? abA : 0;
   post.grade.uniforms.uHurt.value = Math.min(1, P.hurtT * 2.2 + (P.hp > 0 && P.hp < 30 ? 0.25 + Math.sin(T * 6) * 0.1 : 0));
   const occ = S.occlusion || 'silhouette';
-  { const panels = !$('#map').hidden || !$('#dev').hidden || !$('#spawnMenu').hidden || G.armouryOpen;
+  { const panels = !$('#map').hidden || !$('#dev').hidden || !$('#spawnMenu').hidden || G.armouryOpen || G.skillPanelOpen;
     const wantPL = viewMode === 'third' && state === 'play' && !input.touch && !panels;
     if (!wantPL && input.pointerLocked()) input.lockPointer(false);
     const xh = $('#xhair'); xh.hidden = !(viewMode === 'third' && state === 'play' && !LOCK.ref && !panels);

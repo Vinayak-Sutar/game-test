@@ -26,7 +26,7 @@ export function createPlayer(G) {
     const out = [];
     for (const d of G.dummies) out.push({ ref: d, x: d.x, z: d.z, y: d.y, r: d.target ? 0.8 : 0.4, h: 2.1, hit: (dmg, dx, dz, k, a) => hitDummy(d, dmg, a, dx, dz, k) });
     if (G.bosses) for (const t of G.bosses.targets()) out.push(t);
-    if (G.enemies) for (const e of G.enemies.list) if (!e.dead) out.push({ ref: e, x: e.x, z: e.z, y: e.y + (e.ty || 0), r: e.r, h: e.h || 1.8, meleeOk: e.high ? false : undefined, hit: (dmg, dx, dz, k, meta) => G.enemies.hit(e, dmg, dx, dz, k, meta), enemy: true });
+    if (G.enemies) for (const e of G.enemies.list) if (!e.dead) out.push({ ref: e, x: e.x, z: e.z, y: e.y + (e.ty || 0) + (e.ly || 0), r: e.r, h: e.h || 1.8, meleeOk: e.high ? false : undefined, hit: (dmg, dx, dz, k, meta) => G.enemies.hit(e, dmg, dx, dz, k, meta), enemy: true });
     return out;
   };
 
@@ -147,6 +147,7 @@ export function createPlayer(G) {
     }
     const def = G.enemies ? G.enemies.deflect(P.x, P.z, P.yaw, S.range + 0.4, S.arc + 0.5) : 0;
     if (landed) {
+      if (G.skills) G.skills.onMeleeHit(landed);   // landed hits shave the skill cooldowns
       if (G.chargeLoop()) P.charges = Math.min(MAX_CHARGES, P.charges + 1);
       G.hitstop(A.kind === 'heavy' ? 0.09 : A.kind === 3 ? 0.07 : 0.045); G.shake(A.kind === 'heavy' ? 0.45 : A.kind === 3 ? 0.3 : 0.16); sfx('hit', A.kind === 3 || A.kind === 'heavy');
     }
@@ -266,6 +267,14 @@ export function createPlayer(G) {
   G.hurtPlayer = (dmg, fx, fz, kind) => {
     if (P.inv > 0 || P.ghost || G.god() || P.hp <= 0) return false;
     if (kind === 'ground' && P.h > 0.7) return false;   // jumped over it
+    const sk = G.skills ? G.skills.onHurt(dmg, fx, fz, kind) : null;
+    if (sk === 'block') return false;   // Iron Vow caught it
+    if (sk === 'armor') {   // mid-skill: take the damage without flinching
+      P.hp = Math.max(0, P.hp - Math.round(dmg * 0.7)); P.inv = 0.35; knight.flash(); G.shake(0.25); sfx('hit');
+      particles.burst(P.x, P.y + 1.1, P.z, 10, ['#ff5a4a', '#ffd0c0'], { s1: 4, size: 0.07 });
+      if (P.hp <= 0) { G.skills.cancel(); G.onDeath && G.onDeath(); }
+      return true;
+    }
     P.hp = Math.max(0, P.hp - dmg); P.inv = 0.6; P.hurtT = 0.4; knight.flash();
     const dx = P.x - fx, dz = P.z - fz, l = Math.hypot(dx, dz) || 1; P.vx += dx / l * 9; P.vz += dz / l * 9; P.atk = null; P.drawing = false; P.draw = 0;
     G.hitstop(0.07); G.shake(0.5); sfx('hit', true);
@@ -297,12 +306,14 @@ export function createPlayer(G) {
     P.assist = P.drawing && P.autoRel ? P.assistLock : inp.aimTarget || null;
     P.moveIn = Math.hypot(inp.mx, inp.mz) > 0.3; if (P.moveIn) P.mvYaw = Math.atan2(inp.mx, inp.mz);
     const want = Math.atan2(P.ax - P.x, P.az - P.z), loop = G.chargeLoop();
+    if (G.skills) inp = G.skills.update(dt, inp);   // weapon skills: casts, runs the active one, blocks what it overrides
 
     // how long the stick has been held, and the facing from before (a step dash keeps that facing, not the half-turn)
     if (Math.hypot(inp.mx, inp.mz) > 0.1) P.moveT = (P.moveT || 0) + dt; else { P.moveT = 0; if (P.dashT <= 0) P.restYaw = P.yaw; }
     // dash: a short burst with i-frames. Cancels attack recovery and the bow draw, not the strike itself.
     if (inp.dash && P.dashCd <= 0 && P.dashT <= 0 && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging) && !(P.air && P.airDash) && !(P.atk && P.atk.kind === 'plunge') && !(P.plunge && P.plunge.t < 0.1)) {
       P.plunge = null;   // a dash cancels the plunge's landing lag
+      if (P.skill) G.skills.cancel();   // (only allowed in a skill's recovery)
       if (P.air) { P.airDash = true; P.vy = 0; }
       let dx = inp.mx, dz = inp.mz; if (Math.hypot(dx, dz) < 0.1) { dx = Math.sin(P.yaw); dz = Math.cos(P.yaw); }
       // In combat (locked on, bow up, mid-swing, or just after) the Knight keeps facing his target and steps
@@ -324,7 +335,7 @@ export function createPlayer(G) {
     if (inp.attackPress || P.atk || P.drawing || P.hurtT > 0) P.combatT = 0;
     if (!knight.sheathed && !knight.sheathing && P.combatT > 7 && !P.atk && !P.drawing && !P.air && !P.plunge && !G.enemies.list.some(e => !e.dead && Math.hypot(e.x - P.x, e.z - P.z) < 14) && !(G.bosses.active && !G.bosses.active.dead)) knight.setSheathed(true, true);
     P.buf = Math.max(0, P.buf - dt);
-    if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'land')) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
+    if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'land') && !P.skill) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
 
     // bow: hold = draw (full draw + release in the window = perfect shot). A tap still draws visibly:
     // the Knight snaps the string back to a quick-shot draw (about 0.1 s) and looses, so taps feel like a bow,
@@ -371,11 +382,12 @@ export function createPlayer(G) {
     const attacking = P.atk && (P.atk.ph < 2 || P.atk.charging);
     const plg = P.plunge ? (P.plunge.ph === 'rise' ? 0.1 : P.plunge.ph === 'fall' ? 0.3 : P.plunge.t < 0.24 ? 0 : 0.45) : 1;
     // sprint: hold Shift / B / the Dash button (a tap still dashes) while moving freely on the ground
-    P.sprinting = !!inp.sprint && Math.hypot(inp.mx, inp.mz) > 0.5 && !attacking && !P.drawing && !P.plunge && P.dashT <= 0 && !P.air && !inp.walk;
+    P.sprinting = !!inp.sprint && Math.hypot(inp.mx, inp.mz) > 0.5 && !attacking && !P.drawing && !P.plunge && P.dashT <= 0 && !P.air && !inp.walk && !P.skill;
     const sp = SPEED * plg * (P.sprinting ? SPRINT_K : 1) * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
     const surf = !P.air && !P.ghost && G.chemSurface ? G.chemSurface(P.x, P.z) : null;   // the material underfoot
     let tvx = inp.mx * sp * (surf ? surf.slow : 1), tvz = inp.mz * sp * (surf ? surf.slow : 1);
-    if (P.dashT > 0) {
+    if (P.skill) { const k = 1 - Math.exp(-(P.skill.damp || 25) * dt); P.vx += (P.skill.vx - P.vx) * k; P.vz += (P.skill.vz - P.vz) * k; }   // the skill drives the body
+    else if (P.dashT > 0) {
       P.dashT -= dt; const r = 1 - Math.max(0, P.dashT) / DASH_T, v = 21 * (P.dashK || 1) * (1 - r * 0.7);   // explosive start, quick brake
       P.vx = P.dashDir[0] * v; P.vz = P.dashDir[1] * v;
       if ((P.ghostT -= dt) <= 0) { P.ghostT = 0.045; knight.afterimage(); }
@@ -443,7 +455,7 @@ export function createPlayer(G) {
     knight.root.position.set(P.x, P.y, P.z);
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, throwK: P.throwT > 0 ? 1 - P.throwT / 0.32 : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: G.lockTarget && G.lockTarget() && spd > 0.4 && !P.atk ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
+      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: G.lockTarget && G.lockTarget() && spd > 0.4 && !P.atk ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const tppAim = !!P.aimPt, lobbing = P.drawing && !tppAim && Math.abs(P.elev || 0) > 0.03;
     const pm = G.pathMode ? G.pathMode() : 'faint', PATH = { clear: { a: 0.85, landA: 1 }, faint: { a: 0.28, landA: 0.35 } }[pm];   // third person: the flight path, as clear / faint / off
@@ -453,6 +465,6 @@ export function createPlayer(G) {
     if (G.chargeRing && G.showChargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);
     archery.update(dt);
   }
-  function teleport(x, z) { P.x = x; P.z = z; P.y = world.heightAt(x, z); P.vx = P.vz = 0; knight.root.position.set(P.x, P.y, P.z); knight.root.updateMatrixWorld(true); knight.resetCape(); }
-  return { P, update, teleport, arrows };
+  function teleport(x, z) { if (G.skills) G.skills.cancel(); P.x = x; P.z = z; P.y = world.heightAt(x, z); P.vx = P.vz = 0; knight.root.position.set(P.x, P.y, P.z); knight.root.updateMatrixWorld(true); knight.resetCape(); }
+  return { P, update, teleport, arrows, targets };
 }

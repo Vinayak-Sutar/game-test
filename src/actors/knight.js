@@ -39,6 +39,7 @@ function capeTexture(th) {   // returns { map, emi }: the cloth, and (for a sing
 // (shoulder pitch/yaw, elbow) · ox/oy/oz off-hand arm · hop (overhead jump height).
 const POSE0 = { ty: 0, tp: 0.05, hy: 0, lf: 0, lfk: 0.1, lb: 0, lbk: 0.1, ax: -0.2, ay: 0, ae: -0.3, ox: 0, oy: 0, oz: 0.1 };
 const P_ = o => ({ ...POSE0, ...o });
+export const mkPose = P_;   // skills build their own pose sets from the same keys
 const POSES = {
   1: { // forehand: coil right, uncoil across to the left with a lunge
     coil: P_({ ty: -0.95, tp: 0.08, hy: -0.06, lf: -0.3, lfk: 0.35, lb: 0.25, lbk: 0.25, ax: -1.2, ay: -1.85, ae: -1.15, ox: -0.7, oy: 0.5, oz: 0.5 }),
@@ -172,13 +173,13 @@ export function buildKnight() {
     fragmentShader: 'uniform vec3 uCol; varying float vA; void main(){ gl_FragColor = vec4(mix(uCol, vec3(1.0), vA * vA * 0.6) * (0.5 + vA), vA * 0.85); }' });
   const trailMesh = new THREE.Mesh(trailGeo, trailMat); trailMesh.frustumCulled = false; trailMesh.renderOrder = 6;
   const vIn = new THREE.Vector3(), vTip = new THREE.Vector3();
-  function updTrail(dt, on, col) {
+  function updTrail(dt, on, col, life = TLIFE) {
     for (const h of trail) h.age += dt;
-    while (trail.length && (trail[trail.length - 1].age > TLIFE || trail.length > TN)) trail.pop();
+    while (trail.length && (trail[trail.length - 1].age > life || trail.length > TN)) trail.pop();
     if (on) { sword.updateWorldMatrix(true, false); vIn.set(0, 0.55, 0).applyMatrix4(sword.matrixWorld); vTip.set(0, 1.22, 0).applyMatrix4(sword.matrixWorld); trail.unshift({ a: vIn.clone(), b: vTip.clone(), age: 0 }); if (trail.length > TN) trail.pop(); trailMat.uniforms.uCol.value.set(col || '#fff0d8'); }
     const P = trailGeo.attributes.position, A = trailGeo.attributes.a, n = trail.length;
     trailMesh.visible = n > 1;
-    for (let i = 0; i < TN; i++) { const h = trail[Math.min(i, n - 1)]; if (!h) break; const k = 1 - h.age / TLIFE, f = 1 - i / Math.max(1, n - 1);
+    for (let i = 0; i < TN; i++) { const h = trail[Math.min(i, n - 1)]; if (!h) break; const k = 1 - h.age / life, f = 1 - i / Math.max(1, n - 1);
       P.setXYZ(i * 2, h.a.x, h.a.y, h.a.z); P.setXYZ(i * 2 + 1, h.b.x, h.b.y, h.b.z); A.setX(i * 2, k * f * 0.15); A.setX(i * 2 + 1, i < n ? k * f : 0); }
     P.needsUpdate = true; A.needsUpdate = true; trailGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
   }
@@ -579,7 +580,7 @@ void main(){
     // --- melee: full-body coil → strike → follow-through → recover (ph 0..1..2..3) ---
     mats.blade.emissive.setRGB(0, 0, 0); let trailOn = false; S.hop = 0;
     if (st.atk && !(a > 0.5)) {
-      const K = POSES[st.atk.kind] || POSES[1], ph = st.atk.ph, ch = st.atk.charge || 0;
+      const K = st.atk.pose || POSES[st.atk.kind] || POSES[1], ph = st.atk.ph, ch = st.atk.charge || 0;
       const base = { ty: torso.rotation.y, tp: torso.rotation.x, hy: 0, lf: legs[1].hip.rotation.x, lfk: legs[1].knee.rotation.x, lb: legs[0].hip.rotation.x, lbk: legs[0].knee.rotation.x,
         ax: arms[0].sh.rotation.x, ay: arms[0].sh.rotation.y, ae: arms[0].el.rotation.x, ox: arms[1].sh.rotation.x, oy: arms[1].sh.rotation.y, oz: arms[1].sh.rotation.z };
       let Q, spin = 0, glow = 0;
@@ -616,6 +617,9 @@ void main(){
         if (s3 < 0.3) { Q = mixPose(K.hit, K.follow, easeOut(s3 / 0.3)); trailOn = s3 < 0.12; } else Q = mixPose(K.follow, base, easeInOut((s3 - 0.3) / 0.7));
         glow = 0.5 * (1 - s3);
       }
+      if (st.atk.spin != null) spin = st.atk.spin;   // skills drive the turn themselves
+      if (st.atk.glow != null) glow = Math.max(glow, st.atk.glow);
+      if (st.atk.trail != null) trailOn = st.atk.trail;
       torso.rotation.y = Q.ty; torso.rotation.x = Q.tp; hips.position.y += Q.hy;
       legs[1].hip.rotation.x = Q.lf; legs[1].knee.rotation.x = Q.lfk; legs[0].hip.rotation.x = Q.lb; legs[0].knee.rotation.x = Q.lbk;
       if (S.shZ && st.atk.kind === 'heavy' && st.atk.ph < 1) { legs[0].hip.rotation.z = S.shZ[0]; legs[1].hip.rotation.z = S.shZ[1]; for (const L2 of legs) L2.ankle.rotation.x = -(L2.hip.rotation.x + L2.knee.rotation.x) * 0.85; } else S.shZ = null;
@@ -726,7 +730,7 @@ void main(){
     // --- hurt: snap back from the hit ---
     if (st.hurt > 0) { torso.rotation.x -= st.hurt * 0.9; head.rotation.x -= st.hurt * 0.5; }
     // --- roll: crouch (anticipation) → tucked forward somersault around the centre → land and rise ---
-    tumble.rotation.x = S.plTilt || 0; tumble.position.y = PIV + S.hop + (S.dashHop || 0);
+    tumble.rotation.x = S.plTilt || 0; tumble.position.y = PIV + S.hop + (S.dashHop || 0) + (st.lift || 0);
     if (st.roll > 0) {
       const r = st.roll; let tk, ang = 0, hop = 0;
       if (r < 0.15) tk = easeInOut(r / 0.15);
@@ -760,7 +764,7 @@ void main(){
     placeBow(st);
     if (st.ground != null) { S.groundY = st.ground; const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
-    updTrail(dt, trailOn, st.trailCol); updGhosts(dt);
+    updTrail(dt, trailOn, st.trailCol, st.trailLife); updGhosts(dt);
   }
   // dash afterimages: clones of the current armour, tinted with the look's aura colour; rebuilt on equip
   const ghostGroup = new THREE.Group(); let src = [], ghosts = [];

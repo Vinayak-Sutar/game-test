@@ -35,6 +35,10 @@ const SFX = {
   dash: () => noise(0.2, { f: 600, f2: 3000, ft: 'bandpass', q: 1.5, vol: 0.12 }),
   ui: () => { tone(700, 0.08, { vol: 0.06 }); tone(1050, 0.1, { vol: 0.04, delay: 0.04 }); },
   whoosh: () => noise(0.4, { f: 400, f2: 1600, ft: 'bandpass', q: 1.2, vol: 0.1 }),
+  // weapon skills
+  wave: () => { noise(0.55, { f: 300, f2: 2600, ft: 'bandpass', q: 1.6, vol: 0.2 }); tone(220, 0.4, { type: 'sawtooth', slide: 2.2, vol: 0.04 }); },
+  zap: () => { noise(0.08, { f: 5200, ft: 'highpass', vol: 0.25 }); tone(70, 0.5, { type: 'triangle', slide: 0.5, vol: 0.3 }); noise(0.5, { f: 1600, f2: 200, vol: 0.2, delay: 0.03 }); },
+  cut: () => { noise(0.06, { f: 6000, f2: 2500, ft: 'bandpass', q: 3, vol: 0.12 }); tone(1900, 0.05, { type: 'triangle', slide: 0.6, vol: 0.03 }); },
   // tools
   boom: () => { tone(58, 0.6, { type: 'triangle', slide: 0.4, vol: 0.32 }); noise(0.6, { f: 1800, f2: 120, vol: 0.3 }); noise(0.15, { f: 3000, ft: 'highpass', vol: 0.1 }); },
   chime: () => { tone(1568, 1.1, { vol: 0.06 }); tone(2093, 1.0, { vol: 0.05, delay: 0.02 }); tone(2637, 0.9, { vol: 0.035, delay: 0.05 }); noise(0.25, { f: 5000, ft: 'highpass', vol: 0.06 }); },
