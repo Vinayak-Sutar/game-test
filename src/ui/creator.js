@@ -14,7 +14,12 @@ const ARMOUR = Object.keys(SLOTS);
 
 export function initCreator({ panel, knight, onToggle }) {
   const R = loadRoster(); let cur = activeChar(R), tab = 'chars', snap = clone(cur), io = null, delArm = false, raf = 0, saveT = 0;
-  const wear = () => { knight.equip(cur.look); knight.setAppearance(cur.ap); };
+  // While Body, Face, Hair or Skin is open the armour comes off so you can see what you are shaping (the saved
+  // equipment is unchanged); "Show armour" keeps it on. Characters and Equipment always show the real look.
+  let showArmour = false;
+  const BARE_TABS = ['body', 'face', 'hair', 'skin'], bareNow = () => !panel.hidden && BARE_TABS.includes(tab) && !showArmour;
+  const dressUp = () => knight.equip(bareNow() ? { ...cur.look, ...NAKED } : cur.look);
+  const wear = () => { dressUp(); knight.setAppearance(cur.ap); };
   wear();
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => saveRoster(R), 250); };
   const reshape = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; knight.setAppearance(cur.ap); }); save(); };   // slider drags: one rebuild per frame
@@ -54,6 +59,7 @@ export function initCreator({ panel, knight, onToggle }) {
     const sc = panel.querySelector('.cc-body'), top = sc ? sc.scrollTop : 0;
     panel.innerHTML = `<div class="cc-head"><input class="cc-name" maxlength="24" value="${esc(cur.name)}" aria-label="Character name"><button class="ib x" data-close title="Close (I / Esc)">✕</button></div>
       <div class="cc-tabs">${TABS.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
+      ${BARE_TABS.includes(tab) ? `<button class="cc-o cc-arm${showArmour ? ' on' : ''}" data-act="armview">${showArmour ? 'Armour shown · tap to hide it' : 'Armour hidden while editing · tap to show it'}</button>` : ''}
       <div class="cc-body">${tabs[tab]()}</div>
       <div class="cc-foot"><button class="btn" data-act="revert">Undo changes</button><button class="btn main" data-close>Done</button></div>`;
     if (sc && panel.querySelector('.cc-body')) panel.querySelector('.cc-body').scrollTop = top;
@@ -72,7 +78,8 @@ export function initCreator({ panel, knight, onToggle }) {
     const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
     const d = b.dataset, ap = cur.ap;
     if (d.close != null) return close();
-    if (d.tab) { tab = d.tab; io = null; delArm = false; render(); return; }
+    if (d.tab) { tab = d.tab; io = null; delArm = false; render(); dressUp(); return; }
+    if (d.act === 'armview') { showArmour = !showArmour; render(); dressUp(); return; }
     if (d.act !== 'del') delArm = false;
     if (d.pick) pickChar(d.pick);
     else if (d.new) { const c = newChar(R, d.new === 'rand' ? undefined : d.new, d.new === 'rand'); pickChar(c.id); tab = 'body'; }
@@ -98,10 +105,10 @@ export function initCreator({ panel, knight, onToggle }) {
         case 'fullset': for (const k of ARMOUR) cur.look[k] = DEFAULT_LOOK[k]; knight.equip(cur.look); save(); break;
         case 'revert': { const s2 = clone(snap); cur.name = s2.name; cur.ap = s2.ap; cur.look = s2.look; wear(); save(); break; }
       } }
-    render();
+    render(); dressUp();
   });
   for (const ev of ['pointerdown', 'keydown', 'keyup', 'wheel']) panel.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'keydown' });
-  function open() { snap = clone(cur); render(); panel.hidden = false; onToggle && onToggle(true); }
-  function close() { panel.hidden = true; io = null; delArm = false; saveRoster(R); onToggle && onToggle(false); }
+  function open() { snap = clone(cur); panel.hidden = false; render(); dressUp(); onToggle && onToggle(true); }
+  function close() { panel.hidden = true; io = null; delArm = false; knight.equip(cur.look); saveRoster(R); onToggle && onToggle(false); }
   return { open, close, toggle: () => (panel.hidden ? open() : close()), get isOpen() { return !panel.hidden; }, get zoom() { return !panel.hidden && (tab === 'face' || tab === 'hair') ? 'head' : 'body'; }, get current() { return clone(cur); } };
 }
