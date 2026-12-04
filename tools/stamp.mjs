@@ -25,7 +25,7 @@ const imports = { three: 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three
 for (const [k, h] of Object.entries(ver)) imports[k] = k + '?v=' + h;
 const map = `<script type="importmap">${JSON.stringify({ imports })}</script>`;
 
-for (const [page, entry] of [['index.html', './src/main.js'], ['stylelab.html', './src/stylelab/main.js']]) {
+for (const [page, entry] of [['index.html', './src/main.js'], ['stylelab.html', './src/stylelab/main.js'], ['animlab.html', './src/animlab.js']]) {
   let s = readFileSync(join(ROOT, page), 'utf8');
   s = s.replace(/<script type="importmap">[\s\S]*?<\/script>/, map);
   // the entry <script src> isn't covered by the import map, so version it directly

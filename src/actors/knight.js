@@ -59,6 +59,12 @@ POSES.air = POSES[1];
 POSES.plunge = { coil: P_({ tp: -0.2, ax: -2.9, ay: 0.1, ae: -0.9, ox: -2.5, oy: -0.2, oz: 0.2, lf: -1.0, lfk: 1.4, lb: -0.6, lbk: 1.5 }),
   hit: P_({ tp: 0.75, ax: -0.15, ay: 0.05, ae: -0.02, ox: -0.5, oy: -0.2, oz: 0.3, lf: -0.6, lfk: 1.2, lb: -0.2, lbk: 1.3 }),
   follow: P_({ tp: 0.6, hy: -0.25, ax: -0.2, ae: -0.1, ox: -0.6, lf: -1.0, lfk: 1.0, lb: 0.6, lbk: 0.6 }) };
+// Proportions (a grown warrior, not a chibi): leg bone lengths, the hip height they give, the head scale, and how much
+// each armour container is thickened (x, y, z in the bone's own frame; y stretches a container to a longer bone).
+// Armour pieces are authored for the original 0.44 / 0.40 m legs, so the thigh and shin containers stretch to fit.
+const THIGH = 0.48, SHIN = 0.44, HIP_H = THIGH + SHIN + 0.11, HEAD_S = 0.95;
+const BULK = { thighR: [1.2, THIGH / 0.44, 1.18], thighL: [1.2, THIGH / 0.44, 1.18], shinR: [1.2, SHIN / 0.4, 1.16], shinL: [1.2, SHIN / 0.4, 1.16],
+  footR: [1.12, 1, 1.06], footL: [1.12, 1, 1.06], torso: [1.08, 1.02, 1.06], hips: [1.08, 1, 1.06], armUpR: [1.12, 1, 1.12], armUpL: [1.12, 1, 1.12], armLoR: [1.12, 1, 1.12], armLoL: [1.12, 1, 1.12] };
 const mixPose = (a, b, t) => { const o = {}; for (const k in POSE0) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -106,16 +112,16 @@ export function buildKnight() {
   const grp = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
   // ---- skeleton (bones only; every visual piece comes from an armour slot, see armour.js) ----
-  const hips = grp(body, 0, 0.95, 0);
-  const legs = [-1, 1].map(s => { const hip = grp(hips, s * 0.12, 0, 0), knee = grp(hip, 0, -0.44, 0), ankle = grp(knee, 0, -0.4, 0); return { hip, knee, ankle }; });
+  const hips = grp(body, 0, HIP_H, 0);
+  const legs = [-1, 1].map(s => { const hip = grp(hips, s * 0.12, 0, 0), knee = grp(hip, 0, -THIGH, 0), ankle = grp(knee, 0, -SHIN, 0); return { hip, knee, ankle }; });
   const torso = grp(hips, 0, 0, 0);
-  const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(1.12);   // a touch larger than life: reads from far away, still heroic proportions
+  const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(HEAD_S);   // true to life: a big head reads as a cartoon
   mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);   // neck
   const arms = [-1, 1].map(s => { const sh = grp(torso, s * 0.33, 0.47, 0), el = grp(sh, 0, -0.32, 0); sh.rotation.order = 'YXZ'; return { sh, el }; });   // yaw last → clean sweeps
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
   const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone(); const bladeTip = grp(sword, 0, 1.18, 0), stepTmp = new THREE.Vector3();
   // sheathed: the weapon hangs at the left hip, grip up-front, blade down-back
-  const sheath = grp(hips, 0.22, 0.04, 0.09); sheath.rotation.order = 'YXZ'; sheath.rotation.set(-1.95, -0.12, 0.28);   // carried flatter: tip about knee height behind the leg
+  const sheath = grp(hips, 0.22, 0.04, 0.09); sheath.rotation.order = 'YXZ'; sheath.rotation.set(-1.74, -0.42, 0.2);   // carried flat and angled out behind the hip: the tip stays above knee height and clear of the legs (a steep scabbard reads as a pole between the feet from behind)
   const BONES = { sheath, head, torso, hips, sword, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
     armUpR: arms[0].sh, armLoR: arms[0].el, armUpL: arms[1].sh, armLoL: arms[1].el };
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
@@ -243,7 +249,7 @@ export function buildKnight() {
   const sm = t => t * t * (3 - 2 * t);
   function archerIK(st, a, d, rel) {
     root.updateMatrixWorld(true);
-    head.rotation.y = 1.0 * a; head.rotation.x = 0.06 * a;   // eyes stay on the target while the torso turns side-on
+    head.rotation.y = 1.0 * a; head.rotation.x = 0.12 * a; head.rotation.z = -0.1 * a;   // eyes on the target while the torso turns side-on; cheek tilts onto the string
     S.ev = lerp(S.ev || 0, clamp(st.elev || 0, -0.85, 1.0), 1 - Math.exp(-12 * st.dt)); const ev = S.ev;   // bow pitch (visual caps ~57 up, ~49 down)
     aF.set(Math.sin(st.aimYaw) * Math.cos(ev), Math.sin(ev), Math.cos(st.aimYaw) * Math.cos(ev)); aL.set(Math.cos(st.aimYaw), 0, -Math.sin(st.aimYaw));   // forward (pitched), Knight's left
     torso.rotation.x -= (ev > 0 ? 0.22 : 0.4) * ev * a;   // lean back into a high shot, hunch over a shot at your feet
@@ -251,7 +257,9 @@ export function buildKnight() {
     S.ready = lerp(S.ready || 0, d > 0 || rel > 0 ? 1 : 0, 1 - Math.exp(-12 * st.dt));
     const rd = sm(S.ready), jit = S.strain || 0;
     // anchor: under the jaw on the draw side; the arrow runs from here toward the target
-    aA.copy(aHead).addScaledVector(UPV, 0.07 + jit * 0.5).addScaledVector(aF, 0.06).addScaledVector(aL, -0.15);
+    // (anchored from the shoulder line, not the helmet: the arrow runs level at jaw height, so the bow arm is near
+    // horizontal and the draw elbow sits straight back behind the arrow, at shoulder height)
+    aA.copy(aHead); aA.y = (aShL.y + aShR.y) * 0.5 + 0.1 + jit * 0.5; aA.addScaledVector(aF, 0.04).addScaledVector(aL, -0.13);
     // bow hand: where the arrow line meets the bow arm's reach
     const w0 = aT1.subVectors(aA, aShL), wf = w0.dot(aF), disc = wf * wf - w0.lengthSq() + 0.6 * 0.6;
     const tr = clamp(-wf + Math.sqrt(Math.max(0, disc)), 0.45, 0.85);
@@ -269,8 +277,8 @@ export function buildKnight() {
       from.lerp(rest, sm(clamp((rel - 0.45) / 0.55, 0, 1)));
     } else aHd.copy(rest).lerp(aA, 1 - (1 - d) ** 2);   // fast off the string, slowing into the anchor
     aHd.addScaledVector(UPV, -0.03 * (1 - rd));
-    solveArm(arms[1], aHb, aPole.copy(aShL).addScaledVector(aL, 0.45).addScaledVector(UPV, -0.35), 0.32, 0.34, a);
-    solveArm(arms[0], aHd, aPole.copy(aShR).addScaledVector(aF, -0.6).addScaledVector(aL, -0.35).addScaledVector(UPV, 0.12), 0.32, 0.3, a);
+    solveArm(arms[1], aHb, aPole.copy(aShL).addScaledVector(aL, 0.5).addScaledVector(UPV, -0.2), 0.32, 0.34, a);   // bow elbow turned out, not down
+    solveArm(arms[0], aHd, aPole.copy(aShR).addScaledVector(aF, -1).addScaledVector(aL, -0.12).addScaledVector(UPV, -0.02 * rd), 0.32, 0.3, a);   // draw elbow straight back, level
   }
 
   // ---- foot grounding (runs after every animation) -------------------------------------------------------
@@ -328,7 +336,7 @@ export function buildKnight() {
       mid.addVectors(hipW, ankW).multiplyScalar(0.5); pole.subVectors(kneeW, mid);
       if (pole.lengthSq() < 1e-5) pole.set(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
       pole.normalize().multiplyScalar(0.6).add(kneeW);
-      const ar = L.ankle.rotation.x; solveLeg(L, ankW.add(gV[0].set(0, dy, 0)), pole, 0.44, 0.4); L.ankle.rotation.x = ar;
+      const ar = L.ankle.rotation.x; solveLeg(L, ankW.add(gV[0].set(0, dy, 0)), pole, THIGH, SHIN); L.ankle.rotation.x = ar;
     });
     // soles: planted feet lie flat on the slope; then a last check for a toe or heel still clipping
     root.updateMatrixWorld(true);
@@ -341,7 +349,7 @@ export function buildKnight() {
       L.ankle.rotation.x = clamp(L.ankle.rotation.x + (pitch - (pitch0[i] + slope)) * k, -0.9, 0.9);   // animated roll + the slope
       L.ankle.updateMatrixWorld(true);
       const s2 = soleInfo(L, hAt);
-      if (s2.clear < -0.003) { L.ankle.getWorldPosition(ankW); L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); mid.addVectors(hipW, ankW).multiplyScalar(0.5); pole.subVectors(kneeW, mid).normalize().multiplyScalar(0.6).add(kneeW); const ar = L.ankle.rotation.x; solveLeg(L, ankW.add(gV[0].set(0, -s2.clear + 0.004, 0)), pole, 0.44, 0.4); L.ankle.rotation.x = ar; }
+      if (s2.clear < -0.003) { L.ankle.getWorldPosition(ankW); L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); mid.addVectors(hipW, ankW).multiplyScalar(0.5); pole.subVectors(kneeW, mid).normalize().multiplyScalar(0.6).add(kneeW); const ar = L.ankle.rotation.x; solveLeg(L, ankW.add(gV[0].set(0, -s2.clear + 0.004, 0)), pole, THIGH, SHIN); L.ankle.rotation.x = ar; }
     });
   }
 
@@ -427,15 +435,16 @@ export function buildKnight() {
     S.bank = lerp(S.bank || 0, clamp(turn * 0.04, -0.25, 0.25) * m * (0.6 + run * 0.6), 1 - Math.exp(-8 * dt));
     root.rotation.y = st.yaw;
     const ph = S.phase, sw = Math.sin(ph) * m;
-    const duty = lerp(lerp(0.62, 0.4, run), 0.34, sprint), A = Math.asin(Math.min(0.9, stepLen * 0.5 / 0.84)) * 0.95;
-    const kSt = lerp(0.12, 0.42, run), kSw = lerp(lerp(0.75, 1.45, run), 1.9, sprint), toe = lerp(0.42, 0.62, run), fwdBias = -0.08 * run - 0.06 * sprint;
-    let stanceArc = 0; const legHip = [0, 0];
+    const duty = lerp(lerp(0.62, 0.4, run), 0.34, sprint), A = Math.asin(Math.min(0.9, stepLen * 0.5 / (THIGH + SHIN))) * 0.95;
+    const kSt = lerp(0.22, 0.48, run), kSw = lerp(lerp(0.85, 1.55, run), 2.0, sprint), toe = lerp(0.38, 0.62, run), fwdBias = -0.05 - 0.07 * run - 0.06 * sprint;
+    let stanceArc = 0, contact = 0; const legHip = [0, 0];
+    const WEAR = [0.72, 1];   // battle-worn: the left leg lands a little heavier than the right (an old injury), subtle
     const legPose = (L, i, off) => {
       const p = ((ph / (2 * Math.PI) + off) % 1 + 1) % 1; let hipA, kneeA, roll;
       if (p < duty) {   // stance
         const q = p / duty; hipA = lerp(-A, A * 0.85, q); kneeA = kSt * Math.sin(Math.PI * q);
         roll = q < 0.15 ? lerp(-0.28, 0, q / 0.15) : q > 0.7 ? lerp(0, toe, (q - 0.7) / 0.3) : 0;   // heel strike → flat → toe-off
-        stanceArc = Math.max(stanceArc, Math.sin(Math.PI * q));
+        stanceArc = Math.max(stanceArc, Math.sin(Math.PI * q)); if (q < 0.3) contact = Math.max(contact, Math.sin(q / 0.3 * Math.PI) * WEAR[i]);   // weight dropping onto the heel
         if (S.lastP && S.lastP[i] > 0.8 && p < 0.2 && m > 0.6) S.stepI = i;   // footfall
       } else {          // swing
         const q = (p - duty) / (1 - duty), e = q * q * (3 - 2 * q);
@@ -443,33 +452,41 @@ export function buildKnight() {
       }
       (S.lastP = S.lastP || [0, 0])[i] = p;
       legHip[i] = hipA;
-      L.hip.rotation.x = (hipA + fwdBias) * m; L.hip.rotation.z = 0;
-      L.knee.rotation.x = 0.06 + kneeA * m;
+      L.hip.rotation.set((hipA + fwdBias) * m, 0, (i ? 1 : -1) * 0.035 * m);   // all three axes (the foot IK writes a full quaternion that must not linger); feet a little wide
+      L.knee.rotation.x = 0.1 + kneeA * m;
       L.ankle.rotation.x = (-(hipA + fwdBias + kneeA) + roll) * m - L.knee.rotation.x * 0.25 * (1 - m);   // keep the foot level, plus the roll
     };
     S.stepI = -1; legPose(legs[0], 0, 0); legPose(legs[1], 1, 0.5);
     if (S.stepI >= 0) { legs[S.stepI].ankle.getWorldPosition(stepTmp); api.stepEvt = { x: stepTmp.x, y: stepTmp.y - 0.08, z: stepTmp.z }; }
     const breathe = Math.sin(performance.now() * 0.0021) * (1 - m);
-    const bob = m * (0.024 * (1 - run) * stanceArc - (0.055 * run + 0.02 * sprint) * stanceArc + 0.025 * run);
-    hips.position.y = 0.95 - 0.03 * m - 0.05 * run * m - 0.04 * sprint + bob + breathe * 0.006;
-    hips.position.x = -0.03 * m * (1 - run * 0.5) * Math.sin(ph);
-    const pelvisYaw = 0.13 * m * (1 - 0.35 * run) * Math.sin(ph);
+    // weight: a walk rises a little over the planted leg but mostly DROPS onto each heel (armour has mass); a run compresses
+    // hard into the planted leg. Hips sit low, knees never lock.
+    const bob = m * ((0.014 * stanceArc - 0.034 * contact) * (1 - run) - (0.06 * run + 0.02 * sprint) * stanceArc + 0.03 * run);
+    hips.position.y = HIP_H - 0.055 * m - 0.05 * run * m - 0.04 * sprint + bob + breathe * 0.006;
+    hips.position.x = -0.035 * m * (1 - run * 0.5) * Math.sin(ph);
+    const pelvisYaw = 0.16 * m * (1 - 0.3 * run) * Math.sin(ph);
     S.hipTurn = lerp(S.hipTurn || 0, sf == null ? 0 : clamp(back ? angDiff(sf, Math.PI) : sf, -1.1, 1.1) * m, 1 - Math.exp(-10 * dt));   // legs turn toward the travel, chest stays on the target
-    hips.rotation.y = pelvisYaw + S.hipTurn; hips.rotation.z = 0.05 * m * (1 - 0.4 * run) * Math.cos(ph);
+    hips.rotation.y = pelvisYaw + S.hipTurn; hips.rotation.z = 0.065 * m * (1 - 0.4 * run) * Math.cos(ph);   // hip drops on the swing side
     const twist = clamp(Math.atan2(Math.sin(st.aimYaw - st.yaw), Math.cos(st.aimYaw - st.yaw)), -1.2, 1.2) * S.aimBlend;
-    const lean = 0.05 * m + 0.15 * run * m + 0.13 * sprint;
-    torso.rotation.set(lean * (back ? 0.4 : 1) + breathe * 0.015 - bob * 0.6, twist - pelvisYaw * 1.15 - S.hipTurn, -S.bank - 0.025 * m * Math.cos(ph));
-    head.rotation.set(-0.05 * S.aimBlend - torso.rotation.x * 0.6, -torso.rotation.y * 0.35 * (1 - S.aimBlend), 0);
+    const lean = 0.11 * m + 0.16 * run * m + 0.12 * sprint;   // leaning into the walk, driving forward in a run
+    torso.rotation.set(lean * (back ? 0.4 : 1) + breathe * 0.015 + contact * 0.03 * m * (1 - run), twist - pelvisYaw * 1.3 - S.hipTurn, -S.bank - 0.03 * m * Math.cos(ph));   // shoulders counter the hips; a small nod as the weight lands
+    head.rotation.set(-0.05 * S.aimBlend - torso.rotation.x * 0.75 + 0.06 * m * (1 - S.aimBlend), -torso.rotation.y * 0.6 * (1 - S.aimBlend), 0);   // head held steady, eyes a little down the road
     S.legHip = legHip; S.run = run; S.sprint = sprint; S.m = m;
-    // gaja (elephant) idle: a wide, rooted stance, knees soft, weight low, a slow sway; blends out as you move
-    { const id = (1 - m) * (st.air ? 0 : 1) * (S.noStance ? 0 : 1), sway = Math.sin(performance.now() * 0.0011);
+    // veteran idle: bladed stance (left foot forward, right back and turned out), knees soft, weight low and on the back
+    // leg; slow, deep breathing lifts the chest and shoulders; every few seconds the weight rolls between the feet and the
+    // head turns to scan. Blends out as you move.
+    { const id = (1 - m) * (st.air ? 0 : 1) * (S.noStance ? 0 : 1), now = performance.now() / 1000;
+      const br = Math.sin(now * 1.6), shift = Math.sin(now * 0.55) * 0.6 + Math.sin(now * 0.23) * 0.4, scan = Math.sin(now * 0.31) * 0.7 + Math.sin(now * 0.13) * 0.3;
       if (id > 0.01) {
-        legs[0].hip.rotation.z = -0.075 * id; legs[1].hip.rotation.z = 0.075 * id;
-        legs[0].hip.rotation.x += -0.12 * id; legs[1].hip.rotation.x += 0.06 * id;
-        for (const L of legs) { L.knee.rotation.x += 0.2 * id; L.ankle.rotation.x = -(L.hip.rotation.x + L.knee.rotation.x) * id + L.ankle.rotation.x * (1 - id); }
-        hips.position.y -= 0.045 * id; hips.rotation.z += 0.025 * sway * id; torso.rotation.x += 0.07 * id; torso.rotation.z -= 0.03 * sway * id; torso.rotation.y += 0.12 * id; head.rotation.x += 0.07 * id; head.rotation.y -= 0.1 * id;
+        const toward = (o, x, y, z) => o.rotation.set(lerp(o.rotation.x, x, id), lerp(o.rotation.y, y, id), lerp(o.rotation.z, z, id));
+        toward(legs[1].hip, -0.16, -0.05, 0.1); toward(legs[0].hip, 0.12, 0.22, -0.11);   // front (left) leg forward, back leg turned out
+        legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.22, id); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.36, id);
+        for (const L of legs) L.ankle.rotation.x = -(L.hip.rotation.x + L.knee.rotation.x) * id + L.ankle.rotation.x * (1 - id);
+        hips.position.y -= (0.06 + 0.008 * br) * id; hips.position.x += 0.03 * shift * id; hips.rotation.z += 0.03 * shift * id; hips.rotation.y += 0.18 * id;
+        torso.rotation.x += (0.1 - 0.025 * br) * id; torso.rotation.z -= 0.035 * shift * id; torso.rotation.y += 0.1 * id;
+        head.rotation.x += (0.1 + 0.02 * br) * id; head.rotation.y += (-0.28 + 0.22 * scan) * id;
       }
-      S.idleK = id; }
+      S.idleK = id; S.breath = br; }
     // ---- jump ------------------------------------------------------------------------------------------
     // push-off (legs extend through the toes, arms drive up) → rise (standing: both knees tuck; running: the
     // forward leg drives its knee up, the other trails back, like a leap) → apex float → fall (legs reach for
@@ -491,7 +508,7 @@ export function buildKnight() {
       Ld.hip.rotation.set(Lp[0], 0, 0); Ld.knee.rotation.x = Lp[1]; Lt.hip.rotation.set(Lp[2], 0, 0); Lt.knee.rotation.x = Lp[3];
       const toes = lerp(lerp(0.35, -0.12, reach), 0.65, push);                         // pointed toes on take-off, flexed to land
       for (const L of legs) L.ankle.rotation.x = toes - (L.hip.rotation.x + L.knee.rotation.x) * 0.35;
-      hips.position.y = 0.95 + 0.04 * push; hips.rotation.set(0, 0, 0);
+      hips.position.y = HIP_H + 0.04 * push; hips.rotation.set(0, 0, 0);
       torso.rotation.x += 0.08 * rise + 0.12 * runK - 0.06 * fall - 0.08 * push; head.rotation.x += 0.12 * fall;
       S.jumpArms = { push, rise, fall, runK, lead: S.jumpLead ?? 0 };
     } else S.jumpArms = null;
@@ -513,15 +530,18 @@ export function buildKnight() {
     legs[1].hip.rotation.z = 0.1 * a * still; legs[0].hip.rotation.z = -0.1 * a * still;
     legs[1].hip.rotation.x = lerp(legs[1].hip.rotation.x, -0.32, a * still); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.2, a * still);
     legs[0].hip.rotation.x = lerp(legs[0].hip.rotation.x, 0.3, a * still); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.15, a * still);
-    const armK = lerp(0.6, 1.05, run) + 0.25 * sprint, airArms = st.air ? 1 : 0, LH = S.legHip || [0, 0];
-    const swL = LH[0] * armK * m, swR = LH[1] * armK * m * 0.8;   // left arm with the right leg, right (sword) arm with the left leg
-    arms[1].sh.rotation.set(swL - airArms * 0.9, 0, 0.08 + 0.1 * run * m + airArms * 0.5);
-    arms[1].el.rotation.set(-(0.22 + lerp(0, 1.15, run) * m + 0.25 * sprint) + Math.min(0, swL) * 0.35, 0, 0);
-    arms[0].sh.rotation.set(swR - airArms * 0.9, 0, -0.06 * run * m - airArms * 0.5);
-    arms[0].el.rotation.set(-(0.25 + lerp(0, 0.55, run) * m) + Math.min(0, swR) * 0.25, 0, 0);
-    if (S.idleK > 0.01 && !S.jumpArms) { const k = S.idleK, arm = sheathed && !S.shAnim ? 0 : 1;
-      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, lerp(-0.1, -0.42, arm), k), lerp(arms[0].sh.rotation.y, lerp(0, 0.25, arm), k), lerp(arms[0].sh.rotation.z, lerp(-0.2, -0.16, arm), k)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -0.65, k);
-      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -0.12, k), arms[1].sh.rotation.y, lerp(arms[1].sh.rotation.z, 0.2, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.55, k); }
+    // arms: armoured and heavy. Walking they hang out from the plate with bent elbows and a short swing; running they
+    // pump, elbows near 90 degrees, driving forward and back (not flailing across the body).
+    const armK = lerp(0.42, 0.95, run) + 0.25 * sprint, airArms = st.air ? 1 : 0, LH = S.legHip || [0, 0];
+    const swL = LH[0] * armK * m, swR = LH[1] * armK * m * 0.75;   // left arm with the right leg, right (sword) arm with the left leg
+    arms[1].sh.rotation.set(swL - 0.06 * m - airArms * 0.9, 0, 0.16 + 0.04 * run * m + airArms * 0.5);
+    arms[1].el.rotation.set(-(0.42 + lerp(0, 0.95, run) * m + 0.25 * sprint) + Math.min(0, swL) * 0.5, 0, 0);
+    arms[0].sh.rotation.set(swR - 0.06 * m - airArms * 0.9, 0, -0.16 - 0.04 * run * m - airArms * 0.5);
+    arms[0].el.rotation.set(-(0.45 + lerp(0, 0.75, run) * m + 0.2 * sprint) + Math.min(0, swR) * 0.4, 0, 0);
+    if (S.idleK > 0.01 && !S.jumpArms) { const k = S.idleK, arm = sheathed && !S.shAnim ? 0 : 1, br = (S.breath || 0) * 0.025;
+      // sword hand: sheathed, it rests near the hilt at the left hip; drawn, the blade is held low and ready across the body
+      arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, lerp(-0.28, -0.5, arm), k), lerp(arms[0].sh.rotation.y, lerp(0.45, 0.3, arm), k), lerp(arms[0].sh.rotation.z, lerp(-0.12, -0.18, arm) - br, k)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, lerp(-1.05, -0.75, arm), k);
+      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -0.08, k), arms[1].sh.rotation.y, lerp(arms[1].sh.rotation.z, 0.22 + br, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.5, k); }
     if (S.jumpArms) {
       const J = S.jumpArms, fwdArm = J.lead === 0 ? 1 : 0;   // arm opposite the lead leg swings forward
       for (let i = 0; i < 2; i++) {
@@ -632,6 +652,19 @@ export function buildKnight() {
       sword.quaternion.slerp(kQ.invert().multiply(want), grip);
       sword.visible = true;
     }
+    // --- drawn blade on the move: carried low with the tip angled back and out, clear of the legs (a hanging blade would
+    // point straight at the ground and swing between the knees) ---
+    if (!sheathed && !S.shAnim && !st.plunge && !st.atk && a < 0.5) {
+      const w = clamp(m * 1.3, 0, 1) * (1 - a * 2);
+      if (w > 0.01) {
+        root.updateMatrixWorld(true); arms[0].el.getWorldQuaternion(kQ);
+        const yw = root.rotation.y, fx = Math.sin(yw), fz = Math.cos(yw), rx = -Math.cos(yw), rz = Math.sin(yw);   // forward, the Knight's right
+        const back = lerp(0.72, 0.85, run), down = lerp(0.6, 0.42, run);
+        aT2.set(-fx * back + rx * 0.22, -down, -fz * back + rz * 0.22).normalize();
+        const want = new THREE.Quaternion().setFromUnitVectors(UPV, aT2);
+        sword.quaternion.slerp(kQ.invert().multiply(want), w);
+      }
+    }
     // --- dash: low lean, long stride, arms swept back, stretched along the motion ---
     const dsh = st.dash > 0 ? Math.sin(Math.min(1, st.dash * 1.25) * Math.PI * 0.5) * (1 - Math.max(0, st.dash - 0.7) / 0.3) : 0;
     // sarpa (snake) dash: sink → low explosive surge (lead knee forward, trail leg long behind, off hand on guard,
@@ -688,7 +721,7 @@ export function buildKnight() {
       else if (r < 0.82) { const f = (r - 0.15) / 0.67; tk = 1; ang = easeInOut(f) * Math.PI * 2; hop = Math.sin(f * Math.PI) * 0.12; }
       else tk = 1 - easeInOut((r - 0.82) / 0.18);
       tumble.rotation.x = ang; tumble.position.y = PIV + hop - tk * 0.08;
-      hips.position.y = lerp(hips.position.y, 0.66, tk);
+      hips.position.y = lerp(hips.position.y, HIP_H - 0.29, tk);
       torso.rotation.x = lerp(torso.rotation.x, 0.85, tk); torso.rotation.y *= 1 - tk; head.rotation.x = lerp(head.rotation.x, 0.55, tk);
       legs.forEach((L, i) => { L.hip.rotation.x = lerp(L.hip.rotation.x, -1.75 + i * 0.15, tk); L.knee.rotation.x = lerp(L.knee.rotation.x, 2.3, tk); });
       arms.forEach((A, i) => { const s = i ? 1 : -1; A.sh.rotation.set(lerp(A.sh.rotation.x, -1.25, tk), lerp(A.sh.rotation.y, s * 0.35, tk), lerp(A.sh.rotation.z, 0, tk)); A.el.rotation.x = lerp(A.el.rotation.x, -1.7, tk); });
@@ -771,7 +804,7 @@ export function buildKnight() {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
     slotBoxes[slot] = [];
     const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants, V = vs[variant] || Object.values(vs)[0];
-    const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; } };
+    const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; if (BULK[name]) g.scale.set(...BULK[name]); BONES[name].add(g); slotBoxes[slot].push(g); return g; } };
     if (slot === 'weapon') {
       weaponBox = c.at('sword'); V.build(c, weaponBox); bladeTip.position.y = V.tip || 1.18;
       if (V.sheath) {   // scabbard following the blade's centreline (curved blades get a curved sheath)

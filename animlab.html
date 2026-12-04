@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Animation Lab · The Game</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./src/actors/archery.js":"./src/actors/archery.js?v=19464f8b0d","./src/actors/armour.js":"./src/actors/armour.js?v=5015ce3725","./src/actors/bosses.js":"./src/actors/bosses.js?v=51cb1bfcd4","./src/actors/chemworld.js":"./src/actors/chemworld.js?v=f3f7091929","./src/actors/elemental.js":"./src/actors/elemental.js?v=78a7fd296f","./src/actors/enemies.js":"./src/actors/enemies.js?v=0410300c79","./src/actors/fx.js":"./src/actors/fx.js?v=2167ac23e4","./src/actors/knight.js":"./src/actors/knight.js?v=049f92d5b9","./src/actors/player.js":"./src/actors/player.js?v=dcedcd7c4c","./src/actors/tools.js":"./src/actors/tools.js?v=482ffe3977","./src/actors/weapons.js":"./src/actors/weapons.js?v=f3364cb1a7","./src/animlab.js":"./src/animlab.js?v=0a5ae67294","./src/assets/registry.js":"./src/assets/registry.js?v=520975c3dc","./src/core/aimassist.js":"./src/core/aimassist.js?v=a7952c6f15","./src/core/audio.js":"./src/core/audio.js?v=8ccff98178","./src/core/input.js":"./src/core/input.js?v=743899b673","./src/core/util.js":"./src/core/util.js?v=032e6ebd70","./src/logic/beams.js":"./src/logic/beams.js?v=6330f268d7","./src/logic/chemistry.js":"./src/logic/chemistry.js?v=e21be46853","./src/logic/elements.js":"./src/logic/elements.js?v=84af484961","./src/logic/tools.js":"./src/logic/tools.js?v=69acc2d113","./src/logic/world.js":"./src/logic/world.js?v=283a8be16e","./src/main.js":"./src/main.js?v=fe1023305a","./src/render/armourtex.js":"./src/render/armourtex.js?v=abd31de615","./src/render/biomes.js":"./src/render/biomes.js?v=e9afe9b62b","./src/render/doorart.js":"./src/render/doorart.js?v=61442ed72e","./src/render/foliage.js":"./src/render/foliage.js?v=d133c3c60a","./src/render/particles.js":"./src/render/particles.js?v=a1016c4f31","./src/render/post.js":"./src/render/post.js?v=c1d2b53cc5","./src/render/props.js":"./src/render/props.js?v=20910ee594","./src/render/sky.js":"./src/render/sky.js?v=1da35b4885","./src/render/water.js":"./src/render/water.js?v=005b786ded","./src/render/xray.js":"./src/render/xray.js?v=fdb9055b58","./src/sandbox/island.js":"./src/sandbox/island.js?v=e93ab0e42e","./src/sandbox/puzzles.js":"./src/sandbox/puzzles.js?v=77290b62c1","./src/stylelab/kit.js":"./src/stylelab/kit.js?v=6c0893e95c","./src/stylelab/main.js":"./src/stylelab/main.js?v=cd88e4a5ef","./src/stylelab/styles.js":"./src/stylelab/styles.js?v=d9f716b1fa","./src/ui/armoury.js":"./src/ui/armoury.js?v=52d8d4c278","./src/ui/devpanel.js":"./src/ui/devpanel.js?v=31625ee97b","./src/ui/fullscreen.js":"./src/ui/fullscreen.js?v=ed01c25b67","./src/ui/map.js":"./src/ui/map.js?v=c934d7d8a8","./src/ui/toolring.js":"./src/ui/toolring.js?v=6374815497","./src/ui/update.js":"./src/ui/update.js?v=3cf548a316","./src/version.js":"./src/version.js?v=0e93850cbe"}}</script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#15131a;color:#f1e6d2;font:13px/1.4 Inter,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;left:50%;transform:translateX(-50%);display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 16px)}
+#anims{top:calc(8px + env(safe-area-inset-top,0px))}#views{bottom:calc(52px + env(safe-area-inset-bottom,0px))}
+#play{bottom:calc(8px + env(safe-area-inset-bottom,0px));align-items:center;background:rgba(18,15,20,.82);border:1px solid rgba(201,162,90,.3);border-radius:6px;padding:4px 10px}
+.bar button,.bar a{font:600 12px Cinzel,Georgia,serif;letter-spacing:.04em;color:#f1e6d2;text-decoration:none;padding:7px 11px;background:rgba(18,15,20,.85);border:1px solid rgba(201,162,90,.32);border-radius:4px;cursor:pointer}
+.bar button.on{border-color:#c9a25a;background:rgba(90,58,24,.92);box-shadow:0 0 12px rgba(201,162,90,.3)}
+#play label{display:flex;gap:6px;align-items:center;color:#c9bba4}#play input{width:110px;accent-color:#c9a25a}
+#note{position:fixed;left:10px;top:50%;transform:translateY(-50%);max-width:220px;color:#bfb29c;font-size:12px;background:rgba(18,15,20,.7);border:1px solid rgba(201,162,90,.2);border-radius:6px;padding:8px 10px}
+#note b{display:block;font:700 14px Cinzel,serif;color:#f3e6cc;margin-bottom:2px}
+@media (max-width:700px){#note{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar" id="anims"><a href="./">← Menu</a></div>
+<div id="note"><b id="nName"></b><span id="nDesc"></span></div>
+<div class="bar" id="views"></div>
+<div class="bar" id="play"><button id="pause">Pause</button><button id="step">Step</button><label>Speed <input id="slow" type="range" min="0.05" max="1.5" step="0.05" value="1"><span id="slowV">1×</span></label><button id="spin">Turntable</button><button id="sword">Sword: sheathed</button></div>
+<script type="module" src="src/animlab.js?v=0a5ae67294"></script>
+</body>
+</html>
