@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { clamp, lerp, angDiff } from '../core/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS } from './armour.js';
-import { bodyMats, applyBodyColours, buildBody, groupKey, bodyDims, normAppearance, BODY_GROUPS, BODY_TYPES, COVERS, DEFAULT_APPEARANCE } from './body.js';
+import { bodyMats, applyBodyColours, buildHead, buildFlaps, normAppearance, BODY_TYPES, COVERS, DEFAULT_APPEARANCE } from './body.js';
+import { loadHuman, humanData, buildHuman, PARTS } from './human.js';
 import { armourTextures } from '../render/armourtex.js';
 export { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS };
 
@@ -394,7 +395,16 @@ export function buildKnight() {
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
       stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
       uniforms: { uBase: { value: base }, uEm: { value: em }, uFeet: ghostU.uFeet, uOn: ghostU.uOn },
-      vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vY = wp.y; vec4 mv = viewMatrix * wp; vV = -mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }',
+      vertexShader: `#include <common>
+#include <skinning_pars_vertex>
+varying vec3 vN; varying vec3 vV; varying float vY;
+void main(){
+#include <beginnormal_vertex>
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <begin_vertex>
+#include <skinning_vertex>
+ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vec4 mv = viewMatrix * wp; vV = -mv.xyz; vN = normalize(normalMatrix * objectNormal); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 uBase, uEm; uniform float uFeet, uOn; varying vec3 vN; varying vec3 vV; varying float vY;
         void main(){ if (uOn < 0.5 || vY < uFeet) discard;
           vec3 n = normalize(vN), v = normalize(vV);
@@ -411,7 +421,7 @@ export function buildKnight() {
   const addTwins = () => root.traverse(o => {
     if (!o.isMesh || o.userData.sil || o.userData.twinned) return; o.userData.twinned = true; o.renderOrder = 2;
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
-    const sm = new THREE.Mesh(o.geometry, ghostFor(src)); sm.userData.sil = true; sm.renderOrder = 1; sm.castShadow = sm.receiveShadow = false; sm.frustumCulled = false; o.add(sm);
+    const sm = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, ghostFor(src)) : new THREE.Mesh(o.geometry, ghostFor(src)); if (o.isSkinnedMesh) sm.bind(o.skeleton, o.bindMatrix); sm.userData.sil = true; sm.renderOrder = 1; sm.castShadow = sm.receiveShadow = false; sm.frustumCulled = false; o.add(sm);
   });
   addTwins();
   for (const m of strands) m.renderOrder = 2;
@@ -760,6 +770,7 @@ export function buildKnight() {
     ghosts = Array.from({ length: 5 }, () => {
       const gm = new THREE.MeshBasicMaterial({ color: S.aura || '#38e0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
       const g = root.clone(true), list = []; g.traverse(o => { list.push(o); if (o.isMesh) { o.material = gm; o.castShadow = false; o.receiveShadow = false; } });
+      for (const o of list) if (o.isSkinnedMesh) o.bind(new THREE.Skeleton(o.skeleton.bones.map(b => list[src.indexOf(b)]), o.skeleton.boneInverses), o.bindMatrix);   // skinned to the copy's own bones
       g.visible = false; ghostGroup.add(g); return { g, list, gm, t: 0 };
     });
   }
@@ -830,30 +841,92 @@ export function buildKnight() {
     refreshFlaps();
   }
   function refreshFlaps() { flaps.length = 0; root.traverse(o => { if (o.userData.flap) flaps.push(o); }); }
-  // ---- the body under the armour (body.js): rebuilt per group when its settings change; armour hides what it covers ----
-  let appearance = null, baseScale = 1, ghostT = 0; const bodyBoxes = {}, bodyKeys = {};
-  function buildBodyGroup(grp2) {
-    for (const g of bodyBoxes[grp2] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
-    const list = bodyBoxes[grp2] = [];
-    buildBody(grp2, { m: mats, mesh, at: (bone, part) => { const g = new THREE.Group(); g.userData.body = part; BONES[bone].add(g); list.push(g); return g; } }, appearance);
+  // ---- the body under the armour: the MakeHuman mesh (human.js) skinned to the bones, one mesh per body part so armour
+  // can hide what it covers, plus the head details and loincloth (body.js); rebuilt when the settings they use change ----
+  let appearance = null, baseScale = 1, ghostT = 0, detailT = 0, lastSkinT = -1e9, skin = null, shX = 0.2, lastH = null; const bodyBoxes = {}; let bodyKeys = {};
+  const KDIM = { hipX: 0.12, hipY: HIP_H, thigh: THIGH, shin: SHIN, shY: HIP_H + 0.47, upArm: 0.32, wrist: 0.275, headY: HIP_H + 0.6, headS: HEAD_S };
+  const skinKey = p => JSON.stringify([p.type, p.build, p.muscle, p.shoulders, p.waist, p.hips, p.neck, p.face, p.under, p.top]);
+  function buildSkin() {
+    const Hd = humanData(), H = buildHuman(appearance, KDIM), NB = Hd.NB; shX = H.shX;
+    if (!skin) {
+      const tri = new Uint16Array(Hd.Q * 6);
+      for (let q = 0; q < Hd.Q; q++) { const a = Hd.quads[q * 4], b = Hd.quads[q * 4 + 1], c = Hd.quads[q * 4 + 2], d = Hd.quads[q * 4 + 3]; tri.set([a, b, c, a, c, d], q * 6); }
+      const sIdx = new THREE.BufferAttribute(Uint16Array.from(Hd.skinIdx), 4), sW = new THREE.BufferAttribute(Hd.skinW, 4, true), triA = new THREE.BufferAttribute(tri, 1);
+      const layer = (colour) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NB * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(NB * 3), 3));
+        if (colour) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NB * 3).fill(1), 3)); g.setAttribute('skinIndex', sIdx); g.setAttribute('skinWeight', sW); g.setIndex(triA); return g; };
+      const skeleton = new THREE.Skeleton(Hd.bones.map(n => BONES[n]), Hd.bones.map(() => new THREE.Matrix4()));
+      const nb = Array.from({ length: NB }, () => new Set()); for (let q = 0; q < Hd.Q; q++) for (let k = 0; k < 4; k++) { const a = Hd.quads[q * 4 + k], b = Hd.quads[q * 4 + (k + 1) % 4]; nb[a].add(b); nb[b].add(a); }   // quad edges
+      const adj0 = new Uint32Array(NB + 1); nb.forEach((s2, i) => { adj0[i + 1] = adj0[i] + s2.size; }); const adj = new Uint16Array(adj0[NB]); nb.forEach((s2, i) => adj.set([...s2], adj0[i]));
+      skin = { tri, adj0, adj, skeleton, layers: { skin: layer(true), cloth: layer(false), trim: layer(false) }, meshes: [] };
+      mats.skin.vertexColors = true;   // lips tinted per vertex
+      for (const [ln, g] of Object.entries(skin.layers)) PARTS.forEach((part, p) => {
+        const quads = []; for (let q = 0; q < Hd.Q; q++) if (H.qPart[q] === p) quads.push(q);
+        if (!quads.length) return;
+        const pg = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) pg.setAttribute(k, g.attributes[k]);
+        pg.setIndex(new THREE.BufferAttribute(new Uint16Array(quads.length * 6), 1));
+        const sm = new THREE.SkinnedMesh(pg, ln === 'skin' ? mats.skin : mats.under); sm.bind(skeleton, new THREE.Matrix4());
+        sm.frustumCulled = false; sm.castShadow = ln === 'skin'; sm.receiveShadow = true; Object.assign(sm.userData, { body: part, quads, layer: ln }); body.add(sm); skin.meshes.push(sm);
+      });
+      bodyBoxes.skin = skin.meshes;
+    }
+    const L = skin.layers, sp = L.skin.attributes.position, sn = L.skin.attributes.normal, col = L.skin.attributes.color.array;
+    sp.array.set(H.pos); sp.needsUpdate = true; L.skin.computeVertexNormals();
+    for (let i = 0; i < NB; i++) { const k = H.lip[i]; col[i * 3] = 1 - 0.16 * k; col[i * 3 + 1] = 1 - 0.38 * k; col[i * 3 + 2] = 1 - 0.4 * k; }
+    L.skin.attributes.color.needsUpdate = true;
+    // cloth shells: lifted off the skin inside, sunk under it outside (the edge is where the two meet)
+    for (const [ln, sd, base, thick] of [['cloth', H.cloth, 0.0022, 0.0022], ['trim', H.trim, 0.003, 0.0035]]) {
+      const p = L[ln].attributes.position, a = p.array;
+      for (let i = 0; i < NB; i++) { const d = sd[i], off = d >= 0 ? Math.min(d * 0.6, base) + thick * Math.min(1, d / 0.004) : Math.max(d * 0.6, -0.004);
+        for (let k = 0; k < 3; k++) a[i * 3 + k] = H.pos[i * 3 + k] + sn.array[i * 3 + k] * off; }
+      for (let i = 0; i < NB; i++) {   // edge vertices slide along the skin to the hem line (between them and their deepest covered neighbour)
+        if (sd[i] > 0) continue; let bj = -1, bd = 0; for (let e = skin.adj0[i]; e < skin.adj0[i + 1]; e++) { const j = skin.adj[e]; if (sd[j] > bd) { bd = sd[j]; bj = j; } }
+        if (bj < 0) continue; const t = sd[i] / (sd[i] - bd);
+        for (let k = 0; k < 3; k++) a[i * 3 + k] = H.pos[i * 3 + k] + (H.pos[bj * 3 + k] - H.pos[i * 3 + k]) * t - sn.array[i * 3 + k] * 0.0005;
+      }
+      p.needsUpdate = true; L[ln].computeVertexNormals();
+    }
+    for (const sm of skin.meshes) {   // the part's quads (cloth layers: only those it covers)
+      const { quads, layer } = sm.userData, sd = layer === 'cloth' ? H.cloth : layer === 'trim' ? H.trim : null, ix = sm.geometry.index, arr = ix.array; let n = 0;
+      for (const q of quads) { if (sd && !(sd[Hd.quads[q * 4]] > 0 || sd[Hd.quads[q * 4 + 1]] > 0 || sd[Hd.quads[q * 4 + 2]] > 0 || sd[Hd.quads[q * 4 + 3]] > 0)) continue; arr.set(skin.tri.subarray(q * 6, q * 6 + 6), n); n += 6; }
+      ix.needsUpdate = true; sm.geometry.setDrawRange(0, n); sm.userData.empty = !n;
+      if (layer !== 'skin') sm.material = layer === 'trim' || appearance.under === 'loin' ? mats.underDark : mats.under;
+    }
+    Hd.bones.forEach((n, k) => { const r = H.rest[n]; skin.skeleton.boneInverses[k].makeTranslation(-r[0], -r[1], -r[2]); });
+    return H;
+  }
+  function buildDetails(H) {
+    for (const g of bodyBoxes.head || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
+    const list = bodyBoxes.head = [], c = { m: mats, mesh, at: (bone, part) => { const g = new THREE.Group(); g.userData.body = part; BONES[bone].add(g); list.push(g); return g; } };
+    buildHead(c, appearance, H.HM); buildFlaps(c, appearance, H.flapZ);
     for (const g of list) compact(g);
   }
   // fit: bare shoulders sit where the body's are; a cuirass needs the armour's own (wider) shoulder line
   function fitBody() {
     if (!appearance) return;
-    const sx = look.body && look.body !== 'none' ? 0.33 : bodyDims(appearance).shX; arms[0].sh.position.x = -sx; arms[1].sh.position.x = sx;
+    const sx = look.body && look.body !== 'none' ? 0.33 : shX; arms[0].sh.position.x = -sx; arms[1].sh.position.x = sx;
     const hid = new Set(); for (const s of Object.keys(COVERS)) { const v = look[s]; if (!v || v === 'none') continue; const V = SLOTS[s].variants[v]; for (const p of (V && V.covers) || COVERS[s]) hid.add(p); }
-    for (const list of Object.values(bodyBoxes)) for (const g of list) g.visible = !hid.has(g.userData.body);
+    for (const list of Object.values(bodyBoxes)) for (const g of list) g.visible = !hid.has(g.userData.body) && !g.userData.empty;
     neckMesh.visible = !!look.head && look.head !== 'none';
   }
   function applyScale() { root.scale.setScalar(baseScale * (appearance ? appearance.height * BODY_TYPES[appearance.type].height : 1)); }
   function setAppearance(ap) {
     appearance = normAppearance(ap); let built = false;
-    for (const g of BODY_GROUPS) { const k = groupKey(g, appearance); if (k !== bodyKeys[g]) { bodyKeys[g] = k; buildBodyGroup(g); built = true; } }
+    if (humanData()) {
+      const kS = skinKey(appearance), kH = JSON.stringify([kS, appearance.hair, appearance.beard, appearance.brows, appearance.marks]);
+      const now = performance.now(), rapid = now - lastSkinT < 250;
+      if (kS !== bodyKeys.skin) { bodyKeys.skin = kS; const first = !skin; lastH = buildSkin(); lastSkinT = now; built = built || first; }
+      if (kH !== bodyKeys.head) {   // while a slider is dragged the hair and beard catch up a moment later
+        bodyKeys.head = kH; clearTimeout(detailT);
+        if (rapid) detailT = setTimeout(() => { buildDetails(lastH); fitBody(); addTwins(); refreshFlaps(); clearTimeout(ghostT); ghostT = setTimeout(rebuildGhosts, 300); }, 160);
+        else { buildDetails(lastH); built = true; }
+      }
+    }
     applyBodyColours(mats, appearance); head.scale.setScalar(HEAD_S * (1 + 0.06 * appearance.headSize)); applyScale(); fitBody();
     if (built) { addTwins(); refreshFlaps(); clearTimeout(ghostT); ghostT = setTimeout(rebuildGhosts, 300); }   // afterimages lag a moment behind slider drags
     return normAppearance(appearance);
   }
+  // the body mesh streams in after start-up (assets/human); until then only the armour shows
+  loadHuman().then(() => { bodyKeys = {}; if (appearance) setAppearance(appearance); }).catch(e => console.warn('human body failed to load', e));
   function equip(nl = {}) {
     let built = false;
     for (const k of SLOT_KEYS) { const want = nl[k] || look[k] || DEFAULT_LOOK[k]; if (want !== look[k] || !slotBoxes[k]) { look[k] = want; buildSlot(k, want); built = true; } }

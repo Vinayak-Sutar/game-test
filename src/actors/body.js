@@ -1,22 +1,21 @@
-// Base body for the character creator: skin, face, eyes, hair, beard, markings and underclothes, all built in code on
-// the Knight's bones (no textures, no imported models). Armour slots hide the body parts they cover (knight.js), so
-// taking a piece off shows what is underneath. An appearance is plain JSON, saved per character (ui/roster.js).
+// The character creator's options and the details built on the base body. The body itself is the realistic MakeHuman
+// mesh (human.js, skinned in knight.js); here are the options, the materials, and the eyes, brows, hair, beard,
+// markings and loincloth built in code. Armour slots hide the body parts they cover (knight.js), so taking a piece off
+// shows what is underneath. An appearance is plain JSON, saved per character (ui/roster.js).
 // Units are metres in each bone's own frame (the Knight faces +z, his left is +x).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const G = (dx, dy, rx, ry) => Math.exp(-(dx * dx) / (rx * rx) - (dy * dy) / (ry * ry));
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const T = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz))); return g; };
 const smerge = list => mergeGeometries(list.map(g => (g.index ? g.toNonIndexed() : g)), false);
 
 // ---------------------------------------------------------------- options
 export const BODY_TYPES = {
-  a: { name: 'Type A', sh: 0.285, chest: 0.198, waist: 0.156, hip: 0.165, pec: 0.017, bust: 0, girth: 1, leg: 1, height: 1, jaw: 0.15, brow: 0.3, neck: 1, apple: 1 },
-  b: { name: 'Type B', sh: 0.262, chest: 0.172, waist: 0.128, hip: 0.182, pec: 0.005, bust: 0.034, girth: 0.86, leg: 0.95, height: 0.955, jaw: -0.3, brow: -0.45, neck: 0.84, apple: 0 },
+  a: { name: 'Type A', height: 1 },
+  b: { name: 'Type B', height: 0.955 },
 };
 // [key, label, min, max, step]; sliders without numbers run -1…1
 export const BODY_SLIDERS = [['height', 'Height', 0.92, 1.08, 0.005], ['build', 'Build (lean ↔ heavy)'], ['muscle', 'Muscle', 0, 1, 0.02], ['shoulders', 'Shoulders'],
@@ -101,30 +100,6 @@ export function applyBodyColours(m, ap) {
 }
 
 // ---------------------------------------------------------------- geometry helpers
-const cr = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
-// A smooth tube through cross-section keys [y, halfWidth, frontDepth (+z), backDepth (-z), cx, cz], Catmull-Rom
-// interpolated (`div` rings per key). bump(a, y, x, z) pushes the surface outward (a: angle round the ring, 0 = front).
-// grow thickens it (clothes over skin); y0…y1 keeps just a band of it. The seam runs down the back.
-function loft(keys0, { seg = 32, div = 4, grow = 0, y0 = -Infinity, y1 = Infinity, bump = null, caps = true } = {}) {
-  const K = keys0.map(k => [k[0], k[1], k[2], k[3], k[4] || 0, k[5] || 0]), R = [];
-  for (let i = 0; i < K.length - 1; i++) for (let s = 0; s < div; s++) R.push(K[0].map((_, j) => cr(K[Math.max(0, i - 1)][j], K[i][j], K[i + 1][j], K[Math.min(K.length - 1, i + 2)][j], s / div)));
-  R.push(K[K.length - 1]);
-  const lo = Math.min(y0, y1), hi = Math.max(y0, y1), rings = R.filter(r => r[0] >= lo - 1e-6 && r[0] <= hi + 1e-6), n = rings.length;
-  const pos = [], uv = [], idx = [], P = (i) => V(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-  const tri = (a, b, c, d) => { const A = P(a), n2 = P(b).sub(A).cross(P(c).sub(A)); if (n2.dot(d) < 0) idx.push(a, c, b); else idx.push(a, b, c); };
-  for (let i = 0; i < n; i++) { const [y, w0, f0, b0, cx, cz] = rings[i], w = w0 + grow, f = f0 + grow, b = b0 + grow;
-    for (let j = 0; j <= seg; j++) { const a = Math.PI + j / seg * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), d = c >= 0 ? f : b; let x = w * s, z = d * c;
-      if (bump) { const nx = s / w, nz = c / d, nl = Math.hypot(nx, nz) || 1, k = bump(a, y, x, z); x += nx / nl * k; z += nz / nl * k; }
-      pos.push(cx + x, y, cz + z); uv.push(j / seg, i / Math.max(1, n - 1)); } }
-  for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1, out = P(a).sub(V(rings[i][4], rings[i][0], rings[i][5])); out.y = 0;
-    tri(a, b, a + 1, out); tri(b, b + 1, a + 1, out); }
-  if (caps) for (const [ri, nb] of [[0, 1], [n - 1, n - 2]]) { const r = rings[ri], ci = pos.length / 3; pos.push(r[4], r[0], r[5]); uv.push(0.5, ri ? 1 : 0);
-    const d = V(0, Math.sign(r[0] - rings[nb][0]) || 1, 0); for (let j = 0; j < seg; j++) tri(ci, ri * (seg + 1) + j, ri * (seg + 1) + j + 1, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  g.computeVertexNormals();
-  const nr = g.attributes.normal; for (let i = 0; i < n; i++) { const a = i * (seg + 1), b = a + seg; const x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = Math.hypot(x, y, z) || 1; nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l); }
-  return g;
-}
 // a tube along points whose radius tapers from r0 to r1 (brows, scars, a pointed beard)
 function taper(points, r0, r1, seg = 16, radial = 8) {
   const curve = new THREE.CatmullRomCurve3(points), g = new THREE.TubeGeometry(curve, seg, 1, radial, false), pos = g.attributes.position, n = g.attributes.normal;
@@ -138,8 +113,11 @@ function fixSphere(g, W, H) {
   for (let iy = 0; iy <= H; iy++) acc(iy === 0 || iy === H ? Array.from({ length: row }, (_, k) => iy * row + k) : [iy * row, iy * row + W]);
 }
 
-// ---------------------------------------------------------------- the head
-const HC = 0.165, HW = 64, HH = 48;   // head centre above the head bone (the base of the neck); sphere resolution
+// ---------------------------------------------------------------- the head details
+// The skin itself is the MakeHuman mesh (human.js); here: eyes, brows, hair, beard and markings, in the head bone's
+// frame. HM = head landmarks from human.js: C (head centre), RX/RY/RZ (rough radii), rad(dir) (skin distance from the
+// centre per direction), zAt(x, y) (skin depth seen from the front), eyes, eyeR, mouthY, mouthW, noseY — all relative to C.
+const HW = 64, HH = 48;   // shell sphere resolution
 const HAIRLINE = [[0, 0.56], [0.35, 0.53], [0.62, 0.4], [0.9, 0.3], [1.25, 0.18], [1.7, 0.1], [2.15, -0.22], [2.6, -0.5], [3.15, -0.58]];
 const tab = (t, x) => { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x <= t[i][0]) return lerp(t[i - 1][1], t[i][1], (x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])); return t[t.length - 1][1]; };
 const HAIR_DEF = {
@@ -150,93 +128,74 @@ const HAIR_DEF = {
 const BEARD_DEF = { stubble: { mat: 'stubble', off: 0.0013 }, short: { off: 0.0055 }, full: { off: 0.008, chin: 0.018 }, goatee: { off: 0.006, goatee: true },
   moustache: { off: 0.005, stache: true }, long: { off: 0.008, chin: 0.016, point: true } };
 
-function headFns(ap) {
-  const F = ap.face, TY = BODY_TYPES[ap.type];
-  const RX = 0.084 * (1 + 0.055 * F.faceW), RY = 0.127 * (1 + 0.045 * F.faceL), RZ = 0.106;
-  const jawK = 0.3 - 0.1 * (F.jaw + TY.jaw), eyeX = 0.031 + 0.0045 * F.eyeGap, browK = F.brow + TY.brow;
-  // unit sphere point → head surface (metres, relative to the head centre)
-  function P(u, v, w, o) {
-    let x = u * RX, y = v * RY, z = w * RZ;
-    const low = sm(0.1, -1, v), fr = sm(-0.3, 0.5, w), bk = sm(0.1, -0.9, w);
-    x *= 1 - low * jawK * (0.35 + 0.65 * fr);                       // the lower face narrows to the jaw
-    z *= 1 - 0.4 * low * bk;                                           // the skull curves in under the back into the neck
-    if (w < 0) z *= 1 + 0.07 * sm(-0.5, 0.6, v);                      // fuller back of the skull
-    if (v > 0.25 && w > 0) z -= 0.012 * sm(0.25, 1, v) * w;          // the forehead slopes back
-    const ff = sm(0.2, 0.7, w), ax = Math.abs(x), sx = Math.sign(x) || 1;
-    z += ff * Math.max(0.0005, 0.004 + 0.0045 * browK) * G(ax - 0.03, y - 0.026, 0.038, 0.011);   // brow ridge
-    z -= ff * 0.0105 * G(ax - eyeX, y - 0.002, 0.021, 0.013);                                       // eye sockets
-    const cb = (0.0035 + 0.0035 * F.cheek) * G(ax - 0.056, y + 0.024, 0.026, 0.016) * sm(-0.1, 0.5, w); x += sx * cb; z += cb * 0.5;   // cheekbones
-    z += ff * 0.0065 * G(x, y + 0.072, 0.03, 0.026);                                                // round the mouth
-    z += ff * (0.005 + 0.005 * F.chin) * G(x, y + 0.112, 0.021 + 0.005 * F.jaw, 0.017);            // chin
-    y -= 0.008 * F.chin * sm(-0.55, -0.95, v) * fr;
-    x -= sx * 0.0025 * G(ax - 0.078, y - 0.035, 0.02, 0.025);                                     // temples
-    return o.set(x, y, z);
+function headFns(HM) {
+  const { RX, RY, RZ, C } = HM;
+  if (!HM.skinR) {   // where each shell-sphere direction leaves the skin (rays from the centre; misses filled from neighbours)
+    const U = Float32Array.from(new THREE.SphereGeometry(1, HW, HH, -Math.PI / 2).attributes.position.array), n = U.length / 3, R = new Float32Array(n), d = V(0, 0, 0), row = HW + 1;
+    for (let i = 0; i < n; i++) { d.set(U[i * 3] * RX, U[i * 3 + 1] * RY, U[i * 3 + 2] * RZ).normalize(); R[i] = HM.ray(d.x, d.y, d.z); }
+    for (let it = 0; it < 200; it++) { let miss = 0; const R2 = R.slice();
+      for (let i = 0; i < n; i++) { if (R[i] >= 0) continue; const ix = i % row, iy = (i / row) | 0; let s2 = 0, c = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const y = iy + dy; if (y < 0 || y > HH) continue; const j = y * row + (((ix + dx) % HW) + HW) % HW; if (R[j] >= 0) { s2 += R[j]; c++; } }
+        if (c) R2[i] = s2 / c; else miss++; }
+      R.set(R2); for (let y = 0; y <= HH; y++) R[y * row + HW] = R[y * row]; if (!miss) break; }
+    HM.skinR = { U, R };
   }
+  // shell-sphere vertex i → the skin (metres, relative to the head centre)
+  function P(i, o) { const { U, R } = HM.skinR; return o.set(U[i * 3] * RX, U[i * 3 + 1] * RY, U[i * 3 + 2] * RZ).normalize().multiplyScalar(R[i] > 0 ? R[i] : (RX + RY + RZ) / 3); }
   // A shell over the head: depth(u, v, w, p) is a signed distance into the covered area (metres, < 0 outside), thick(d, …)
   // its extra thickness. Near the edge the shell dips under the skin in proportion to the distance, so its edge is where it
   // meets the skin (a clean line, not the stair-step of whole triangles). base = the lift over the skin inside.
   function shell(depth, thick, base = 0.0016, extra) {
     const g = new THREE.SphereGeometry(1, HW, HH, -Math.PI / 2), p = g.attributes.position, U = Float32Array.from(p.array), o = V(0, 0, 0), q = V(0, 0, 0), D = depth ? new Float32Array(p.count) : null;
-    for (let i = 0; i < p.count; i++) { const u = U[i * 3], v = U[i * 3 + 1], w = U[i * 3 + 2]; P(u, v, w, o);
+    for (let i = 0; i < p.count; i++) { const u = U[i * 3], v = U[i * 3 + 1], w = U[i * 3 + 2]; P(i, o);
       if (D) { const d = D[i] = depth(u, v, w, o), off = d >= 0 ? Math.min(d * 0.6, base) + (thick ? thick(d, u, v, w, o) : 0) : Math.max(d * 0.6, -0.004);
-        q.set(u / RX, v / RY, w / RZ).normalize(); o.addScaledVector(q, off); if (extra) extra(u, v, w, o, d); }
-      p.setXYZ(i, o.x, o.y + HC, o.z); }
-    if (D) { const ix = g.index.array, out = []; for (let t = 0; t < ix.length; t += 3) if (D[ix[t]] > 0 || D[ix[t + 1]] > 0 || D[ix[t + 2]] > 0) out.push(ix[t], ix[t + 1], ix[t + 2]); g.setIndex(out); }
+        q.copy(o).normalize().lerp(q.set(u / RX, v / RY, w / RZ).normalize(), 0.5).normalize(); o.addScaledVector(q, off); if (extra) extra(u, v, w, o, d); }
+      p.setXYZ(i, o.x + C.x, o.y + C.y, o.z + C.z); }
+    if (D) {
+      // edge vertices slide to where the covered area ends (between them and their deepest covered neighbour), just under
+      // the skin: the edge follows the true outline instead of the shell's triangles
+      const row = HW + 1;
+      for (let i = 0; i < p.count; i++) {
+        if (D[i] > 0) continue; const ix = i % row, iy = (i / row) | 0; let bj = -1, bd = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const y = iy + dy; if (y < 0 || y > HH) continue; const j = y * row + (((ix + dx) % HW) + HW) % HW; if (D[j] > bd) { bd = D[j]; bj = j; } }
+        if (bj < 0) continue;
+        const t = D[i] / (D[i] - bd); q.set(lerp(U[i * 3], U[bj * 3], t), lerp(U[i * 3 + 1], U[bj * 3 + 1], t), lerp(U[i * 3 + 2], U[bj * 3 + 2], t)).normalize();
+        const u = q.x, v = q.y, w = q.z; o.set(u * RX, v * RY, w * RZ).normalize(); const r = HM.ray(o.x, o.y, o.z), R = HM.skinR.R;
+        o.multiplyScalar(r > 0 ? r : lerp(R[i], R[bj], t)); q.set(u / RX, v / RY, w / RZ).normalize(); o.addScaledVector(q, -0.0006); p.setXYZ(i, o.x + C.x, o.y + C.y, o.z + C.z);
+      }
+      const ix = g.index.array, out = []; for (let t = 0; t < ix.length; t += 3) if (D[ix[t]] > 0 || D[ix[t + 1]] > 0 || D[ix[t + 2]] > 0) out.push(ix[t], ix[t + 1], ix[t + 2]); g.setIndex(out);
+    }
     g.computeVertexNormals(); fixSphere(g, HW, HH); return g;
   }
-  return { P, shell, RX, RY, RZ, eyeX, F, TY };
+  return { P, shell };
 }
 
-function buildHead(c, ap, D) {
-  const m = c.m, box = c.at('head', 'head'), H = headFns(ap), F = ap.face, mesh = (g, mat) => c.mesh(g, mat, box);
-  const skull = H.shell(null); mesh(skull, m.skin);
-  const ray = new THREE.Raycaster(), probe = new THREE.Mesh(skull, new THREE.MeshBasicMaterial()), dn = V(0, 0, -1);
-  const zAt = (x, y) => { ray.set(V(x, y + HC, 0.4), dn); const h = ray.intersectObject(probe, false)[0]; return h ? h.point.z : 0.09; };
-  // neck (with an Adam's apple on type A)
-  const nk = D.nk, apple = H.TY.apple;
-  mesh(loft([[-0.08, 0.085 * nk, 0.066 * nk, 0.075 * nk, 0, -0.008], [-0.02, 0.064 * nk, 0.056 * nk, 0.062 * nk, 0, -0.01], [0.04, 0.056 * nk, 0.052 * nk, 0.056 * nk, 0, -0.012], [0.12, 0.054 * nk, 0.05 * nk, 0.055 * nk, 0, -0.018], [0.17, 0.05 * nk, 0.045 * nk, 0.05 * nk, 0, -0.026]],
-    { seg: 24, div: 3, bump: (a, y) => apple * 0.006 * G(Math.sin(a) * 3, y - 0.085, 0.5, 0.014) * Math.max(0, Math.cos(a)) }), m.skin);
-  const hd = HAIR_DEF[ap.hair];
-  // ears (long hair covers them)
-  if (!(hd && hd.ears)) { const ek = 1 + 0.2 * F.ears;
-    mesh(smerge([-1, 1].flatMap(sd => [T(new THREE.SphereGeometry(1, 16, 12), sd * (H.RX + 0.003), HC - 0.006, -0.01, 0, -sd * 0.4, sd * 0.12, 0.011, 0.029 * ek, 0.019 * ek),
-      T(new THREE.SphereGeometry(1, 10, 8), sd * (H.RX + 0.006), HC - 0.028 * ek, -0.006, 0, -sd * 0.4, 0, 0.008, 0.01, 0.011)])), m.skin); }
-  // eyes: ball, iris and pupil caps, lids, a dark lash line
-  const er = 0.0118 * (1 + 0.1 * F.eyeSize), tilt = 0.14 * F.eyeTilt;
-  for (const sd of [-1, 1]) {
-    const ex = sd * H.eyeX, zs = zAt(ex, 0.002), eg = new THREE.Group(); eg.position.set(ex, HC + 0.002, zs - er * 0.42); eg.rotation.z = sd * tilt; box.add(eg);
-    c.mesh(new THREE.SphereGeometry(er, 20, 14), m.eyeW, eg);
-    c.mesh(T(new THREE.SphereGeometry(er * 1.004, 20, 6, 0, Math.PI * 2, 0, 0.6), 0, 0, 0, Math.PI / 2), m.iris, eg);
-    c.mesh(T(new THREE.SphereGeometry(er * 1.008, 14, 4, 0, Math.PI * 2, 0, 0.26), 0, 0, 0, Math.PI / 2), m.pupil, eg);
-    const up = new THREE.Group(), lo = new THREE.Group(); up.rotation.x = 0.4; lo.rotation.x = -0.3; eg.add(up, lo);
-    c.mesh(new THREE.SphereGeometry(er * 1.1, 22, 10, 0, Math.PI * 2, 0, 0.88), m.skin, up);
-    c.mesh(new THREE.SphereGeometry(er * 1.08, 22, 8, 0, Math.PI * 2, Math.PI - 0.9, 0.9), m.skin, lo);
-    const lash = []; for (let k = 0; k <= 10; k++) { const ph = Math.PI / 2 - 1.25 + k / 10 * 2.5, th = 0.88, r = er * 1.11; lash.push(V(-r * Math.cos(ph) * Math.sin(th), r * Math.cos(th), r * Math.sin(ph) * Math.sin(th))); }
-    c.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lash), 16, 0.0011, 5), m.pupil, up);
-  }
-  // brows
-  const bt = 0.0026 + 0.0036 * ap.brows;
-  mesh(smerge([-1, 1].map(sd => taper([[0.012, 0.025], [0.027, 0.031], [0.044, 0.031], [0.058, 0.022]].map(([x, y]) => V(sd * x, y + HC, zAt(sd * x, y) + bt * 0.5)), bt, bt * 0.45, 14, 6))), m.hair);
-  // nose: bridge, tip, wings, nostrils
-  const nw = 1 + 0.18 * F.noseW, tipY = -0.043 - 0.007 * F.noseLen, proj = 0.02 + 0.005 * F.noseLen, zt = zAt(0, tipY);
-  mesh(smerge([taper([V(0, 0.016 + HC, zAt(0, 0.016) - 0.001), V(0, -0.006 + HC, zAt(0, -0.006) + 0.007 + 0.0035 * F.noseBridge), V(0, tipY + 0.01 + HC, zAt(0, tipY + 0.01) + proj * 0.82)], 0.0042 * nw, 0.0075 * nw, 12, 10),
-    T(new THREE.SphereGeometry(0.0085 * nw, 16, 12), 0, tipY + 0.005 + HC, zt + proj - 0.007, 0, 0, 0, 1, 0.95, 0.9),
-    ...[-1, 1].map(sd => T(new THREE.SphereGeometry(0.0062 * nw, 14, 10), sd * 0.0102 * nw, tipY + 0.002 + HC, zt + 0.004, 0, 0, 0, 1, 0.75, 1.15))]), m.skin);
-  mesh(smerge([-1, 1].map(sd => T(new THREE.SphereGeometry(0.0028, 8, 6), sd * 0.0052 * nw, tipY - 0.0035 + HC, zt + proj * 0.62, 0, 0, 0, 1.3, 0.6, 1))), m.mouth);
-  // mouth: lips bent round the face, a dark line between
-  const my = -0.074, mw = 0.021 * (1 + 0.16 * F.mouthW), lk = 1 + 0.35 * F.lips, zm = zAt(0, my), bend = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - p.getX(i) ** 2 * 7.5); g.computeVertexNormals(); return g; };
-  mesh(bend(smerge([T(new THREE.SphereGeometry(1, 24, 12), 0, my + 0.0038 * lk + HC, zm - 0.0025, 0, 0, 0, mw, 0.0042 * lk, 0.0065), T(new THREE.SphereGeometry(1, 24, 12), 0, my - 0.0048 * lk + HC, zm - 0.003, 0, 0, 0, mw * 0.9, 0.005 * lk, 0.007)])), m.lip);
-  mesh(bend(new THREE.BoxGeometry(mw * 1.75, 0.0012, 0.006, 8, 1, 1).translate(0, my + HC, zm - 0.0005)), m.mouth);
+// c = { at(bone, part) → container, mesh(geo, mat, parent, x, y, z), m: materials }
+export function buildHead(c, ap, HM) {
+  const m = c.m, box = c.at('head', 'head'), H = headFns(HM), C = HM.C, mesh = (g, mat) => c.mesh(g, mat, box), zAt = HM.zAt;
+  const at = (x, y, z) => V(x + C.x, y + C.y, z + C.z), aOf = (u, w) => Math.abs(Math.atan2(u, w));
+  // eyes: ball with iris and pupil caps, set in the skin's sockets
+  const er = HM.eyeR, tilt = 0.1 * ap.face.eyeTilt;
+  HM.eyes.forEach((e, k) => { const sd = k ? 1 : -1, eg = new THREE.Group(); eg.position.copy(at(e.x, e.y, e.z)); eg.rotation.set(0.04, sd * 0.06, sd * tilt); box.add(eg);
+    c.mesh(new THREE.SphereGeometry(er, 24, 16), m.eyeW, eg);
+    c.mesh(T(new THREE.SphereGeometry(er * 1.004, 24, 6, 0, Math.PI * 2, 0, 0.4), 0, 0, 0, Math.PI / 2), m.iris, eg);
+    c.mesh(T(new THREE.SphereGeometry(er * 1.008, 16, 4, 0, Math.PI * 2, 0, 0.17), 0, 0, 0, Math.PI / 2), m.pupil, eg); });
+  const ex = Math.abs(HM.eyes[1].x), ey = HM.eyes[1].y, eu = er * 0.95;
+  // brows along the brow ridge
+  const bt = 0.0022 + 0.003 * ap.brows;
+  mesh(smerge([-1, 1].map(sd => taper([[-1.25, 1.55], [-0.2, 1.85], [0.95, 1.8], [1.75, 1.2]].map(([x, y]) => { const px = sd * (ex + x * eu), py = ey + y * eu; return at(px, py, zAt(px, py) + bt * 0.35); }), bt, bt * 0.45, 14, 6))), m.hair);
+  const my = HM.mouthY, mw = HM.mouthW, tipY = HM.noseY;
   // markings
-  const mk = ap.marks, aOf = (u, w) => Math.abs(Math.atan2(u, w));
-  if (mk === 'scarEye') mesh(smerge([[[0.019, 0.056], [0.026, 0.04], [0.031, 0.024]], [[0.04, -0.016], [0.047, -0.032], [0.055, -0.05]]].map(seg => taper(seg.map(([x, y]) => V(x, y + HC, zAt(x, y) + 0.0008)), 0.0024, 0.0014, 10, 6))), m.scar);
-  if (mk === 'scarCheek') mesh(taper([[-0.034, -0.018], [-0.048, -0.034], [-0.058, -0.058], [-0.054, -0.086]].map(([x, y]) => V(x, y + HC, zAt(x, y) + 0.0008)), 0.0026, 0.0014, 14, 6), m.scar);
+  const mk = ap.marks;
+  if (mk === 'scarEye') mesh(smerge([[[ex - 0.012, ey + 0.05], [ex - 0.005, ey + 0.034], [ex, ey + 0.02]], [[ex + 0.009, ey - 0.02], [ex + 0.016, ey - 0.036], [ex + 0.024, ey - 0.054]]].map(seg => taper(seg.map(([x, y]) => at(x, y, zAt(x, y) + 0.0008)), 0.0024, 0.0014, 10, 6))), m.scar);
+  if (mk === 'scarCheek') mesh(taper([[-ex - 0.003, ey - 0.02], [-ex - 0.017, ey - 0.036], [-ex - 0.027, ey - 0.06], [-ex - 0.023, ey - 0.088]].map(([x, y]) => at(x, y, zAt(x, y) + 0.0008)), 0.0026, 0.0014, 14, 6), m.scar);
   const mn = (...a) => Math.min(...a), mx = (...a) => Math.max(...a), side = (u, w, lim) => (lim - aOf(u, w)) * 0.05;   // signed-distance helpers
-  const paint = { band: (u, v, w, p) => mn(0.016 - Math.abs(p.y - 0.004), side(u, w, 1.65)),
-    stripes: (u, v, w, p) => mn((w - 0.3) * 0.05, mx(mn(0.005 - Math.abs(Math.abs(p.x) - H.eyeX), -0.008 - p.y, p.y + 0.07), mn(0.0045 - Math.abs(p.x), p.y - 0.032, 0.1 - p.y))),
+  const paint = { band: (u, v, w, p) => mn(0.016 - Math.abs(p.y - ey - 0.002), side(u, w, 1.65)),
+    stripes: (u, v, w, p) => mn((w - 0.3) * 0.05, mx(mn(0.005 - Math.abs(Math.abs(p.x) - ex), ey - 0.01 - p.y, p.y - ey + 0.072), mn(0.0045 - Math.abs(p.x), p.y - ey - 0.03, ey + 0.098 - p.y))),
     halfmask: (u, v, w, p) => mn(tipY + 0.004 - p.y, side(u, w, 1.7)) }[mk];
-  if (paint) mesh(H.shell(paint, null, 0.0008), m.paint);
+  if (paint) mesh(H.shell(paint, null, 0.0009), m.paint);
   // hair
+  const hd = HAIR_DEF[ap.hair];
   if (hd) {
     const hl = (u, v, w) => { const a = aOf(u, w); let h = tab(HAIRLINE, a); if (hd.nape) h = lerp(h, hd.nape, sm(2.2, 3.1, a)); if (hd.ears) h = lerp(h, hd.ears, sm(1.15, 1.45, a) * (1 - sm(2.3, 2.9, a))); return h; };
     const hd0 = (u, v, w) => (v - hl(u, v, w)) * 0.127;   // metres above the hairline
@@ -245,109 +204,42 @@ function buildHead(c, ap, D) {
     if (hd.crest) { mesh(H.shell((u, v, w) => mn(hd0(u, v, w), (Math.abs(u) - 0.2) * 0.1), null, 0.0018), m.stubble);
       mesh(H.shell((u, v, w) => mn(hd0(u, v, w) + 0.006, (0.24 - Math.abs(u)) * 0.1), (d, u, v) => 0.03 * sm(0.24, 0.05, Math.abs(u)) * sm(-0.3, 0.6, v)), m.hair); }
     else mesh(H.shell(hd0, hd.mat ? null : thick, hd.mat ? hd.off : 0.0016, extra), m[hd.mat || 'hair']);
-    if (hd.curtain) { const g = new THREE.CylinderGeometry(0.098, 0.165, 0.21, 28, 6, true, Math.PI - 1.7, 3.4), p = g.attributes.position;
+    const back = -HM.RZ, wide = HM.RX;
+    if (hd.curtain) { const g = new THREE.CylinderGeometry(wide * 1.12, wide * 1.85, 0.21, 28, 6, true, Math.PI - 1.7, 3.4), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < -0.095) p.setY(i, y + 0.014 * Math.sin(Math.atan2(p.getX(i), p.getZ(i)) * 9)); }
-      g.computeVertexNormals(); mesh(T(g, 0, HC - 0.115, -0.014), m.hair); }
-    if (hd.bun) mesh(smerge([T(new THREE.SphereGeometry(0.036, 18, 12), 0, HC + 0.104, -0.064, 0, 0, 0, 1, 0.9, 1), T(new THREE.TorusGeometry(0.026, 0.006, 6, 18), 0, HC + 0.084, -0.052, -0.9)]), m.hair);
-    if (hd.braid) mesh(smerge([...Array.from({ length: 7 }, (_, k) => { const t = k / 6; return T(new THREE.SphereGeometry(0.019 - t * 0.007, 12, 10), (k % 2 ? 1 : -1) * 0.003, HC - 0.085 - t * 0.23, -0.104 - t * 0.04, 0.15, 0, 0, 1, 1.4, 0.9); }),
-      T(new THREE.TorusGeometry(0.011, 0.004, 6, 14), 0, HC - 0.33, -0.146, Math.PI / 2)]), m.hair);
+      g.computeVertexNormals(); mesh(T(g, C.x, C.y - 0.115, C.z - 0.016), m.hair); }
+    if (hd.bun) mesh(smerge([T(new THREE.SphereGeometry(0.036, 18, 12), C.x, C.y + HM.RY * 0.8, C.z + back * 0.62, 0, 0, 0, 1, 0.9, 1), T(new THREE.TorusGeometry(0.026, 0.006, 6, 18), C.x, C.y + HM.RY * 0.64, C.z + back * 0.5, -0.9)]), m.hair);
+    if (hd.braid) mesh(smerge([...Array.from({ length: 7 }, (_, k) => { const t = k / 6; return T(new THREE.SphereGeometry(0.019 - t * 0.007, 12, 10), C.x + (k % 2 ? 1 : -1) * 0.003, C.y - 0.085 - t * 0.23, C.z + back * 0.98 - t * 0.04, 0.15, 0, 0, 1, 1.4, 0.9); }),
+      T(new THREE.TorusGeometry(0.011, 0.004, 6, 14), C.x, C.y - 0.33, C.z + back * 0.98 - 0.042, Math.PI / 2)]), m.hair);
   }
   // beard
   const bd = BEARD_DEF[ap.beard];
   if (bd) {
     const depth = (u, v, w, p) => {   // signed distance into the beard (metres)
       const a = aOf(u, w), ax = Math.abs(p.x), y = p.y;
-      const lips = (Math.hypot(ax / (mw + 0.004), (y - my) / 0.009) - 1) * 0.008;   // the lips stay clear
-      const stache = mn((w - 0.45) * 0.05, mw + 0.008 - ax, y - my, tipY - 0.003 - y);
+      const lips = (Math.hypot(ax / (mw + 0.004), (y - my) / 0.01) - 1) * 0.008;   // the lips stay clear
+      const stache = mn((w - 0.45) * 0.05, mw + 0.008 - ax, y - my, tipY - 0.006 - y);
       let r;
       if (bd.stache) r = mx(stache, mn((w - 0.45) * 0.05, ax - mw + 0.002, mw + 0.01 - ax, my + 0.004 - y, y - my + 0.03));
       else if (bd.goatee) r = mx(stache, mn((w - 0.2) * 0.05, mw + 0.006 - ax, my - y));
-      else { const cl = lerp(tipY - 0.004, 0.01, sm(0.02, 0.085, ax)), face = cl - y, sideB = 0.012 - 0.06 * sm(1.0, 1.75, a) - y;
+      else { const cl = lerp(tipY - 0.006, ey - 0.03, sm(0.02, 0.085, ax)), face = cl - y, sideB = ey - 0.02 - 0.06 * sm(1.0, 1.75, a) - y;
         r = mn(lerp(face, sideB, sm(0.8, 1.2, a)), side(u, w, 1.75), (0.14 - v) * 0.05); }   // below the cheek line (mouth corner → sideburn → under the jaw)
       return mn(r, lips);
     };
     mesh(H.shell(depth, bd.mat ? null : d => bd.off * sm(0, 0.012, d), bd.mat ? bd.off : 0.0014,
       bd.chin ? (u, v, w, o, d) => { if (d <= 0) return; const k = sm(-0.55, -0.98, v) * sm(-0.2, 0.6, w); o.y -= bd.chin * k; o.z += bd.chin * 0.4 * k; } : null), m[bd.mat || 'hair']);
-    if (bd.point) { const z0 = zAt(0, -0.11); mesh(taper([V(0, HC - 0.112, z0 - 0.004), V(0, HC - 0.16, z0 + 0.004), V(0, HC - 0.215, z0 + 0.014)], 0.026, 0.005, 14, 10), m.hair); }
+    if (bd.point) { const cy = my - 0.04, z0 = zAt(0, cy); mesh(taper([at(0, cy, z0 - 0.004), at(0, cy - 0.05, z0 + 0.004), at(0, cy - 0.105, z0 + 0.014)], 0.026, 0.005, 14, 10), m.hair); }
   }
 }
-
-// ---------------------------------------------------------------- body
-export function bodyDims(ap) {
-  const TY = BODY_TYPES[ap.type], b = ap.build, mu = ap.muscle;
-  return { TY, mu, b, g: TY.girth * (1 + 0.1 * b + 0.08 * (mu - 0.35)), shX: TY.sh + 0.022 * ap.shoulders,
-    chest: TY.chest * (1 + 0.07 * b + 0.06 * (mu - 0.35)), waist: TY.waist * (1 + 0.17 * b + 0.09 * ap.waist), hip: TY.hip * (1 + 0.07 * b + 0.08 * ap.hips),
-    belly: Math.max(0, b) * 0.028, pec: TY.pec * (0.5 + 1.4 * mu), bust: TY.bust, nk: (1 + 0.12 * ap.neck) * TY.neck };
-}
-function buildTorso(c, ap, D) {
-  const m = c.m, t = c.at('torso', 'torso'), hp = c.at('hips', 'hips'), sx = D.shX;
-  const keys = [[-0.06, D.hip * 0.96, 0.098, 0.108], [0.03, lerp(D.hip, D.waist, 0.6), 0.094 + D.belly * 0.5, 0.094], [0.12, D.waist, 0.094 + D.belly, 0.09],
-    [0.22, lerp(D.waist, D.chest, 0.5), 0.1 + D.belly * 0.6, 0.098], [0.32, D.chest * 0.98, 0.11, 0.104], [0.39, D.chest, 0.114, 0.106], [0.44, lerp(D.chest, sx, 0.45), 0.106, 0.1],
-    [0.495, sx - 0.055, 0.085, 0.09], [0.535, 0.16 * D.nk, 0.066, 0.074], [0.57, 0.112 * D.nk, 0.056, 0.064], [0.605, 0.074 * D.nk, 0.05, 0.057], [0.64, 0.056 * D.nk, 0.047, 0.052]];
-  const bump = (a, y, x) => { const c2 = Math.cos(a), fr = Math.max(0, c2), bk = Math.max(0, -c2), ax = Math.abs(x);
-    let k = D.pec * G(ax - 0.075, y - 0.385, 0.055, 0.04) * fr;
-    if (D.bust) k += D.bust * G(ax - 0.078, y - 0.37, 0.048, 0.042) * fr ** 1.5;
-    k += 0.007 * G(ax - 0.085, y - 0.4, 0.05, 0.06) * bk - 0.005 * G(x, y - 0.3, 0.014, 0.2) * bk;   // shoulder blades, spine
-    k += D.belly * 0.6 * G(x, y - 0.1, 0.12, 0.07) * fr - 0.003 * D.mu * G(x, y - 0.38, 0.012, 0.06) * fr;   // belly, breastbone
-    k += 0.005 * D.mu * G(ax - 0.12, y - 0.3, 0.05, 0.1) * (1 - Math.abs(c2));   // lats
-    if (!D.bust) for (const ay of [0.13, 0.19, 0.25]) k += 0.0028 * D.mu * G(ax - 0.026, y - ay, 0.016, 0.022) * fr * fr;   // abdominals
-    return k; };
-  c.mesh(loft(keys, { seg: 40, bump }), m.skin, t);
-  const pelvis = [[0.02, D.hip * 0.97, 0.097, 0.108], [-0.05, D.hip, 0.098, 0.118], [-0.11, D.hip * 0.97, 0.094, 0.118], [-0.16, D.hip * 0.8, 0.08, 0.1], [-0.2, 0.07, 0.05, 0.06]];
-  c.mesh(loft(pelvis, { seg: 32 }), m.skin, hp);
-  // underclothes
-  if (ap.top) c.mesh(loft(keys, { seg: 40, bump, grow: 0.005, y0: 0.3, y1: 0.45 }), m.under, t);
-  c.mesh(loft(pelvis, { seg: 32, grow: ap.under === 'loin' ? 0.003 : 0.006, y0: ap.under === 'loin' ? -0.07 : -0.21, y1: 0.03 }), m[ap.under === 'loin' ? 'underDark' : 'under'], hp);
-  c.mesh(loft(pelvis, { seg: 32, grow: 0.011, y0: -0.012, y1: 0.022 }), m.underDark, hp);   // waistband / belt
-  if (ap.under === 'loin') for (const [side, z] of [['front', 0.106], ['back', -0.122]]) {
-    const f = new THREE.Group(); f.position.set(0, -0.005, z); f.userData.flap = side; hp.add(f);
+// loincloth: a cloth flap front and back, hanging from the hips bone (they swing; knight.js animates `userData.flap`)
+export function buildFlaps(c, ap, flapZ) {
+  if (ap.under !== 'loin') return;
+  const hp = c.at('hips', 'torso');
+  for (const [side, z] of [['front', flapZ[0] + 0.006], ['back', flapZ[1] - 0.006]]) {
+    const f = new THREE.Group(); f.position.set(0, 0.02, z); f.userData.flap = side; hp.add(f);
     const g = new THREE.BoxGeometry(0.17, 0.34, 0.008, 4, 6, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < -0.15) p.setX(i, p.getX(i) * (1 - (-0.15 - y) * 1.2)); }
-    g.computeVertexNormals(); c.mesh(g, m.under, f, 0, -0.17, 0);
+    g.computeVertexNormals(); c.mesh(g, c.m.under, f, 0, -0.17, 0);
   }
 }
-function buildArms(c, ap, D) {
-  const m = c.m, g = D.g, mu = D.mu;
-  for (const i of [0, 1]) {
-    const sd = i ? 1 : -1, u = c.at(i ? 'armUpL' : 'armUpR', 'armUp'), f = c.at(i ? 'armLoL' : 'armLoR', 'armLo'), h = c.at(i ? 'armLoL' : 'armLoR', 'hand');
-    const dk = g * (1 + 0.18 * (mu - 0.5));   // deltoid: a rounded cap over the joint that flows into the arm
-    c.mesh(loft([[0.06, 0.02, 0.02, 0.02, sd * 0.006], [0.045, 0.05 * dk, 0.052 * dk, 0.05 * dk, sd * 0.01], [0.015, 0.066 * dk, 0.066 * dk, 0.064 * dk, sd * 0.012], [-0.03, 0.068 * dk, 0.066 * dk, 0.064 * dk, sd * 0.012],
-      [-0.1, 0.06 * g, 0.064 * g, 0.06 * g, sd * 0.006], [-0.17, 0.054 * g, 0.062 * g, 0.057 * g], [-0.25, 0.048 * g, 0.052 * g, 0.052 * g], [-0.31, 0.044 * g, 0.046 * g, 0.048 * g], [-0.35, 0.041 * g, 0.042 * g, 0.048 * g], [-0.375, 0.03 * g, 0.03 * g, 0.034 * g]],
-      { seg: 24, bump: (a, y) => { const c2 = Math.cos(a); return 0.009 * mu * G(0, y + 0.15, 1, 0.07) * Math.max(0, c2) + 0.006 * mu * G(0, y + 0.12, 1, 0.08) * Math.max(0, -c2); } }), m.skin, u);
-    const fk = [[0.06, 0.026 * g, 0.028 * g, 0.03 * g], [0.03, 0.044 * g, 0.046 * g, 0.049 * g], [-0.05, 0.05 * g, 0.052 * g, 0.049 * g], [-0.13, 0.043 * g, 0.044 * g, 0.042 * g], [-0.22, 0.033 * g, 0.031 * g, 0.031 * g], [-0.29, 0.029 * g, 0.027 * g, 0.028 * g]];
-    c.mesh(loft(fk, { seg: 24 }), m.skin, f);
-    if (ap.under === 'wraps') c.mesh(loft(fk, { seg: 24, grow: 0.004, y0: -0.27, y1: -0.12 }), m.under, f);
-    const hk = Math.sqrt(g);   // fist: palm block, knuckle ridge, thumb
-    c.mesh(smerge([T(new RoundedBoxGeometry(0.062, 0.082, 0.08, 3, 0.022), 0, -0.322, 0.008, 0, 0, 0, hk, 1, hk),
-      T(new THREE.CapsuleGeometry(0.014, 0.05, 4, 10), 0, -0.358, 0.03, 0, 0, Math.PI / 2, 1, hk, 1),
-      T(new THREE.CapsuleGeometry(0.0115, 0.026, 4, 8), -sd * 0.022, -0.305, 0.044, 0.5, 0, sd * 0.3)]), m.skin, h);
-  }
-}
-function buildLegs(c, ap, D) {
-  const m = c.m, g = D.g * D.TY.leg, mu = D.mu;
-  for (const i of [0, 1]) {
-    const th = c.at(i ? 'thighL' : 'thighR', 'thigh'), sh = c.at(i ? 'shinL' : 'shinR', 'shin'), ft = c.at(i ? 'footL' : 'footR', 'foot');
-    const tk = [[0.07, 0.1, 0.098, 0.104], [-0.06, 0.104, 0.11, 0.108], [-0.18, 0.094, 0.102, 0.094], [-0.32, 0.078, 0.084, 0.074], [-0.43, 0.062, 0.066, 0.058], [-0.5, 0.055, 0.058, 0.054], [-0.53, 0.036, 0.038, 0.034]].map(([y, w, f, b]) => [y, w * g, f * g, b * g]);
-    const tb = (a, y) => 0.007 * mu * G(0, y + 0.2, 1, 0.1) * Math.max(0, Math.cos(a));
-    c.mesh(loft(tk, { seg: 28, bump: tb }), m.skin, th);
-    if (ap.under !== 'loin') { c.mesh(loft(tk, { seg: 28, bump: tb, grow: 0.007, y0: -0.17, y1: 0.06 }), m.under, th); c.mesh(loft(tk, { seg: 28, bump: tb, grow: 0.01, y0: -0.175, y1: -0.155, caps: false }), m.underDark, th); }
-    const sk = [[0.07, 0.034, 0.036, 0.034], [0.04, 0.055, 0.058, 0.054], [-0.03, 0.054, 0.052, 0.062], [-0.11, 0.056, 0.047, 0.078], [-0.2, 0.05, 0.042, 0.066], [-0.31, 0.038, 0.035, 0.04], [-0.41, 0.032, 0.032, 0.033], [-0.47, 0.034, 0.037, 0.035]].map(([y, w, f, b]) => [y, w * g, f * g, b * g]);
-    c.mesh(loft(sk, { seg: 24 }), m.skin, sh);
-    c.mesh(T(new THREE.SphereGeometry(0.026 * g, 14, 10), 0, 0.01, 0.04 * g, 0, 0, 0, 1, 1.2, 0.6), m.skin, sh);   // kneecap
-    if (ap.under === 'wraps') c.mesh(loft(sk, { seg: 24, grow: 0.004, y0: -0.42, y1: -0.2 }), m.under, sh);
-    // foot: lofted heel → toes (loft axis turned to +z; "front" depth = below the centre line)
-    const fk = [[-0.088, 0.024, 0.024, 0.026, 0, 0.052], [-0.07, 0.036, 0.03, 0.04, 0, 0.048], [-0.03, 0.04, 0.032, 0.052, 0, 0.046], [0.03, 0.043, 0.033, 0.04, 0, 0.045],
-      [0.09, 0.048, 0.032, 0.024, 0, 0.048], [0.15, 0.05, 0.028, 0.017, 0, 0.053], [0.185, 0.044, 0.023, 0.013, 0, 0.057], [0.205, 0.032, 0.016, 0.009, 0, 0.061], [0.214, 0.014, 0.007, 0.004, 0, 0.064]];
-    c.mesh(loft(fk, { seg: 20 }).rotateX(Math.PI / 2), m.skin, ft);
-  }
-}
-
-// The body is rebuilt per group; a group is rebuilt only when the settings it depends on change.
-export const BODY_GROUPS = ['head', 'torso', 'arms', 'legs'];
-export function groupKey(g, p) {
-  return JSON.stringify({ head: [p.type, p.face, p.hair, p.beard, p.brows, p.marks, p.neck], torso: [p.type, p.build, p.muscle, p.shoulders, p.waist, p.hips, p.neck, p.under, p.top],
-    arms: [p.type, p.build, p.muscle, p.under], legs: [p.type, p.build, p.muscle, p.under] }[g]);
-}
-// c = { at(bone, part) → container, mesh(geo, mat, parent, x, y, z), m: materials }
-export function buildBody(group, c, ap) { ({ head: buildHead, torso: buildTorso, arms: buildArms, legs: buildLegs })[group](c, ap, bodyDims(ap)); }
 // which body parts each armour slot covers (a variant may override with `covers: [...]`)
 export const COVERS = { head: ['head'], body: ['torso'], arms: ['armUp', 'armLo', 'hand'], legs: ['thigh', 'shin', 'foot'] };

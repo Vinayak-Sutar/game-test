@@ -87,7 +87,7 @@ function frame(dt) {
   knight.update(st);
   scroll += (st.speed || 0) * dt;   // (st.dt keeps the springs alive while paused) gt.offset.y = (scroll / 2) % 1;   // texture repeat 20 over 40 m = 2 m per tile
   if (cam.spin) cam.yaw += dt * 0.5;
-  const ty = cam.ty ?? 0.95; camera.position.set(Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist); camera.lookAt(0, ty, 0);
+  const ty = cam.ty ?? 0.95, tx = cam.tx ?? 0, tz = cam.tz ?? 0; camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist); camera.lookAt(tx, ty, tz);
   renderer.render(scene, camera);
 }
 function loop(now) { const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * slow; last = now; frame(dt); requestAnimationFrame(loop); }
