@@ -1,14 +1,14 @@
 // Saved characters on this device: each is a name, a body (appearance, see actors/body.js) and an equipment look
 // (armour slots, weapon, bow, colour theme). One is active: the game and the Animation Lab dress the Knight as it.
 // The first run turns the old single saved look (tg_look_v4) into a character called "Knight".
-import { DEFAULT_LOOK } from '../actors/armour.js';
+import { DEFAULT_LOOK, migrateLook } from '../actors/armour.js';
 import { normAppearance, defaultAppearance, randomAppearance } from '../actors/body.js';
 
 const KEY = 'tg_chars_v1', OLD_LOOK = 'tg_look_v4';
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } };
 export const NAKED = { head: 'none', body: 'none', arms: 'none', legs: 'none' };
 const uid = () => Math.random().toString(36).slice(2, 9);
-export const normLook = l => ({ ...DEFAULT_LOOK, ...(l && typeof l === 'object' ? l : {}) });
+export const normLook = l => migrateLook({ ...DEFAULT_LOOK, ...(l && typeof l === 'object' ? l : {}) });
 export function makeChar(name, ap, look) { return { id: uid(), name: String(name || 'Wanderer').slice(0, 24), ap: normAppearance(ap), look: normLook(look) }; }
 
 export function loadRoster() {

@@ -19,6 +19,18 @@ const PS = {
   spin: { coil: pz({ ty: -1.4, tp: 0.2, hy: -0.22, lf: -0.6, lfk: 0.8, lb: 0.6, lbk: 0.5, ax: -1.45, ay: -1.9, ae: -0.6, ox: -1.3, oy: 0.95, oz: 0.6 }),
     hit: pz({ ty: 0.1, tp: 0.15, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.5, lbk: 0.45, ax: -1.55, ay: 0.2, ae: -0.03, ox: -1.5, oy: -0.9, oz: 0.7 }),
     follow: pz({ ty: 0.5, tp: 0.1, hy: -0.14, lf: -0.45, lfk: 0.5, lb: 0.45, lbk: 0.35, ax: -1.45, ay: 0.9, ae: -0.3, ox: -1.2, oy: -0.9, oz: 0.6 }) },
+  // Cyclone Waltz: one turn = lag (hips have turned, shoulders and blade trail behind) ↔ lead (the blade whips past)
+  spinT: { coil: pz({ ty: -0.55, tp: 0.24, hy: -0.22, lf: -0.7, lfk: 0.9, lb: 0.6, lbk: 0.6, ax: -1.5, ay: -1.2, ae: -0.3, ox: -1.3, oy: 0.95, oz: 0.8 }),
+    hit: pz({ ty: 0.6, tp: 0.1, hy: -0.08, lf: -0.25, lfk: 0.4, lb: 0.3, lbk: 0.75, ax: -1.6, ay: 0.6, ae: -0.04, ox: -1.45, oy: -0.95, oz: 0.85 }),
+    follow: pz({ ty: 0.6, tp: 0.1, hy: -0.08, lf: -0.25, lfk: 0.4, lb: 0.3, lbk: 0.75, ax: -1.6, ay: 0.6, ae: -0.04, ox: -1.45, oy: -0.95, oz: 0.85 }) },
+  // …and its finisher: spin up into the air with the blade overhead, then cleave straight down
+  spinFin: { coil: pz({ ty: -0.25, tp: -0.4, hy: 0.04, lf: -0.6, lfk: 1.1, lb: 0.05, lbk: 1.15, ax: -3.05, ay: 0.25, ae: -0.95, ox: -2.85, oy: -0.3, oz: 0.2 }),
+    hit: pz({ ty: 0.1, tp: 0.72, hy: -0.42, lf: -1.2, lfk: 1.45, lb: 0.72, lbk: 0.95, ax: -0.32, ay: 0.08, ae: -0.04, ox: -0.5, oy: -0.15, oz: 0.3 }),
+    follow: pz({ ty: 0.1, tp: 0.78, hy: -0.45, lf: -1.2, lfk: 1.5, lb: 0.72, lbk: 1.0, ax: -0.25, ay: 0.08, ae: -0.06, ox: -0.45, oy: -0.15, oz: 0.3 }) },
+  // a low crouch before a leap (weight sinks before it explodes upward)
+  crouch: { coil: pz({ ty: -0.25, tp: 0.45, hy: -0.3, lf: -0.85, lfk: 1.35, lb: 0.35, lbk: 1.25, ax: -0.9, ay: -0.6, ae: -1.3, ox: -0.7, oy: 0.4, oz: 0.4 }),
+    hit: pz({ ty: -0.25, tp: 0.45, hy: -0.3, lf: -0.85, lfk: 1.35, lb: 0.35, lbk: 1.25, ax: -0.9, ay: -0.6, ae: -1.3, ox: -0.7, oy: 0.4, oz: 0.4 }),
+    follow: pz({ ty: -0.25, tp: 0.45, hy: -0.3, lf: -0.85, lfk: 1.35, lb: 0.35, lbk: 1.25, ax: -0.9, ay: -0.6, ae: -1.3, ox: -0.7, oy: 0.4, oz: 0.4 }) },
   fang: { coil: pz({ ty: -0.5, tp: 0.45, hy: -0.32, lf: -1.0, lfk: 1.3, lb: 0.6, lbk: 0.9, ax: 0.55, ay: -0.5, ae: -0.25, ox: -0.8, oy: 0.4, oz: 0.5 }),
     hit: pz({ ty: 0.2, tp: -0.3, hy: 0.04, lf: -0.25, lfk: 0.15, lb: 0.15, lbk: 0.35, ax: -3.0, ay: 0.15, ae: -0.1, ox: -0.4, oy: -0.3, oz: 0.7 }),
     follow: pz({ ty: 0.25, tp: -0.35, hy: 0.04, lf: -0.6, lfk: 1.0, lb: 0.1, lbk: 1.2, ax: -3.2, ay: 0.15, ae: -0.3, ox: -0.5, oy: -0.3, oz: 0.7 }) },
@@ -40,7 +52,7 @@ const PS = {
 export const SKILLS = {
   quake: { name: 'Earthsplitter', cd: 9, desc: 'Leap and drive the blade into the ground: a shockwave, and a ring of stone bursts out of the earth.', shape: { kind: 'circle', r: 7, at: 1.5 }, range: 4 },
   wave: { name: 'Crescent Rend', cd: 5, desc: 'A wide cut that throws a crescent of force forward. It pierces everything in its path.', shape: { kind: 'lane', len: 17, w: 4.4 }, range: 14 },
-  spin: { name: 'Cyclone Waltz', cd: 8, desc: 'Three whirling turns that drag foes in, ending in a burst. Steer while spinning.', shape: { kind: 'circle', r: 4.4, at: 1.2 }, range: 4 },
+  spin: { name: 'Cyclone Waltz', cd: 8, desc: 'Two whirling turns that drag foes in, then a leaping spin into a downward cleave. Steer while spinning.', shape: { kind: 'circle', r: 4.4, at: 1.2 }, range: 4 },
   fang: { name: 'Rising Fang', cd: 6, desc: 'A rising slash that launches foes into the air and carries you up after them.', shape: { kind: 'cone', r: 3.4, arc: 2.3 }, range: 3.5 },
   lunge: { name: 'Meteor Lunge', cd: 6, desc: 'A blinding thrust straight through a line of foes. The cuts open a moment later.', shape: { kind: 'lane', len: 8.6, w: 2.8 }, range: 9 },
   cuts: { name: 'Thousand Cuts', cd: 12, desc: 'A storm of blade cuts fills the space ahead, then every one of them bursts at once.', shape: { kind: 'circle', r: 2.8, at: 3.2 }, range: 7.5 },
@@ -104,16 +116,18 @@ export function createSkills(G, { P, targets }) {
     quake: {
       start() { if (P.air && P.h > 0.6) { K.airborne = true; K.fall = true; } },
       tick(dt) {
-        const T1 = 0.34, T2 = 0.44, END = T2 + 0.68;
+        // sink (C) → leap with the blade overhead, hanging at the top (T1) → slam (T2) → hold the impact → heavy rise
+        const C = 0.16, T1 = C + 0.36, T2 = T1 + 0.09, HOLD = 0.3, REC = 0.55, END = T2 + HOLD + REC, LW = T1 - C;
         if (K.airborne) {   // in the air: a short stall, then a dive; the impact comes on landing
-          if (P.air) { K.t = Math.min(K.t, T1 - 0.01); P.vy = K.t < 0.14 ? Math.max(P.vy * 0.5, 1.5) : -30; anim(PS.quake, Math.min(K.t, T1 - 0.01), T1, 0.1, 0.24, 0.42, { charge: K.t / T1, glow: 1.4 }); drive(0); K.armor = true; return true; }
+          if (P.air) { K.t = Math.min(K.t, LW - 0.01); P.vy = K.t < 0.16 ? Math.max(P.vy * 0.5, 1.5) : -30; anim(PS.quake, K.t, LW, 0.09, HOLD, REC, { charge: K.t / LW, glow: 1.4 }); drive(0); K.armor = true; return true; }
           K.airborne = false; K.t = T2; K.ev.add('up');
         }
-        K.armor = K.t < 0.78; K.cancel = 0.8;
-        if (K.t < T1) { const u = K.t / T1; K.lift = Math.sin(u * Math.PI / 2) * 1.15; drive(2.6); anim(PS.quake, K.t, T1, 0.1, 0.24, 0.42, { charge: u, glow: 0.5 + u }); gather(u); }
-        else if (K.t < T2) { const u = (K.t - T1) / (T2 - T1); K.lift = 1.15 * (1 - u * u); drive(6); anim(PS.quake, K.t, T1, 0.1, 0.24, 0.42, { glow: 2.2, trail: true }); }
-        else { K.lift = 0; drive(0); anim(PS.quake, K.t, T1, 0.1, 0.24, 0.42, { glow: Math.max(0, 2 - (K.t - T2) * 4) }); }
-        if (once('up', 0)) { sfx('draw'); particles.puff(P.x, P.y, P.z, 10, '#8a7c66', { s: 1.6 }); V.ring(P.x, gy(P.x, P.z) + 0.08, P.z, { r: 1.8, dur: 0.3, col: '#e0d0b0', w: 0.15, a: 0.6 }); }
+        K.armor = K.t < T2 + HOLD; K.cancel = T2 + HOLD + 0.08;
+        if (K.t < C) { anim(PS.crouch, K.t, C, 0.1, 0, 0.2, { charge: K.t / C, glow: 0.4 }); drive(0); K.lift = 0; gather(K.t / C * 0.5); }
+        else if (K.t < T1) { const u = (K.t - C) / LW; K.lift = Math.sin(u * Math.PI / 2) * 1.2; drive(2.6); anim(PS.quake, K.t - C, LW, 0.09, HOLD, REC, { charge: u, glow: 0.5 + u }); gather(u); }
+        else if (K.t < T2) { const u = (K.t - T1) / (T2 - T1); K.lift = 1.2 * (1 - u * u); drive(6); anim(PS.quake, K.t - C, LW, 0.09, HOLD, REC, { glow: 2.2, trail: true }); }
+        else { K.lift = 0; drive(0); anim(PS.quake, K.t - C, LW, 0.09, HOLD, REC, { glow: Math.max(0, 2 - (K.t - T2) * 4) }); }
+        if (once('up', C)) { sfx('draw'); particles.puff(P.x, P.y, P.z, 10, '#8a7c66', { s: 1.6 }); V.ring(P.x, gy(P.x, P.z) + 0.08, P.z, { r: 1.8, dur: 0.3, col: '#e0d0b0', w: 0.15, a: 0.6 }); }
         if (once('hit', T2)) {
           const [ix, iz] = fwd(1.5), y = gy(ix, iz), col = K.col; K.ix = ix; K.iz = iz;
           G.hitstop(0.11); G.shake(0.9); G.slowmo(0.32, 0.45); screen(col, 0.2, 0.3, 0.012);
@@ -127,18 +141,18 @@ export function createSkills(G, { P, targets }) {
           bigHit(area('hit', ix, iz, 2.8, 46, 11, { launch: 7, air: true }) + area('hit', ix, iz, 7, 26, 9, { launch: 3.5 }));
           infuse(K.el, ix, iz, 3.5);
         }
-        if (once('after', T2 + 0.45)) { const ix = K.ix, iz = K.iz; V.ring(ix, gy(ix, iz) + 0.08, iz, { r: 5.5, dur: 0.45, col: K.col, w: 0.1, a: 0.6 }); G.shake(0.25); sfx('rumble'); area('after', ix, iz, 5.5, 10, 3); }
+        if (once('after', T2 + 0.5)) { const ix = K.ix, iz = K.iz; V.ring(ix, gy(ix, iz) + 0.08, iz, { r: 5.5, dur: 0.45, col: K.col, w: 0.1, a: 0.6 }); G.shake(0.25); sfx('rumble'); area('after', ix, iz, 5.5, 10, 3); }
         return K.t < END;
       } },
 
     // a wide cut that throws a piercing crescent forward; leaves a glowing gash in the ground
     wave: { tick(dt) {
-      const W = 0.2, S = 0.12;
-      K.cancel = 0.45; K.armor = K.t < 0.3;
-      anim(PS.wave, K.t, W, S, 0.05, 0.38, { charge: Math.min(1, K.t / W), glow: K.t < W ? 0.4 + K.t / W : 1.8, trail: K.t >= W && K.t < W + S + 0.05 });
-      drive(K.t < W ? 0 : K.t < W + S ? 3 : 0);
+      const W = 0.32, S = 0.09, HOLD = 0.14, REC = 0.48;
+      K.cancel = W + S + HOLD + 0.06; K.armor = K.t < W + 0.1;
+      anim(PS.wave, K.t, W, S, HOLD, REC, { charge: Math.min(1, K.t / W), glow: K.t < W ? 0.4 + K.t / W : 1.8, trail: K.t >= W && K.t < W + S + 0.05 });
+      drive(K.t < W ? 0 : K.t < W + S ? 4 : 0);
       if (K.t < W) gather(K.t / W);
-      if (once('go', W + 0.03)) {
+      if (once('go', W + 0.02)) {
         const yaw = K.yaw, dx = Math.sin(yaw), dz = Math.cos(yaw), sx = P.x + dx * 0.6, sz = P.z + dz * 0.6, y0 = P.y + 1.05, col = K.col, el = K.el, seen = new Set();
         FX.slash(P.x, P.y + 1.0, P.z, yaw, -1.6, 1.6, 0.5, 2.8, col, 0.18, 0);
         G.shake(0.25); sfx('wave'); screen(col, 0.12, 0.15, 0.004);
@@ -150,35 +164,53 @@ export function createSkills(G, { P, targets }) {
             V.ring(t.x, (t.y || 0) + 1, t.z, { n: [dx, 0, dz], r: 1.4, dur: 0.25, col, w: 0.15 }); } },
           onEnd: (x, y, z) => { particles.burst(x, y, z, 24, [col, '#ffffff'], { s1: 5, up: 1, g: 2, size: 0.09, l1: 0.6 }); V.ring(x, y, z, { n: [dx, 0, dz], r: 2.6, dur: 0.35, col, w: 0.1, a: 0.6 }); infuse(el, x, z, 1.6); } });
       }
-      return K.t < W + S + 0.05 + 0.38;
+      return K.t < W + S + HOLD + REC;
     } },
 
-    // three whirling turns inside a cyclone (steerable, pulls foes in), then an outward burst
+    // wind up, two whirling turns inside a cyclone (steerable, pulls foes in), then a leaping spin into a downward cleave.
+    // Each turn pulses: it speeds up and slows down instead of spinning at a constant rate (that read as a spinning top).
+    // The hips turn first and the shoulders and blade trail, then whip past. The body plants at the slow point of each
+    // turn and rises through the fast part.
     spin: { tick(dt) {
-      const W = 0.12, SP = 0.3, N = 3, END = W + SP * N, REC = 0.42;
-      K.armor = K.t < END; K.cancel = END + 0.12;
-      if (K.t < W) { anim(PS.spin, K.t, W, 0.1, 0, REC, { charge: K.t / W, glow: 1 }); drive(0); }
-      else if (K.t < END) {
-        const s = (K.t - W) / SP; steer(dt, 3); drive(3.6);
-        P.atk = { kind: 'skill', pose: PS.spin, ph: 1.6, charge: 0, hit: NOHIT, S: NOS, spin: s * Math.PI * 2, glow: 2, trail: true };
-        const n = Math.floor((K.t - W) / 0.15);
-        if (once('t' + n, W + n * 0.15)) { V.ring(P.x, gy(P.x, P.z) + 0.08, P.z, { r: 3.4, dur: 0.32, col: K.col, w: 0.12, a: 0.55 }); particles.puff(P.x, P.y, P.z, 4, '#8a8478', { s: 2.2 });
-          if (area('t' + n, P.x, P.z, 3.1, 8, 1.6, { pull: true, sparks: 5 })) { G.hitstop(0.02); sfx('hit'); } }
-        const k = Math.floor(s);
-        if (once('s' + k, W + k * SP)) { FX.slash(P.x, P.y + 1.0, P.z, K.yaw, 0, Math.PI * 2, 0.6, 3.2, K.col, SP * 0.95, 0); sfx('whoosh'); }
-      } else { P.atk = { kind: 'skill', pose: PS.spin, ph: 2 + Math.min(0.999, (K.t - END) / REC), charge: 0, hit: NOHIT, S: NOS, glow: 1 }; drive(0); }
-      if (once('cyc', W)) V.cyclone({ follow: () => ({ x: P.x, y: P.y + 0.05, z: P.z }), r: 2.6, h: 2.4, dur: SP * N + 0.08, col: K.col });
-      if (once('fin', END)) { const y = gy(P.x, P.z); V.ring(P.x, y + 0.1, P.z, { r: 6, dur: 0.45, col: K.col, w: 0.07, hot: 3 }); V.dome(P.x, y, P.z, { r: 2.8, dur: 0.3, col: K.col, a: 0.6 });
-        V.sparks(P.x, P.y + 1, P.z, 30, { cols: [K.col, '#ffffff'], s0: 8, s1: 16, up: 1, g: 6, life: 0.45, w: 0.04 });
-        G.flash(P.x, y + 1, P.z, K.col, 5, 0.35); G.shake(0.45); sfx('slam', 2); if (bigHit(area('fin', P.x, P.z, 4.4, 22, 9, { launch: 3 }))) G.hitstop(0.07); infuse(K.el, P.x, P.z, 3); }
-      return K.t < END + REC;
+      const W = 0.3, TT = [0.38, 0.32], T0 = W, T1 = W + TT[0], T2 = T1 + TT[1], FW = 0.24, FS = 0.08, HIT = T2 + FW + FS, HOLD = 0.26, REC = 0.5, END = HIT + HOLD + REC;
+      K.armor = K.t < HIT + 0.1; K.cancel = HIT + 0.2;
+      const ease = u => u - 0.6 * Math.sin(2 * Math.PI * u) / (2 * Math.PI);   // turn angle: slow → fast → slow
+      if (K.t < W) {   // wind-up: sink and twist the blade far back, weight on the back leg (held for a beat)
+        anim(PS.spin, K.t, W, 0.1, 0, REC, { charge: K.t / W, glow: 0.6 + K.t / W }); drive(0); gather(K.t / W, 2);
+        if (once('w', 0)) { sfx('draw'); particles.puff(P.x, P.y, P.z, 6, '#8a8478', { s: 1.4 }); }
+      } else if (K.t < T2) {
+        const k = K.t < T1 ? 0 : 1, u = (K.t - (k ? T1 : T0)) / TT[k], pulse = Math.sin(Math.PI * u);
+        const t = 0.5 - 0.5 * Math.cos(2 * Math.PI * u), s2 = 1 - Math.pow(1 - Math.min(0.999, t), 0.25);   // lag ↔ lead, as a strike phase
+        P.atk = { kind: 'skill', pose: PS.spinT, ph: 1 + s2, charge: 0, hit: NOHIT, S: NOS, spin: (k + ease(u)) * Math.PI * 2, glow: 1.4 + pulse, trail: true };
+        K.lift = 0.1 * pulse * pulse; steer(dt, 3.2); drive(1.4 + 3.4 * pulse);
+        if (once('s' + k, k ? T1 : T0)) { FX.slash(P.x, P.y + 1.0, P.z, K.yaw, -0.6, Math.PI * 2, 0.6, 3.2, K.col, TT[k] * 0.95, 0); sfx('whoosh'); particles.puff(P.x, P.y, P.z, 5, '#8a8478', { s: 2 }); }
+        if (once('p' + k, (k ? T1 : T0) + TT[k] * 0.5)) {   // the fast point of the turn: the cut that drags foes in
+          V.ring(P.x, gy(P.x, P.z) + 0.08, P.z, { r: 3.4, dur: 0.32, col: K.col, w: 0.12, a: 0.6 });
+          if (area('p' + k, P.x, P.z, 3.2, 11, 2.2, { pull: true, sparks: 7 })) { G.hitstop(0.035); G.shake(0.18); sfx('hit', true); }
+        }
+        if (once('q' + k, (k ? T1 : T0) + TT[k] * 0.85) && area('q' + k, P.x, P.z, 2.6, 5, 1.2, { pull: true, sparks: 3 })) sfx('hit');
+      } else {   // finisher: spin up and leave the ground with the blade overhead, then cleave down
+        const lt = K.t - T2, u = Math.min(1, lt / FW);
+        anim(PS.spinFin, lt, FW, FS, HOLD, REC, { glow: lt < FW + FS ? 2.2 : Math.max(0.4, 2 - (lt - FW - FS) * 3), trail: lt < FW + FS + 0.06, spin: lt < FW ? (2 + 1 - (1 - u) * (1 - u)) * Math.PI * 2 : 0 });
+        K.lift = lt < FW ? 0.55 * Math.sin(u * Math.PI / 2) : lt < FW + FS ? 0.55 * (1 - ((lt - FW) / FS) ** 2) : 0;
+        drive(lt < FW ? 2.5 : 0, lt < FW ? 25 : 14); if (lt < FW) gather(u, 2);
+      }
+      if (once('cyc', W)) V.cyclone({ follow: () => ({ x: P.x, y: P.y + 0.05, z: P.z }), r: 2.6, h: 2.4, dur: T2 - W + FW * 0.6, col: K.col });
+      if (once('fin', HIT)) { const [ix, iz] = fwd(1.2), y = gy(ix, iz), col = K.col;
+        V.ring(ix, y + 0.1, iz, { r: 6.2, dur: 0.5, col, w: 0.07, hot: 3 }); V.ring(ix, y + 0.08, iz, { r: 8, dur: 0.85, col: '#e8dcc0', w: 0.12, a: 0.45, delay: 0.04 });
+        V.dome(ix, y, iz, { r: 2.9, dur: 0.32, col, a: 0.6 }); V.crack(ix, y, iz, { size: 5, col, dur: 3 }); V.dustWall(ix, y, iz, { r0: 1, r1: 5.5, h: 1.6, dur: 0.9 });
+        V.sparks(ix, y + 0.3, iz, 36, { cols: [col, '#ffffff'], s0: 7, s1: 16, up: 4, g: 18, life: 0.55, w: 0.045, floor: y });
+        particles.puff(ix, y, iz, 18, '#8a8478', { s: 3 });
+        G.flash(ix, y + 1, iz, col, 5, 0.4); G.shake(0.7); G.hitstop(0.09); G.slowmo(0.3, 0.32); screen(col, 0.14, 0.2, 0.008); sfx('slam', 3); sfx('boom');
+        bigHit(area('fin', ix, iz, 2.4, 30, 9, { launch: 6, air: true }) + area('fin2', P.x, P.z, 4.6, 16, 8, { launch: 2.5 })); infuse(K.el, ix, iz, 3); }
+      return K.t < END;
     } },
 
     // crouch, then a rising slash that launches foes; the Knight rises after them (air slashes follow up)
     fang: { tick(dt) {
-      const W = 0.18, S = 0.12;
+      const W = 0.3, S = 0.1;
       K.armor = K.t < W + S; K.fall = K.t >= W;
-      anim(PS.fang, K.t, W, S, 0.02, 0.3, { charge: Math.min(1, K.t / W), glow: K.t < W ? 0.5 + K.t / W * 1.2 : 2, trail: K.t >= W });
+      anim(PS.fang, K.t, W, S, 0.05, 0.3, { charge: Math.min(1, K.t / W), glow: K.t < W ? 0.5 + K.t / W * 1.2 : 2, trail: K.t >= W });
       drive(K.t < W ? 0 : 2);
       if (K.t < W) { gather(K.t / W); if (Math.random() < 0.4) particles.puff(P.x + rnd(-0.6, 0.6), P.y, P.z + rnd(-0.6, 0.6), 1, '#9a8a70', { s: 0.8 }); }
       if (once('go', W)) {
@@ -196,17 +228,17 @@ export function createSkills(G, { P, targets }) {
 
     // charge, then a blinding thrust through a line of foes (i-frames, afterimages); the cuts open a beat later
     lunge: { tick(dt) {
-      const W = 0.26, D = 0.2, END = W + D, REC = 0.36;
-      K.armor = K.t < END + 0.1; K.cancel = END + 0.16;
-      if (K.t < W) { anim(PS.lunge, K.t, W, D, 0.12, REC, { charge: K.t / W, glow: 0.4 + K.t / W * 1.4 }); drive(0); gather(K.t / W, 3);
+      const W = 0.38, D = 0.16, END = W + D, REC = 0.5, HOLD = 0.16;
+      K.armor = K.t < END + 0.1; K.cancel = END + 0.32;
+      if (K.t < W) { anim(PS.lunge, K.t, W, D, HOLD, REC, { charge: K.t / W, glow: 0.4 + K.t / W * 1.4 }); drive(0); gather(K.t / W, 3);
         if (once('c', 0)) { sfx('draw'); V.ring(P.x, gy(P.x, P.z) + 0.08, P.z, { r: 2, dur: W, col: K.col, w: 0.1, a: 0.5 }); } }
       else if (K.t < END) {
-        anim(PS.lunge, K.t, W, D, 0.12, REC, { glow: 2.2, trail: true }); drive(42, 60); P.inv = Math.max(P.inv, 0.12);
+        anim(PS.lunge, K.t, W, D, HOLD, REC, { glow: 2.2, trail: true }); drive(52, 60); P.inv = Math.max(P.inv, 0.12);
         if ((K.ghostT = (K.ghostT || 0) - dt) <= 0) { K.ghostT = 0.028; knight.afterimage(); }
         const dx = Math.sin(K.yaw), dz = Math.cos(K.yaw);
         for (let i = 0; i < 3; i++) V.streak(P.x + rnd(-0.7, 0.7), P.y + rnd(0.2, 1.8), P.z + rnd(-0.7, 0.7), -dx * rnd(8, 16), 0, -dz * rnd(8, 16), { col: Math.random() < 0.5 ? K.col : '#ffffff', g: 0, drag: 4, life: 0.25, w: 0.03, len: 0.03 });
         if (K.scar) K.scar.setLen(Math.hypot(P.x - K.sx, P.z - K.sz));
-      } else { anim(PS.lunge, K.t, W, D, 0.12, REC, { glow: 1 }); drive(0, 12); }
+      } else { anim(PS.lunge, K.t, W, D, HOLD, REC, { glow: 1 }); drive(0, 12); }
       if (K.t >= W && K.t < END + 0.04) {   // the line between last frame and this one
         const ax = K.px ?? P.x, az = K.pz ?? P.z, bx = P.x, bz = P.z, lx = bx - ax, lz = bz - az, L2 = lx * lx + lz * lz || 1e-6;
         let set = K.hit.get('lane'); if (!set) K.hit.set('lane', set = new Set());
@@ -222,7 +254,7 @@ export function createSkills(G, { P, targets }) {
         K.sx = P.x; K.sz = P.z; K.px = P.x; K.pz = P.z; K.hits = []; K.scar = V.scar(P.x, gy(P.x, P.z), P.z, K.yaw, { w: 1.2, col: K.col, dur: 2.4, glow: 2 }); particles.puff(P.x, P.y, P.z, 12, '#8a8478', { s: 2.5 }); }
       if (once('stop', END)) { const dx = Math.sin(K.yaw), dz = Math.cos(K.yaw); particles.puff(P.x, P.y, P.z, 14, '#8a8478', { s: 2.4 }); V.ring(P.x, gy(P.x, P.z) + 0.08, P.z, { r: 2.6, dur: 0.35, col: K.col, w: 0.12, a: 0.7 });
         V.ring(P.x + dx, P.y + 1.1, P.z + dz, { n: [dx, 0, dz], r: 2.8, dur: 0.35, col: K.col, w: 0.08 }); infuse(K.el, P.x, P.z, 2); }
-      if (once('cuts', END + 0.16)) {
+      if (once('cuts', END + 0.3)) {   // a beat after he stops, the cuts open
         const pts = K.hits.length ? K.hits : [0.3, 0.6, 0.9].map(f => ({ x: lerp(K.sx, P.x, f), y: P.y + 1.1, z: lerp(K.sz, P.z, f) }));
         for (const h of pts) { const a = rnd(0.5, 0.9); V.cut(h.x, h.y, h.z, [Math.sin(K.yaw + Math.PI / 2) * Math.cos(a), Math.sin(a), Math.cos(K.yaw + Math.PI / 2) * Math.cos(a)], { len: 2.6, col: K.col, delay: 0.02 });
           V.cut(h.x, h.y, h.z, [Math.sin(K.yaw + Math.PI / 2) * Math.cos(a), -Math.sin(a), Math.cos(K.yaw + Math.PI / 2) * Math.cos(a)], { len: 2.6, col: K.col, delay: 0.06 });
@@ -242,7 +274,7 @@ export function createSkills(G, { P, targets }) {
         else { [K.cx, K.cz] = fwd(3.2); K.cy = gy(K.cx, K.cz) + 1.1; }
       },
       tick(dt) {
-        const W = 0.14, F = 0.8, FIN = W + F, BURST = FIN + 0.24, END = BURST + 0.34;
+        const W = 0.24, F = 0.8, FIN = W + F, BURST = FIN + 0.24, END = BURST + 0.34;
         K.armor = K.t < BURST; K.cancel = BURST + 0.1; drive(0);
         if (K.t < W) { anim(PS.lunge, K.t, W, 0.1, 0, 0.3, { charge: K.t / W, glow: 1.2 }); if (once('blink', 0)) { knight.afterimage(); sfx('draw'); } gather(K.t / W, 2); }
         else if (K.t < FIN) {
@@ -272,8 +304,8 @@ export function createSkills(G, { P, targets }) {
 
     // plant the blade in a rune circle; bolts of the element strike the nearest foes one after another
     brand: { tick(dt) {
-      const W = 0.3, S = 0.1, BOLTS = [0.45, 0.6, 0.75, 0.9, 1.05], END = 1.6;
-      K.armor = true; K.cancel = 1.22; drive(0);
+      const W = 0.45, S = 0.08, BOLTS = [0.62, 0.76, 0.9, 1.04, 1.18], END = 1.75;
+      K.armor = true; K.cancel = 1.36; drive(0);
       anim(PS.brand, K.t, W, S, 0.75, 0.45, { charge: Math.min(1, K.t / W), glow: K.t < W ? 0.6 + K.t / W : 1.6, trail: K.t >= W && K.t < W + S });
       if (once('sig', 0)) { K.sig = V.sigil(P.x, gy(P.x, P.z), P.z, { r: 4.6, dur: END - 0.1, col: K.col, spin: 0.8 }); sfx('draw'); sfx('chime'); }
       if (K.t < W) gather(K.t / W, 2);

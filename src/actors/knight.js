@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { clamp, lerp, angDiff } from '../core/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS } from './armour.js';
+import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS, migrateLook } from './armour.js';
 import { bodyMats, applyBodyColours, buildHead, buildFlaps, normAppearance, BODY_TYPES, COVERS, DEFAULT_APPEARANCE } from './body.js';
 import { loadHuman, humanData, buildHuman, PARTS } from './human.js';
 import { armourTextures } from '../render/armourtex.js';
+import { createInertializer } from './inertia.js';
+import { measureBody, at as fitAt } from './fitarmour.js';
 export { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS };
 
 export const ELEM = [
@@ -62,12 +64,9 @@ POSES.air = POSES[1];
 POSES.plunge = { coil: P_({ tp: -0.2, ax: -2.9, ay: 0.1, ae: -0.9, ox: -2.5, oy: -0.2, oz: 0.2, lf: -1.0, lfk: 1.4, lb: -0.6, lbk: 1.5 }),
   hit: P_({ tp: 0.75, ax: -0.15, ay: 0.05, ae: -0.02, ox: -0.5, oy: -0.2, oz: 0.3, lf: -0.6, lfk: 1.2, lb: -0.2, lbk: 1.3 }),
   follow: P_({ tp: 0.6, hy: -0.25, ax: -0.2, ae: -0.1, ox: -0.6, lf: -1.0, lfk: 1.0, lb: 0.6, lbk: 0.6 }) };
-// Proportions (a grown warrior, not a chibi): leg bone lengths, the hip height they give, the head scale, and how much
-// each armour container is thickened (x, y, z in the bone's own frame; y stretches a container to a longer bone).
-// Armour pieces are authored for the original 0.44 / 0.40 m legs, so the thigh and shin containers stretch to fit.
+// Proportions (a grown warrior, not a chibi): leg bone lengths, the hip height they give, the head scale.
+// (Armour is fitted to the body mesh, see fitarmour.js, so nothing is stretched to fit.)
 const THIGH = 0.48, SHIN = 0.44, HIP_H = THIGH + SHIN + 0.11, HEAD_S = 0.95;
-const BULK = { thighR: [1.2, THIGH / 0.44, 1.18], thighL: [1.2, THIGH / 0.44, 1.18], shinR: [1.2, SHIN / 0.4, 1.16], shinL: [1.2, SHIN / 0.4, 1.16],
-  footR: [1.12, 1, 1.06], footL: [1.12, 1, 1.06], torso: [1.08, 1.02, 1.06], hips: [1.08, 1, 1.06], armUpR: [1.12, 1, 1.12], armUpL: [1.12, 1, 1.12], armLoR: [1.12, 1, 1.12], armLoL: [1.12, 1, 1.12] };
 const mixPose = (a, b, t) => { const o = {}; for (const k in POSE0) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -128,6 +127,25 @@ export function buildKnight() {
   const sheath = grp(hips, 0.22, 0.04, 0.09); sheath.rotation.order = 'YXZ'; sheath.rotation.set(-1.74, -0.42, 0.2);   // carried flat and angled out behind the hip: the tip stays above knee height and clear of the legs (a steep scabbard reads as a pole between the feet from behind)
   const BONES = { sheath, head, torso, hips, sword, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
     armUpR: arms[0].sh, armLoR: arms[0].el, armUpL: arms[1].sh, armLoL: arms[1].el };
+  // transitions: every switch between animations (combo → dash, swing → bow, run → jump, skill step → skill step …)
+  // eases from the pose on screen into the new one, keeping the old motion's momentum (inertia.js)
+  const inert = createInertializer([root, body, tumble, hips, torso, head, sword, ...arms.flatMap(A => [A.sh, A.el]), ...legs.flatMap(L => [L.hip, L.knee, L.ankle])], [hips, tumble]);
+  const poseIds = new WeakMap(); let poseN = 0;
+  const poseId = p => { if (!p) return ''; if (!poseIds.has(p)) poseIds.set(p, ++poseN); return poseIds.get(p); };
+  // which animation is playing, and how soft the blend into it should be (halflife, s)
+  function transition(st) {
+    const A = st.atk, pl = st.plunge;
+    const key = [A ? A.kind + ':' + poseId(A.pose) : '', pl ? pl.ph : '', st.dash > 0 ? 1 : 0, st.air ? 1 : 0, st.roll > 0 ? 1 : 0, (st.hurt || 0) > 0 ? 1 : 0, st.aim ? 1 : 0, S.shAnim ? 1 : 0].join('|');
+    const restart = A && S.trPh != null && A.ph < S.trPh - 0.3;   // the same move started again (combo 1 → 1, a skill step repeating)
+    S.trPh = A ? A.ph : null;
+    const prev = S.trKey; S.trKey = key;
+    if (prev == null || (prev === key && !restart)) return 0;
+    if (pl && pl.ph === 'land') return 0.03;           // impacts stay sharp
+    if ((st.hurt || 0) > 0 || st.dash > 0 || st.roll > 0) return 0.055;
+    if (A) return A.kind === 'skill' ? 0.075 : 0.06;    // attacks: quick, so inputs still feel instant
+    if (st.air) return 0.07;
+    return 0.11;                                      // settling back into locomotion / aiming
+  }
   // bow (held by the left/+x arm), built along an arc in the local YZ plane
   const bow = grp(root, 0, 0, 0);   // positioned at the left hand each frame, faces the aim; limbs come from the bow registry
   const TIP = [0.72, -0.12];       // upper string tip [y, z] of the equipped bow (lower tip mirrors it)
@@ -153,7 +171,7 @@ export function buildKnight() {
 
   // cape cloth: 7 x 10 verlet grid
   const CW = 7, CH = 12, seg = 0.1, cape = [];
-  const CWID = 0.62, capeGeo = new THREE.PlaneGeometry(CWID, 1, CW - 1, CH - 1);   // shoulder to shoulder, behind the pauldrons
+  let CWID = 0.62; const capeGeo = new THREE.PlaneGeometry(CWID, 1, CW - 1, CH - 1);   // shoulder to shoulder, behind the pauldrons (refitted to the body's shoulders, see fitBody)
   const capeTex0 = capeTexture(), capeMat = new THREE.MeshStandardMaterial({ map: capeTex0.map, emissiveMap: capeTex0.emi, emissive: '#ffffff', emissiveIntensity: 1.6, envMapIntensity: 0.3, side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.5 });   // matte cloth: no sky sheen
   const capeMesh = new THREE.Mesh(capeGeo, capeMat); capeMesh.castShadow = true; capeMesh.receiveShadow = true; capeMesh.frustumCulled = false; capeMesh.renderOrder = 2;   // drawn with the Knight, after the ghost twins (else his body ghosts through his own cape)
   all.push(capeMat);
@@ -219,7 +237,7 @@ export function buildKnight() {
         // keep the cloth behind the body and off the ground
         for (let k = CW; k < cape.length; k++) {
           const p = cape[k], lx = p.x - ox, lz = p.z - oz, fwd = lx * fx + lz * fz, side = lx * fz - lz * fx, hy = p.y - oy;
-          const limit = -0.2 - Math.max(0, 0.9 - hy) * 0.12;
+          const limit = (S.capeZ ?? -0.2) - Math.max(0, 0.9 - hy) * 0.12;
           if (!rolling && fwd > limit && Math.abs(side) < 0.4) { const push = limit - fwd; p.x += fx * push; p.z += fz * push; }
           const gy = oy + 0.04; if (p.y < gy) p.y = gy;
         }
@@ -253,7 +271,7 @@ export function buildKnight() {
   const sm = t => t * t * (3 - 2 * t);
   function archerIK(st, a, d, rel) {
     root.updateMatrixWorld(true);
-    head.rotation.y = 1.0 * a; head.rotation.x = 0.12 * a; head.rotation.z = -0.1 * a;   // eyes on the target while the torso turns side-on; cheek tilts onto the string
+    head.rotation.y = 1.22 * a; head.rotation.x = 0.12 * a; head.rotation.z = -0.1 * a;   // eyes on the target while the torso turns side-on; cheek tilts onto the string
     S.ev = lerp(S.ev || 0, clamp(st.elev || 0, -0.85, 1.0), 1 - Math.exp(-12 * st.dt)); const ev = S.ev;   // bow pitch (visual caps ~57 up, ~49 down)
     aF.set(Math.sin(st.aimYaw) * Math.cos(ev), Math.sin(ev), Math.cos(st.aimYaw) * Math.cos(ev)); aL.set(Math.cos(st.aimYaw), 0, -Math.sin(st.aimYaw));   // forward (pitched), Knight's left
     torso.rotation.x -= (ev > 0 ? 0.22 : 0.4) * ev * a;   // lean back into a high shot, hunch over a shot at your feet
@@ -263,7 +281,7 @@ export function buildKnight() {
     // anchor: under the jaw on the draw side; the arrow runs from here toward the target
     // (anchored from the shoulder line, not the helmet: the arrow runs level at jaw height, so the bow arm is near
     // horizontal and the draw elbow sits straight back behind the arrow, at shoulder height)
-    aA.copy(aHead); aA.y = (aShL.y + aShR.y) * 0.5 + 0.1 + jit * 0.5; aA.addScaledVector(aF, 0.04).addScaledVector(aL, -0.13);
+    aA.copy(aHead); aA.y = (aShL.y + aShR.y) * 0.5 + 0.1 + jit * 0.5; aA.addScaledVector(aF, 0.05).addScaledVector(aL, -0.085);
     // bow hand: where the arrow line meets the bow arm's reach
     const w0 = aT1.subVectors(aA, aShL), wf = w0.dot(aF), disc = wf * wf - w0.lengthSq() + 0.6 * 0.6;
     const tr = clamp(-wf + Math.sqrt(Math.max(0, disc)), 0.45, 0.85);
@@ -282,7 +300,8 @@ export function buildKnight() {
     } else aHd.copy(rest).lerp(aA, 1 - (1 - d) ** 2);   // fast off the string, slowing into the anchor
     aHd.addScaledVector(UPV, -0.03 * (1 - rd));
     solveArm(arms[1], aHb, aPole.copy(aShL).addScaledVector(aL, 0.5).addScaledVector(UPV, -0.2), 0.32, 0.34, a);   // bow elbow turned out, not down
-    solveArm(arms[0], aHd, aPole.copy(aShR).addScaledVector(aF, -1).addScaledVector(aL, -0.12).addScaledVector(UPV, -0.02 * rd), 0.32, 0.3, a);   // draw elbow straight back, level
+    solveArm(arms[0], aHd, aPole.copy(aShR).addScaledVector(aF, -0.35).addScaledVector(aL, -0.8).addScaledVector(UPV, -0.12 * rd), 0.32, 0.3, a);   // draw elbow out and back behind the head, level with the arrow
+    // (the guide is mostly sideways: the anchor sits above and ahead of the shoulder, so a pure "back" guide projects to "up")
   }
 
   // ---- foot grounding (runs after every animation) -------------------------------------------------------
@@ -432,6 +451,7 @@ void main(){
   // st: { move, speed, aim(bool), aimYaw, yaw, draw(0..1), perfect(bool), dashT, elemCol, dt, wind, whip, hurt }
   function update(st) {
     const dt = st.dt;
+    inert.begin();
     // ---- locomotion: walk / run / sprint gait -------------------------------------------------------------
     // Distance-driven phase (feet plant, no sliding). Each leg: stance (foot on the ground, moving back at
     // ground speed; heel strike → roll → toe-off) then swing (knee folds, foot recovers forward). The share of
@@ -539,7 +559,7 @@ void main(){
     // draw hand flies back and the bow arm kicks.
     const rel = st.rel || 0, relK = rel > 0 ? Math.sin(Math.min(1, rel) * Math.PI) : 0, still = 1 - Math.min(1, st.move);
     const strain = d >= 1 && !st.perfect ? Math.sin(performance.now() * 0.05) * 0.015 : 0;
-    const hipTurn = -0.45 * a * still; hips.rotation.y += hipTurn; torso.rotation.y += -1.05 * a - hipTurn; torso.rotation.x += a * 0.04;
+    const hipTurn = -0.45 * a * still; hips.rotation.y += hipTurn; torso.rotation.y += -1.28 * a - hipTurn; torso.rotation.x += a * 0.04;
     legs[1].hip.rotation.z = 0.1 * a * still; legs[0].hip.rotation.z = -0.1 * a * still;
     legs[1].hip.rotation.x = lerp(legs[1].hip.rotation.x, -0.32, a * still); legs[1].knee.rotation.x = lerp(legs[1].knee.rotation.x, 0.2, a * still);
     legs[0].hip.rotation.x = lerp(legs[0].hip.rotation.x, 0.3, a * still); legs[0].knee.rotation.x = lerp(legs[0].knee.rotation.x, 0.15, a * still);
@@ -754,10 +774,11 @@ void main(){
       if (q >= 0.5 && !A.swapped) { A.swapped = true; if (weaponBox) (A.to ? sheath : sword).add(weaponBox); rebuildGhosts(); }
       if (q >= 1) S.shAnim = null;
     }
+    { const tr = transition(st); inert.apply(dt, S.noInert ? 0 : tr); }
     groundFeet(st);
     if (flaps.length) {
       const hx = [legs[0].hip.rotation.x, legs[1].hip.rotation.x], fwd = Math.min(0, ...hx), back = Math.max(0, ...hx), k = 1 - Math.exp(-16 * dt), sway = Math.sin(performance.now() * 0.003) * 0.03;
-      S.flapF = lerp(S.flapF || 0, clamp(fwd * 0.92 - 0.04 - hips.rotation.x, -1.1, 0.25) + sway, k);
+      S.flapF = lerp(S.flapF || 0, clamp(fwd * 0.8 + 0.04 - hips.rotation.x * 0.5, -1.1, 0.25) + sway, k);
       S.flapB = lerp(S.flapB || 0, clamp(back * 0.92 + 0.05 + (st.speed || 0) * 0.04 - hips.rotation.x, -0.25, 1.1) - sway, k);
       for (const f of flaps) f.rotation.x = f.userData.flap === 'front' ? S.flapF : S.flapB;
     }
@@ -817,13 +838,40 @@ void main(){
     }
     for (const o of [...box.children]) if (!o.isMesh && !o.userData.flap && !o.children.length) box.remove(o);   // empty sub-groups
   }
+  // A layer that follows the skin (gambeson, mail, leather, boots): the body mesh's own vertices pushed out along their
+  // normals by th wherever sd(part, x, y, z) > 0 (metres inside the region, rest pose, body space), skinned to the same
+  // bones so it bends exactly with the body. Edges dip under the skin like the underclothes, so hems are clean lines.
+  function makeShell(slot, sd, th, mat, o = {}) {
+    if (!skin || !lastH || !fit) return null;
+    const Hd = humanData(), NB = Hd.NB, pos = lastH.pos, sn = skin.layers.skin.attributes.normal.array, d = new Float32Array(NB);
+    for (let i = 0; i < NB; i++) d[i] = fit.vPart[i] < 0 ? -1 : sd(PARTS[fit.vPart[i]], pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+    const P = new Float32Array(NB * 3), ramp = o.ramp ?? 0.01;
+    for (let i = 0; i < NB; i++) { const off = d[i] >= 0 ? th * (0.4 + 0.6 * Math.min(1, d[i] / ramp)) : Math.max(d[i] * 0.6, -0.004);
+      for (let k = 0; k < 3; k++) P[i * 3 + k] = pos[i * 3 + k] + sn[i * 3 + k] * off; }
+    for (let i = 0; i < NB; i++) {   // hem: outside vertices slide along the skin to the edge line
+      if (d[i] > 0) continue; let bj = -1, bd = 0; for (let e = skin.adj0[i]; e < skin.adj0[i + 1]; e++) { const j = skin.adj[e]; if (d[j] > bd) { bd = d[j]; bj = j; } }
+      if (bj < 0) continue; const t = d[i] / (d[i] - bd);
+      for (let k = 0; k < 3; k++) P[i * 3 + k] = pos[i * 3 + k] + (pos[bj * 3 + k] - pos[i * 3 + k]) * t + sn[i * 3 + k] * th * 0.4;
+    }
+    const uv = new Float32Array(NB * 2); for (let i = 0; i < NB; i++) { uv[i * 2] = (Math.atan2(pos[i * 3], pos[i * 3 + 2]) * 0.18 + pos[i * 3]) * (o.uvK || 1); uv[i * 2 + 1] = pos[i * 3 + 1] * (o.uvK || 1); }
+    const L0 = skin.layers.skin, g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('skinIndex', L0.attributes.skinIndex); g.setAttribute('skinWeight', L0.attributes.skinWeight);
+    const idx = []; for (let q = 0; q < Hd.Q; q++) { const v = Hd.quads.subarray ? Hd.quads.subarray(q * 4, q * 4 + 4) : Hd.quads.slice(q * 4, q * 4 + 4); if (d[v[0]] > 0 || d[v[1]] > 0 || d[v[2]] > 0 || d[v[3]] > 0) for (let k = 0; k < 6; k++) idx.push(skin.tri[q * 6 + k]); }
+    if (!idx.length) return null;
+    g.setIndex(idx); g.computeVertexNormals();
+    const sm = new THREE.SkinnedMesh(g, mat); sm.bind(skin.skeleton, new THREE.Matrix4()); sm.frustumCulled = false; sm.castShadow = true; sm.receiveShadow = true;
+    const box = new THREE.Group(); box.userData.slot = slot; box.userData.noCompact = true; box.add(sm); body.add(box); slotBoxes[slot].push(box);
+    return sm;
+  }
   function buildSlot(slot, variant) {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
     slotBoxes[slot] = [];
     const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants;
     if (variant === 'none' && SLOTS[slot]) { if (slot === 'body') capeMesh.visible = false; refreshFlaps(); return; }   // unequipped: the body shows
     const V = vs[variant] || Object.values(vs)[0];
-    const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; if (BULK[name]) g.scale.set(...BULK[name]); BONES[name].add(g); slotBoxes[slot].push(g); return g; } };
+    const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; },
+      fit, shell: (sd, th, mat, o) => makeShell(slot, sd, th, mat, o) };
     if (slot === 'weapon') {
       weaponBox = c.at('sword'); V.build(c, weaponBox); bladeTip.position.y = V.tip || 1.18;
       if (V.sheath) {   // scabbard following the blade's centreline (curved blades get a curved sheath)
@@ -840,18 +888,19 @@ void main(){
       const sp = strGeo.attributes.position; sp.setXYZ(0, 0, TIP[0], TIP[1]); sp.setXYZ(1, 0, 0, TIP[1]); sp.setXYZ(2, 0, -TIP[0], TIP[1]); sp.needsUpdate = true; updStrands(sp);
       const bp = backStrGeo.attributes.position; bp.setXYZ(0, 0, TIP[0], TIP[1]); bp.setXYZ(1, 0, -TIP[0], TIP[1]); bp.needsUpdate = true;
     } else V.build(c);
-    for (const g of slotBoxes[slot]) if (slot !== 'weapon' && slot !== 'bow') compact(g);
+    for (const g of slotBoxes[slot]) if (slot !== 'weapon' && slot !== 'bow' && !g.userData.noCompact) compact(g);
     if (slot === 'body') capeMesh.visible = !!V.cape;
     refreshFlaps();
   }
   function refreshFlaps() { flaps.length = 0; root.traverse(o => { if (o.userData.flap) flaps.push(o); }); }
   // ---- the body under the armour: the MakeHuman mesh (human.js) skinned to the bones, one mesh per body part so armour
   // can hide what it covers, plus the head details and loincloth (body.js); rebuilt when the settings they use change ----
-  let appearance = null, baseScale = 1, ghostT = 0, detailT = 0, lastSkinT = -1e9, skin = null, shX = 0.2, lastH = null; const bodyBoxes = {}; let bodyKeys = {};
+  let appearance = null, baseScale = 1, ghostT = 0, detailT = 0, lastSkinT = -1e9, skin = null, shX = 0.2, lastH = null, fit = null; const bodyBoxes = {}; let bodyKeys = {};
   const KDIM = { hipX: 0.12, hipY: HIP_H, thigh: THIGH, shin: SHIN, shY: HIP_H + 0.47, upArm: 0.32, wrist: 0.275, headY: HIP_H + 0.6, headS: HEAD_S };
   const skinKey = p => JSON.stringify([p.type, p.build, p.muscle, p.shoulders, p.waist, p.hips, p.neck, p.face, p.under, p.top]);
   function buildSkin() {
     const Hd = humanData(), H = buildHuman(appearance, KDIM), NB = Hd.NB; shX = H.shX;
+    fit = measureBody(H, Hd, KDIM);   // cross-sections the fitted armour is built around
     if (!skin) {
       const tri = new Uint16Array(Hd.Q * 6);
       for (let q = 0; q < Hd.Q; q++) { const a = Hd.quads[q * 4], b = Hd.quads[q * 4 + 1], c = Hd.quads[q * 4 + 2], d = Hd.quads[q * 4 + 3]; tri.set([a, b, c, a, c, d], q * 6); }
@@ -907,7 +956,11 @@ void main(){
   // fit: bare shoulders sit where the body's are; a cuirass needs the armour's own (wider) shoulder line
   function fitBody() {
     if (!appearance) return;
-    const sx = look.body && look.body !== 'none' ? 0.33 : shX; arms[0].sh.position.x = -sx; arms[1].sh.position.x = sx;
+    arms[0].sh.position.x = -shX; arms[1].sh.position.x = shX;   // shoulders where the body's are (the armour is fitted to it)
+    if (fit) {   // the cape hangs from just behind the shoulder blades, as wide as the shoulders
+      const back = fitAt(fit.torso, 0.5).zb - 0.045; CWID = Math.min(0.62, 2 * (shX + 0.04)); S.capeZ = back - 0.03;
+      anchorLocal.forEach((a, i) => a.set(lerp(-CWID / 2, CWID / 2, i / (CW - 1)), 0.54, back));
+    }
     const hid = new Set(); for (const s of Object.keys(COVERS)) { const v = look[s]; if (!v || v === 'none') continue; const V = SLOTS[s].variants[v]; for (const p of (V && V.covers) || COVERS[s]) hid.add(p); }
     for (const list of Object.values(bodyBoxes)) for (const g of list) g.visible = !hid.has(g.userData.body) && !g.userData.empty;
     neckMesh.visible = !!look.head && look.head !== 'none';
@@ -918,7 +971,10 @@ void main(){
     if (humanData()) {
       const kS = skinKey(appearance), kH = JSON.stringify([kS, appearance.hair, appearance.beard, appearance.brows, appearance.marks]);
       const now = performance.now(), rapid = now - lastSkinT < 250;
-      if (kS !== bodyKeys.skin) { bodyKeys.skin = kS; const first = !skin; lastH = buildSkin(); lastSkinT = now; built = built || first; }
+      if (kS !== bodyKeys.skin) { bodyKeys.skin = kS; const first = !skin; lastH = buildSkin(); lastSkinT = now; built = built || first;
+        // the armour is fitted to the body: refit it (while a slider is dragged, a moment after it stops)
+        const refit = () => { for (const k of Object.keys(SLOTS)) if (look[k] && look[k] !== 'none') buildSlot(k, look[k]); fitBody(); addTwins(); refreshFlaps(); clearTimeout(ghostT); ghostT = setTimeout(rebuildGhosts, 300); };
+        clearTimeout(S.refitT); if (rapid && !first) S.refitT = setTimeout(refit, 200); else { refit(); built = true; } }
       if (kH !== bodyKeys.head) {   // while a slider is dragged the hair and beard catch up a moment later
         bodyKeys.head = kH; clearTimeout(detailT);
         if (rapid) detailT = setTimeout(() => { buildDetails(lastH); fitBody(); addTwins(); refreshFlaps(); clearTimeout(ghostT); ghostT = setTimeout(rebuildGhosts, 300); }, 160);
@@ -932,7 +988,7 @@ void main(){
   // the body mesh streams in after start-up (assets/human); until then only the armour shows
   loadHuman().then(() => { bodyKeys = {}; if (appearance) setAppearance(appearance); }).catch(e => console.warn('human body failed to load', e));
   function equip(nl = {}) {
-    let built = false;
+    let built = false; nl = migrateLook(nl);
     for (const k of SLOT_KEYS) { const want = nl[k] || look[k] || DEFAULT_LOOK[k]; if (want !== look[k] || !slotBoxes[k]) { look[k] = want; buildSlot(k, want); built = true; } }
     const th = nl.theme || look.theme || DEFAULT_LOOK.theme;
     if (th !== look.theme) { look.theme = th; const T2 = applyTheme(mats, th); S.aura = T2.aura; { const ct = capeTexture(T2); capeMat.map = ct.map; capeMat.emissiveMap = ct.emi; } capeMat.needsUpdate = true; for (const G2 of ghosts) G2.gm.color.set(T2.aura); }
@@ -941,9 +997,9 @@ void main(){
   }
   equip(DEFAULT_LOOK); setAppearance(DEFAULT_APPEARANCE);
   setSheathed(true, false);   // roaming look: the weapon starts at the hip
-  const api = { setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
+  const api = { bones: BONES, get fit() { return fit; }, setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
     setBaseScale: s => { baseScale = s; applyScale(); }, headPos: v => head.getWorldPosition(v), get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
-    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
+    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: () => { initCape(); inert.reset(); }, arrowTip: tipM, bladeTip, mats };
   return api;
 }
