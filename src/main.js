@@ -240,15 +240,16 @@ function crossAim(out, cone) {
   }
   // aim assist in 3D: a target the crosshair ray passes close to (before it hits anything) pulls the shot onto its chest
   const pt = hit || { x: o.x + xd.x * 60, y: o.y + xd.y * 60, z: o.z + xd.z * 60 };
-  const mg = G.aim.magnet(Math.atan2(pt.x - P.x, pt.z - P.z), cone);
+  const mg = G.aim.magnet(Math.atan2(pt.x - P.x, pt.z - P.z), cone, 50);   // arrows fly flat and far now: assist out to 50 m, tighter with distance
   if (mg) { const ref = mg.ref, hy = chest(ref), tt = ((mg.x - o.x) * xd.x + (mg.z - o.z) * xd.z) / Math.max(0.05, xd.x * xd.x + xd.z * xd.z), ry = o.y + xd.y * tt;
     const md = Math.hypot(mg.x - o.x, mg.z - o.z), before = !hit || Math.hypot(hit.x - o.x, hit.z - o.z) > md - 2.5;   // a reticle on the ground at its feet still counts
-    if (tt > 0 && before && Math.abs(ry - hy) < Math.max(1.6, md * 0.12)) { out.aim = { x: mg.x, z: mg.z }; out.aimTarget = mg; out.aimPt = { x: mg.x, y: hy, z: mg.z, ref }; readIntent.tppReach = true; return; } }
+    const lat = Math.abs((mg.x - o.x) * xd.z - (mg.z - o.z) * xd.x) / Math.max(0.05, Math.hypot(xd.x, xd.z)), far = md > 24;
+    if (tt > 0 && before && Math.abs(ry - hy) < (far ? 1.4 + md * 0.03 : Math.max(1.6, md * 0.12)) && (!far || lat < 1.3 + md * 0.025)) { out.aim = { x: mg.x, z: mg.z }; out.aimTarget = mg; out.aimPt = { x: mg.x, y: hy, z: mg.z, ref }; readIntent.tppReach = true; return; } }
   if (hit) {
     const ahead = (hit.x - P.x) * sx + (hit.z - P.z) * sz;
     const p = ahead < 0.6 ? { x: P.x + sx * 0.6, y: world.heightAt(P.x + sx * 0.6, P.z + sz * 0.6), z: P.z + sz * 0.6 } : hit;   // straight down by the feet
     out.aim = { x: p.x, z: p.z }; out.aimPt = p;
-  } else { out.aim = { x: pt.x, z: pt.z }; out.aimPt = { sky: Math.asin(clamp(xd.y, -1, 1)) }; }   // open sky: launch along the view
+  } else { out.aim = { x: pt.x, z: pt.z }; out.aimPt = { x: pt.x, y: pt.y, z: pt.z, sky: true }; }   // open sky: a point 60 m out along the view
 }
 // ---- lock-on (Q, middle-click, gamepad R3, touch Lock): the camera frames you and the target, the Knight faces
 // it and strafes; flick the mouse / right stick to switch; pressing with nothing to lock recentres the camera ----
@@ -653,7 +654,7 @@ function frame(now) {
     if (!wantPL && input.pointerLocked()) input.lockPointer(false);
     const xh = $('#xhair'); xh.hidden = !(viewMode === 'third' && state === 'play' && !LOCK.ref && !panels);
     if (!xh.hidden) { const dr = P.drawing, s = dr ? 3 + 15 * (1 - P.draw) : 9; xh.style.setProperty('--s', s.toFixed(1) + 'px');   // bloom: wide at the start of a draw, tight at full draw
-      xh.classList.toggle('full', dr && P.draw >= 1); xh.classList.toggle('perfect', dr && P.draw >= 1 && P.fullT <= 0.2); xh.classList.toggle('lob', !!(dr && P.elev > 0.25)); xh.classList.toggle('far', !!(dr && P.aimPt && P.aimReach === false)); }
+      xh.classList.toggle('full', dr && P.draw >= 1); xh.classList.toggle('perfect', dr && P.draw >= 1 && P.fullT <= 0.2); xh.classList.toggle('far', !!(dr && P.aimPt && P.aimReach === false)); }   // far (red): something between the bow and the crosshair point would stop the arrow
     input.tpp = viewMode === 'third' && state === 'play'; if (document.body.classList.contains('tpp') !== input.tpp) document.body.classList.toggle('tpp', input.tpp);
     const ld = $('#lockDot'); if (LOCK.ref && state === 'play') { const p = lockPoint(LOCK.ref); lv.set(p.x, p.y, p.z).project(camera); ld.hidden = lv.z > 1; ld.style.left = ((lv.x + 1) / 2 * W) + 'px'; ld.style.top = ((1 - lv.y) / 2 * H) + 'px'; } else ld.hidden = true; }
   updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray && (occ !== 'silhouette' || viewMode === 'third'), viewMode === 'third' && state === 'play');

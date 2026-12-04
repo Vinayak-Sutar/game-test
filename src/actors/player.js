@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
-import { createArchery, aimSpeed, solvePitch } from './archery.js';
+import { createArchery, tppSpeed, solvePitch, G_TPP } from './archery.js';
 
 const AIR_HOLD = 0.18;   // in the air: a tap slashes, holding this long turns it into the plunge
 const FOCUS_T = 0.22, FOCUS_LINGER = 0.55, QUICK_CD = 0.22;   // aim focus: camera effects only for a draw held this long (lingers after a held shot) · quick-shot cadence
@@ -35,18 +35,32 @@ export function createPlayer(G) {
   // draw, nothing that stops or yanks the camera. Perfect shots get a flash and a tiny pause only.
   // third person: the arrow is solved to land on P.aimPt (the point under the crosshair, or a target's chest, led when it
   // moves). A crosshair on open sky launches along the view instead. Sets P.aimYaw; returns { pitch, speed, ok }.
+  // The arrow leaves the bow (0.7 m ahead, chest height) and is solved, with its real gravity, to hit the point exactly;
+  // ok = false when something between the bow and the point would stop it (the crosshair turns red).
   function tppSolve(power, perfect) {
-    const A = P.aimPt, speed = aimSpeed(power, perfect); if (!A) return null;
-    if (A.sky != null) return { pitch: clamp(A.sky, -1.25, 1.52), speed, ok: true };
+    const A = P.aimPt, speed = tppSpeed(power, perfect); if (!A) return null;
     let x = A.x, z = A.z; if (A.ref && G.aim) { const L = G.aim.lead(A.ref, speed); x = L.x; z = L.z; }
-    P.aimYaw = Math.atan2(x - P.x, z - P.z); const r = solvePitch(Math.hypot(x - P.x, z - P.z) - 0.7, A.y - (P.y + 1.38), speed);
-    return { pitch: clamp(r.pitch, -1.25, 1.52), speed, ok: r.ok };
+    P.aimYaw = Math.atan2(x - P.x, z - P.z); const ox = P.x + Math.sin(P.aimYaw) * 0.7, oz = P.z + Math.cos(P.aimYaw) * 0.7, oy = P.y + 1.38, d = Math.hypot(x - ox, z - oz);
+    const r = solvePitch(d, A.y - oy, speed, G_TPP), pitch = clamp(r.pitch, -1.4, 1.52);
+    return { pitch, speed, ok: r.ok && !lineBlocked(ox, oy, oz, x, A.y, z, d, pitch, speed, A.ref) };
+  }
+  // march the solved flight to the aim point: does the ground or a solid prop stop it first?
+  function lineBlocked(ox, oy, oz, x, y, z, d, pitch, speed, ref) {
+    if (d < 1.5) return false; const ux = (x - ox) / d, uz = (z - oz) / d, vh = speed * Math.cos(pitch), vy0 = speed * Math.sin(pitch);
+    const near = G.colliders.filter(c => { const rx = c.x - ox, rz = c.z - oz, al = rx * ux + rz * uz; return al > 0.3 && al < d - 0.6 && Math.abs(rx * uz - rz * ux) < c.r + 0.1; });
+    for (let s = 0.8; s < d - 0.8; s += 0.5) {
+      const t = s / vh, px = ox + ux * s, pz = oz + uz * s, py = oy + vy0 * t - 0.5 * G_TPP * t * t;
+      if (py < world.heightAt(px, pz) - 0.05) return true;
+      for (const c of near) if ((px - c.x) ** 2 + (pz - c.z) ** 2 < c.r * c.r && py < world.heightAt(c.x, c.z) + (c.h || 2.5)) return true;
+    }
+    return false;
   }
   function shoot(power, perfect) {
     const dmg = Math.round(lerp(8, 26, power) * (perfect ? 1.7 : 1)), tp = tppSolve(power, perfect), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
-    const pitch = tp ? tp.pitch : Math.abs(P.elev || 0) > 0.03 ? P.elev : 0; P.shotElev = pitch;
+    let pitch = tp ? tp.pitch : Math.abs(P.elev || 0) > 0.03 ? P.elev : 0; P.shotElev = pitch;
+    if (tp) { const sp = P.autoRel ? 0.014 : (1 - Math.min(1, P.draw)) * 0.022; if (sp > 0) { const a = Math.random() * Math.PI * 2, m = Math.sqrt(Math.random()) * sp; P.aimYaw += Math.cos(a) * m; pitch += Math.sin(a) * m; } }   // spread: a tap or a half draw wanders a little (the crosshair shows it); full draw is dead on
     if (!tp && P.assist && P.assist.ref && !pitch && G.aim) { const L = G.aim.lead(P.assist.ref, perfect ? 34 : 16 + power * 14); P.aimYaw = Math.atan2(L.x - P.x, L.z - P.z); }   // lead a moving target
-    archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, pitch, speed: tp ? tp.speed : 0, ground: world.heightAt(P.x, P.z) });
+    archery.spawn({ x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, power, perfect, el: P.elem, dmg, pitch, speed: tp ? tp.speed : 0, tpp: !!tp, ground: world.heightAt(P.x, P.z) });
     if (perfect) { G.hitstop(0.03); G.flash(P.x + dx * 1.8, P.y + 1.4, P.z + dz * 1.8, '#fff2c8', 2.5, 0.25); G.num(P.x, P.y + 2.7, P.z, 'Perfect', true, '#fff3c4'); }
     if (G.chargeLoop()) P.charges--;
     const quick = !!P.autoRel;   // a tap: light and rhythmic, no camera work (see FOCUS_T)
@@ -428,7 +442,7 @@ export function createPlayer(G) {
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, throwK: P.throwT > 0 ? 1 - P.throwT / 0.32 : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge } : null, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: G.lockTarget && G.lockTarget() && spd > 0.4 && !P.atk ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
-    const tppAim = !!P.aimPt, lobbing = P.drawing && (tppAim ? P.elev > 0.25 : Math.abs(P.elev || 0) > 0.03);
+    const tppAim = !!P.aimPt, lobbing = P.drawing && !tppAim && Math.abs(P.elev || 0) > 0.03;   // third person: no arc ribbon, the crosshair is the aim
     archery.updArc(dt, { active: lobbing, speed: tppAim ? P.aimSpeed : 0, x: P.x, y: P.y + 1.38, z: P.z, yaw: P.aimYaw, pitch: P.elev || 0, power: Math.max(QUICK_POW, P.draw), el: P.elem, mode: G.arcMode ? G.arcMode() : 'full' });
     archery.updGuide(dt, { assist: !!P.assist, x: P.x, y: P.y, z: P.z, yaw: P.aimYaw, active: !tppAim && !lobbing && (P.drawing || (inp.aimHold && !P.atk)), draw: P.drawing ? P.draw : 0, perfect: P.drawing && P.draw >= 1 && P.fullT <= PERFECT_WIN, over: P.drawing && P.draw >= 1 && P.fullT > PERFECT_WIN, el: P.elem });
     if (G.chargeRing && G.showChargeRing) G.chargeRing.update(P.x, P.y, P.z, P.drawing, P.draw, P.draw >= 1 ? (P.fullT <= PERFECT_WIN ? 1 : 2) : 0, dt);

@@ -13,12 +13,15 @@ const TRAIL_N = 10, MAX_STUCK = 40, GRAV_EARLY = 2.5, GRAV_LATE = 20;
 // Lobbed shots (launched with elevation) are plain ballistic: one constant gravity, so the arc preview is exact.
 export const G_ARC = 22;
 export const lobSpeed = power => 12 + power * 11;
-// third person: every shot is an aimed ballistic arrow at the flat arrow's speed, solved to land on the crosshair point
-export const aimSpeed = (power, perfect) => perfect ? 34 : 16 + power * 14;
-// launch pitch that carries an arrow (speed v, gravity G_ARC) d metres out and dy up; the low, direct arc.
+// Third person (how modern third-person bows work): the camera ray picks the point under the crosshair, and the arrow
+// is fired from the bow to land exactly there — a fast arrow with light, real gravity, so it flies almost flat to ~40 m
+// and drops gently beyond. The crosshair is always truthful; no arc ribbon. The isometric view keeps the lob above.
+export const G_TPP = 9.8;
+export const tppSpeed = (power, perfect) => perfect ? 78 : 36 + power * 34;
+// launch pitch that carries an arrow (speed v, gravity g) d metres out and dy up; the low, direct arc.
 // Out of reach: the 45-degree max-range shot, ok = false.
-export function solvePitch(d, dy, v) {
-  d = Math.max(0.25, d); const g = G_ARC, v2 = v * v, disc = v2 * v2 - g * (g * d * d + 2 * dy * v2);
+export function solvePitch(d, dy, v, g = G_ARC) {
+  d = Math.max(0.25, d); const v2 = v * v, disc = v2 * v2 - g * (g * d * d + 2 * dy * v2);
   if (disc < 0) return { pitch: Math.PI / 4, ok: false };
   return { pitch: Math.atan((v2 - Math.sqrt(disc)) / (g * d)), ok: true };
 }   // arcs stay on screen: ~24 m max range at 45 degrees, a few metres at the steepest
@@ -97,10 +100,10 @@ export function createArchery(G, opts) {
   // o: { x, y, z, yaw, power 0..1, perfect, el, dmg, quick }
   function spawn(o) {
     const { g, spin } = arrowModel(o.el); scene.add(g);
-    const pitch = o.pitch || 0, aimed = !!o.speed, lob = aimed || Math.abs(pitch) > 0.03, dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
-    const sp = aimed ? o.speed : lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob ? Math.cos(pitch) : 1;
-    const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
-      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
+    const pitch = o.pitch || 0, aimed = !!o.speed, lob = !o.tpp && (aimed || Math.abs(pitch) > 0.03), dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
+    const sp = aimed ? o.speed : lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob || o.tpp ? Math.cos(pitch) : 1;
+    const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob || o.tpp ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, tpp: !!o.tpp, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
+      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : o.tpp ? 4 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
     for (let i = 0; i < TRAIL_N; i++) a.hist.push(new THREE.Vector3(a.x, a.y, a.z));
     list.push(a); place(a);
     // release: a few embers shaken off the string; a perfect shot adds a soft ring and a chime
@@ -173,7 +176,7 @@ export function createArchery(G, opts) {
       let done = false;
       for (let s = 0; s < steps && !done; s++) {
         const ox = a.x, oy = a.y, oz = a.z;
-        a.vy -= (a.lob ? G_ARC : a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h;
+        a.vy -= (a.tpp ? G_TPP : a.lob ? G_ARC : a.t < a.dropT ? GRAV_EARLY : GRAV_LATE) * h;
         a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h;
         const sp = Math.hypot(a.vx, a.vz) || 1, ux = a.vx / sp, uz = a.vz / sp;
         if (G.steamBlock && G.steamBlock(a.x, a.y, a.z)) { particles.puff(a.x, a.y, a.z, 6, '#f2f8ff', { s: 0.8 }); remove(a); done = true; break; }   // steam swallows arrows
