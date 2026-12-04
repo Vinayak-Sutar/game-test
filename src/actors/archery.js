@@ -14,11 +14,11 @@ const TRAIL_N = 10, MAX_STUCK = 40, GRAV_EARLY = 2.5, GRAV_LATE = 20;
 export const G_ARC = 22;
 export const lobSpeed = power => 12 + power * 11;
 // Third person (how modern third-person bows work): the camera ray picks the point under the crosshair, and the arrow
-// is fired from the bow to land exactly there — a fast arrow with light, real gravity, so it flies almost flat to ~40 m
-// and drops gently beyond. The crosshair is always truthful; a thin path line (setting: clear / faint / off) shows the
+// is fired from the bow to land exactly there. Arrows are moderately fast with real gravity: nearly flat to ~20 m, then
+// a visible lob, and a hard limit on reach (tap ~30 m, full draw ~70 m at the 45-degree max) so range is a skill, not a given. The crosshair is always truthful; a thin path line (setting: clear / faint / off) shows the
 // flight while drawing. The isometric view keeps the lob above.
-export const G_TPP = 9.8;
-export const tppSpeed = (power, perfect) => perfect ? 78 : 36 + power * 34;
+export const G_TPP = 13;
+export const tppSpeed = (power, perfect) => perfect ? 34 : 14 + power * 16;   // tap (0.4) 20 m/s, full draw 30, perfect 34
 // launch pitch that carries an arrow (speed v, gravity g) d metres out and dy up; the low, direct arc.
 // Out of reach: the 45-degree max-range shot, ok = false.
 export function solvePitch(d, dy, v, g = G_ARC) {
@@ -104,7 +104,7 @@ export function createArchery(G, opts) {
     const pitch = o.pitch || 0, aimed = !!o.speed, lob = !o.tpp && (aimed || Math.abs(pitch) > 0.03), dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
     const sp = aimed ? o.speed : lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob || o.tpp ? Math.cos(pitch) : 1;
     const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob || o.tpp ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, tpp: !!o.tpp, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
-      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : o.tpp ? 4 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
+      dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : o.tpp ? 5 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
     for (let i = 0; i < TRAIL_N; i++) a.hist.push(new THREE.Vector3(a.x, a.y, a.z));
     list.push(a); place(a);
     // release: a few embers shaken off the string; a perfect shot adds a soft ring and a chime

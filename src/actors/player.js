@@ -41,7 +41,8 @@ export function createPlayer(G) {
     const A = P.aimPt, speed = tppSpeed(power, perfect); if (!A) return null;
     let x = A.x, z = A.z; if (A.ref && G.aim) { const L = G.aim.lead(A.ref, speed); x = L.x; z = L.z; }
     P.aimYaw = Math.atan2(x - P.x, z - P.z); const ox = P.x + Math.sin(P.aimYaw) * 0.7, oz = P.z + Math.cos(P.aimYaw) * 0.7, oy = P.y + 1.38, d = Math.hypot(x - ox, z - oz);
-    const r = solvePitch(d, A.y - oy, speed, G_TPP), pitch = clamp(r.pitch, -1.4, 1.52);
+    if (A.sky) return { pitch: clamp(Math.atan2(A.y - oy, d), -1.4, 1.52), speed, ok: true };   // open sky: straight along the view, gravity pulls it down
+    const r = solvePitch(d, A.y - oy, speed, G_TPP), pitch = clamp(r.pitch, -1.4, 1.52);   // out of reach: the 45-degree max-range lob (red crosshair, the path shows it falling short)
     return { pitch, speed, ok: r.ok && !lineBlocked(ox, oy, oz, x, A.y, z, d, pitch, speed, A.ref) };
   }
   // march the solved flight to the aim point: does the ground or a solid prop stop it first?
@@ -56,7 +57,7 @@ export function createPlayer(G) {
     return false;
   }
   function shoot(power, perfect) {
-    const dmg = Math.round(lerp(7, 22, power) * (perfect ? 1.6 : 1)), tp = tppSolve(power, perfect), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
+    const dmg = Math.round(lerp(8, 26, power) * (perfect ? 1.7 : 1)), tp = tppSolve(power, perfect), dx = Math.sin(P.aimYaw), dz = Math.cos(P.aimYaw);
     let pitch = tp ? tp.pitch : Math.abs(P.elev || 0) > 0.03 ? P.elev : 0; P.shotElev = pitch;
     if (tp) { const sp = P.autoRel ? 0.014 : (1 - Math.min(1, P.draw)) * 0.022; if (sp > 0) { const a = Math.random() * Math.PI * 2, m = Math.sqrt(Math.random()) * sp; P.aimYaw += Math.cos(a) * m; pitch += Math.sin(a) * m; } }   // spread: a tap or a half draw wanders a little (the crosshair shows it); full draw is dead on
     if (!tp && P.assist && P.assist.ref && !pitch && G.aim) { const L = G.aim.lead(P.assist.ref, perfect ? 34 : 16 + power * 14); P.aimYaw = Math.atan2(L.x - P.x, L.z - P.z); }   // lead a moving target

@@ -245,7 +245,7 @@ function crossAim(out, cone) {
   }
   // aim assist in 3D: a target the crosshair ray passes close to (before it hits anything) pulls the shot onto its chest
   const pt = hit || { x: o.x + xd.x * 60, y: o.y + xd.y * 60, z: o.z + xd.z * 60 };
-  const mg = G.aim.magnet(Math.atan2(pt.x - P.x, pt.z - P.z), cone, 50);   // arrows fly flat and far now: assist out to 50 m, tighter with distance
+  const mg = G.aim.magnet(Math.atan2(pt.x - P.x, pt.z - P.z), cone, 35);   // assist out to 35 m (beyond that arrows have to lob), tighter with distance
   if (mg) { const ref = mg.ref, hy = chest(ref), tt = ((mg.x - o.x) * xd.x + (mg.z - o.z) * xd.z) / Math.max(0.05, xd.x * xd.x + xd.z * xd.z), ry = o.y + xd.y * tt;
     const md = Math.hypot(mg.x - o.x, mg.z - o.z), before = !hit || Math.hypot(hit.x - o.x, hit.z - o.z) > md - 2.5;   // a reticle on the ground at its feet still counts
     const lat = Math.abs((mg.x - o.x) * xd.z - (mg.z - o.z) * xd.x) / Math.max(0.05, Math.hypot(xd.x, xd.z)), far = md > 24;
