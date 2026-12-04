@@ -15,7 +15,8 @@ export const G_ARC = 22;
 export const lobSpeed = power => 12 + power * 11;
 // Third person (how modern third-person bows work): the camera ray picks the point under the crosshair, and the arrow
 // is fired from the bow to land exactly there — a fast arrow with light, real gravity, so it flies almost flat to ~40 m
-// and drops gently beyond. The crosshair is always truthful; no arc ribbon. The isometric view keeps the lob above.
+// and drops gently beyond. The crosshair is always truthful; a thin path line (setting: clear / faint / off) shows the
+// flight while drawing. The isometric view keeps the lob above.
 export const G_TPP = 9.8;
 export const tppSpeed = (power, perfect) => perfect ? 78 : 36 + power * 34;
 // launch pitch that carries an arrow (speed v, gravity g) d metres out and dy up; the low, direct arc.
@@ -319,17 +320,17 @@ export function createArchery(G, opts) {
   const land = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), landMat); land.renderOrder = 3; land.frustumCulled = false; scene.add(land);
   const aPts = Array.from({ length: ARC_N }, () => new THREE.Vector3()), av = new THREE.Vector3(), at2 = new THREE.Vector3();
   let arcA = 0, arcT = 0;
-  // st: { active, x, y, z (launch), yaw, pitch, power, el, mode }
+  // st: { active, x, y, z (launch), yaw, pitch, power, el, mode, g (gravity), a (opacity), landA (landing mark opacity) }
   function updArc(dt, st) {
     arcA += ((st.active && st.mode !== 'off' ? 1 : 0) - arcA) * (1 - Math.exp(-14 * dt)); arcT += dt;
     if (!st.active && aimEndOn === 'arc') aimEndOn = false;
     arc.visible = land.visible = arcA > 0.01; if (!arc.visible) return;
     const sp = st.speed || lobSpeed(st.power), dx = Math.sin(st.yaw), dz = Math.cos(st.yaw), ch = Math.cos(st.pitch);
     let x = st.x + dx * 0.7, y = st.y, z = st.z + dz * 0.7, vx = dx * sp * ch, vy = sp * Math.sin(st.pitch), vz = dz * sp * ch;
-    const T = targets(), H = 1 / 60; let n = 0, hitT = false, end = null;
+    const T = targets(), H = 1 / 60, grav = st.g || G_ARC; let n = 0, hitT = false, end = null;
     aPts[n++].set(x, y, z);
     for (let k = 0; k < 7 * 60 && n < ARC_N; k++) {
-      vy -= G_ARC * H; x += vx * H; y += vy * H; z += vz * H;
+      vy -= grav * H; x += vx * H; y += vy * H; z += vz * H;
       let stop = false;
       for (const t of T) { const ddx = x - t.x, ddz = z - t.z; if (ddx * ddx + ddz * ddz < t.r * t.r && y > t.y - 0.2 && y < t.y + t.h + 0.3) { stop = true; hitT = true; break; } }
       const gyv = world.heightAt(x, z), w = world.waterAt(x, z);
@@ -344,15 +345,15 @@ export function createArchery(G, opts) {
       const p = aPts[Math.min(i, n - 1)], q = aPts[Math.min(i + 1, n - 1)], o = aPts[Math.max(0, Math.min(i, n - 1) - 1)];
       if (i > 0 && i < n) D += aPts[i].distanceTo(aPts[i - 1]);
       av.subVectors(q, o); if (av.lengthSq() < 1e-8) av.set(dx, 0, dz);
-      at2.subVectors(cam.position, p); av.cross(at2).normalize().multiplyScalar(0.045);
+      at2.subVectors(cam.position, p); const cw = st.g ? Math.min(0.09, Math.max(0.012, at2.length() * 0.0028)) : 0.045; av.cross(at2).normalize().multiplyScalar(cw);   // third person: about the same on-screen width near and far
       pos.setXYZ(i * 2, p.x + av.x, p.y + av.y, p.z + av.z); pos.setXYZ(i * 2 + 1, p.x - av.x, p.y - av.y, p.z - av.z);
       dist.setX(i * 2, D); dist.setX(i * 2 + 1, D);
     }
     pos.needsUpdate = true; dist.needsUpdate = true; arcGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
-    const U = arcMat.uniforms; U.uCol.value.set(ELEM[st.el].col); U.uA.value = arcA * 0.9; U.uCut.value = st.mode === 'partial' ? D * 0.45 : D + 1; U.uLen.value = D;
+    const U = arcMat.uniforms; U.uCol.value.set(ELEM[st.el].col); U.uA.value = arcA * (st.a ?? 0.9); U.uCut.value = st.mode === 'partial' ? D * 0.45 : D + 1; U.uLen.value = D;
     if (st.active && end) { aimEnd.copy(end); aimEndOn = 'arc'; }
-    land.visible = arc.visible && st.mode === 'full' && !!end;
-    if (end) { land.position.set(end.x, end.y + 0.05, end.z); land.scale.setScalar(hitT ? 1.3 : 1); landMat.uniforms.uCol.value.set(ELEM[st.el].col); landMat.uniforms.uA.value = arcA; landMat.uniforms.uT.value = arcT; }
+    land.visible = arc.visible && st.mode === 'full' && !!end && (st.landA ?? 1) > 0;
+    if (end) { land.position.set(end.x, end.y + 0.05, end.z); land.scale.setScalar(hitT ? 1.3 : 1); landMat.uniforms.uCol.value.set(ELEM[st.el].col); landMat.uniforms.uA.value = arcA * (st.landA ?? 1); landMat.uniforms.uT.value = arcT; }
   }
 
   return { list, spawn, update, updGuide, updArc, ring, get aimEnd() { return aimEndOn ? aimEnd : null; } };

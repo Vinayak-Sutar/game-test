@@ -38,7 +38,7 @@ const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
 const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
 const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
-const DEFAULTS = { enemyHpK: 1, bowPC: 'release', touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const DEFAULTS = { enemyHpK: 1, bowPC: 'release', touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', pathMode: 'faint', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig4) { S.bowPC = 'release'; S.mig4 = true; ST.save(); }   // the mouse bow is right-click only again (hold to draw, release / tap to shoot)
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original)
@@ -130,7 +130,7 @@ const toolRing = createToolRing($('#hud'), { flick, toApp: (x, y) => input.toApp
   onUseDown: () => { if (state === 'play' && G.tools.begin()) useSrc = 'touch'; }, onUseVec: v => { touchVec = v; }, onUseUp: cancel => { if (useSrc === 'touch') { if (cancel) G.tools.cancel(); else G.tools.release(); useSrc = null; } } });
 G.onArrowLand = (x, z, el, col) => { G.bosses.arrowLand(x, z, el); G.enemies.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el, col); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
-G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
+G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.pathMode = () => S.pathMode || 'faint'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
 G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
