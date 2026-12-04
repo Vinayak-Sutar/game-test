@@ -72,7 +72,7 @@ export function createElemental(G) {
   function onEnemyHit(e, meta) {
     if (!meta || meta.reaction) return;
     e.es = e.es || newStatus();
-    const y = e.y + (e.type === 'mite' ? 1.5 : 0.6);
+    const y = e.y + (e.fly || 0.6);
     // physical: sword, or a non-fire, non-frost arrow, shatters a frozen target
     if ((meta.melee || (meta.el != null && meta.el !== FIRE && meta.el !== FROST)) && e.es.frozen > 0) { physicalHit(e.es); react('shatter', e.x, y, e.z); return; }
     if (meta.el == null) return;
@@ -133,9 +133,9 @@ export function createElemental(G) {
     for (const e of G.enemies.list) {
       if (e.dead) continue; e.es = e.es || newStatus();
       const dot = tickStatus(e.es, dt); if (dot > 0) G.enemies.hit(e, dot, 0, 0, 0, { reaction: 'dot', dot: true });
-      if (e.type !== 'mite' && onFire(e.x, e.z) && e.es.burn < 0.5) { const r = applyElement(e.es, FIRE); if (r) react(r, e.x, e.y + 0.6, e.z); }
-      if (e.es.burn > 0 && e.type !== 'mite') ignite(Math.floor(e.x), Math.floor(e.z));
-      const y = e.y + (e.type === 'mite' ? 1.5 : 0.8);
+      if (!e.fly && e.type !== 'cinder' && onFire(e.x, e.z) && e.es.burn < 0.5) { const r = applyElement(e.es, FIRE); if (r) react(r, e.x, e.y + 0.6, e.z); }
+      if (e.es.burn > 0 && !e.fly) ignite(Math.floor(e.x), Math.floor(e.z));
+      const y = e.y + (e.fly || 0.8);
       if (e.es.burn > 0 && Math.random() < dt * 12) particles.add.spawn({ x: e.x + (Math.random() - 0.5) * 0.5, y: y + Math.random() * 0.6, z: e.z + (Math.random() - 0.5) * 0.5, vy: 1.4, g: -0.5, life: 0.5, size: 0.14, col: new THREE.Color('#ff7a2a') });
       if (e.es.pstack > 0 && Math.random() < dt * 6) particles.dust.spawn({ x: e.x, y: y + 0.5, z: e.z, vy: 0.6, vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4, drag: 1, life: 0.8, size: 0.2, grow: 1, a: 0.5, col: new THREE.Color('#8fd04a') });
     }

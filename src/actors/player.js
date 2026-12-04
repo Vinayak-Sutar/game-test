@@ -26,7 +26,7 @@ export function createPlayer(G) {
     const out = [];
     for (const d of G.dummies) out.push({ ref: d, x: d.x, z: d.z, y: d.y, r: d.target ? 0.8 : 0.4, h: 2.1, hit: (dmg, dx, dz, k, a) => hitDummy(d, dmg, a, dx, dz, k) });
     if (G.bosses) for (const t of G.bosses.targets()) out.push(t);
-    if (G.enemies) for (const e of G.enemies.list) if (!e.dead) out.push({ ref: e, x: e.x, z: e.z, y: e.y + (e.type === 'mite' ? 1 : 0), r: e.r, h: e.type === 'mite' ? 1.2 : 1.8, hit: (dmg, dx, dz, k, meta) => G.enemies.hit(e, dmg, dx, dz, k, meta), enemy: true });
+    if (G.enemies) for (const e of G.enemies.list) if (!e.dead) out.push({ ref: e, x: e.x, z: e.z, y: e.y + (e.ty || 0), r: e.r, h: e.h || 1.8, meleeOk: e.high ? false : undefined, hit: (dmg, dx, dz, k, meta) => G.enemies.hit(e, dmg, dx, dz, k, meta), enemy: true });
     return out;
   };
 

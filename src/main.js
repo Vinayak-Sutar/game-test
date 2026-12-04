@@ -22,7 +22,7 @@ import { buildPost } from './render/post.js';
 import { buildKnight, ELEM } from './actors/knight.js';
 import { createPlayer } from './actors/player.js';
 import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
-import { createEnemies } from './actors/enemies.js';
+import { createEnemies, ENEMY_TYPES } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { createElemental } from './actors/elemental.js';
 import { createChemWorld } from './actors/chemworld.js';
@@ -128,7 +128,7 @@ const flick = createFlick(); let toolSrc = null, toolO = [0, 0], useSrc = null, 
 // (tool use: see readIntent — tap throws at the nearest foe, hold aims)
 const toolRing = createToolRing($('#hud'), { flick, toApp: (x, y) => input.toApp(x, y), onPick: id => G.tools.equip(id), onPrev: () => G.tools.swapPrev(),
   onUseDown: () => { if (state === 'play' && G.tools.begin()) useSrc = 'touch'; }, onUseVec: v => { touchVec = v; }, onUseUp: cancel => { if (useSrc === 'touch') { if (cancel) G.tools.cancel(); else G.tools.release(); useSrc = null; } } });
-G.onArrowLand = (x, z, el, col) => { G.bosses.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el, col); };
+G.onArrowLand = (x, z, el, col) => { G.bosses.arrowLand(x, z, el); G.enemies.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el, col); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
 G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
@@ -138,11 +138,16 @@ function spawnWave(kind) {
   const pen = ZONES.find(z => z.id === 'pens'), inPen = pen && Math.hypot(P.x - pen.x, P.z - pen.z) < pen.r - 1;
   const awayYaw = inPen ? Math.atan2(pen.x - P.x, pen.z - P.z) + (Math.hypot(P.x - pen.x, P.z - pen.z) < 2 ? P.yaw : 0) : P.yaw;
   const ahead = (d, s) => { if (inPen) { const a = awayYaw + s * 0.12, dd = Math.min(d, pen.r - 3); return [P.x + Math.sin(a) * dd, P.z + Math.cos(a) * dd]; } return [P.x + Math.sin(P.yaw) * d + Math.cos(P.yaw) * s, P.z + Math.cos(P.yaw) * d - Math.sin(P.yaw) * s]; };
-  const put = (t, d, s) => { const [x, z] = ahead(d, s); if (!world.isVoid(x, z) && !world.waterAt(x, z)) G.enemies.spawn(t, x, z); };
-  if (kind === 'ashling') put('ashling', 7, 0); else if (kind === 'mite') put('mite', 9, 0);
+  const put = (t, d, s) => { const [x, z] = ahead(d, s); if (!world.isVoid(x, z) && (t === 'mud' || !world.waterAt(x, z))) G.enemies.spawn(t, x, z); };
+  const FAR = { mite: 9, wisp: 9, cinder: 8, mirror: 9, moth: 8, mud: 7 };
+  if (ENEMY_TYPES.includes(kind)) put(kind, FAR[kind] || 7, 0);
   else if (kind === 'pack') { put('ashling', 7, -3); put('ashling', 8, 0); put('ashling', 7, 3); }
   else if (kind === 'mites') { put('mite', 9, -4); put('mite', 10, 0); put('mite', 9, 4); }
-  else { put('ashling', 7, -2); put('ashling', 8, 2); put('ashling', 10, 0); put('mite', 11, -4); put('mite', 11, 4); }
+  else if (kind === 'chem') { put('hog', 8, -4); put('mirror', 9, 3); put('mud', 6, 0); }
+  else if (kind === 'fly') { put('moth', 8, -3); put('moth', 8, 3); put('wisp', 10, -5); put('wisp', 10, 5); }
+  else if (kind === 'bruisers') { put('shell', 6, -2.5); put('bristle', 9, 2.5); put('puff', 5, 0); put('puff', 6, 3); }
+  else if (kind === 'zoo') ENEMY_TYPES.forEach((t, i) => put(t, 6 + (i % 3) * 2.5, (i - (ENEMY_TYPES.length - 1) / 2) * 1.6));
+  else { put('ashling', 7, -2); put('bristle', 9, 2); put('puff', 6, 0); put('mite', 11, -4); put('cinder', 11, 4); }
 }
 
 /* ---------- async asset layers ---------- */
@@ -404,10 +409,10 @@ function updHud() {
 }
 const dev = buildDevPanel($('#dev'), S, k => {
   if (k === '@close') { $('#dev').hidden = true; return; }
-  if (['@ashling', '@mite', '@wave', '@pack', '@mites', '@ehp', '@bhp100', '@bhp50', '@bhp25', '@bhp10'].includes(k)) { spawnAction(k.slice(1)); return; }
+  if (k.startsWith('@e:') || ['@wave', '@pack', '@mites', '@chem', '@fly', '@bruisers', '@zoo', '@ehp', '@bhp100', '@bhp50', '@bhp25', '@bhp10'].includes(k)) { spawnAction(k.slice(1)); return; }
   if (k === '@clear') { G.enemies.clear(); G.tools.reset(); return; }
   if (k === 'enemyHpK') G.enemies.healAll();
-  if (k === '@thorn' || k === '@golem' || k === '@moth') { startBoss(k.slice(1)); $('#dev').hidden = true; return; }
+  if (['@thorn', '@golem', '@moth', '@warden', '@duelist'].includes(k)) { startBoss(k.slice(1)); $('#dev').hidden = true; return; }
   if (k === '@phase') { G.bosses.nextPhase(); return; }
   if (k === '@endboss') { G.bosses.end(); return; }
   if (k === '@reset') { Object.assign(S, { exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1 }); dev.sync(); }
@@ -435,12 +440,13 @@ $('#viewB').addEventListener('click', () => { setView(viewMode === 'third' ? 'is
 $('#mapB').addEventListener('click', () => ($('#map').hidden ? openMap() : closeMap()));
 // Spawn quick menu (button / B key): enemies spawn in front of the Knight, bosses take you to the arena.
 function spawnAction(a) {
-  if (a === 'ashling' || a === 'mite' || a === 'wave' || a === 'pack' || a === 'mites') spawnWave(a);
+  if (a.startsWith('e:')) spawnWave(a.slice(2));
+  else if (['wave', 'pack', 'mites', 'chem', 'fly', 'bruisers', 'zoo'].includes(a)) spawnWave(a);
   else if (a.startsWith('bhp')) G.bosses.setHp(+a.slice(3) / 100);
   else if (a === 'ehp') G.enemies.healAll();
   else if (a === 'clear') { G.enemies.clear(); G.elemental.reset(); G.tools.reset(); G.puzzles.resetAll(); }
   else if (a === 'puzzles') G.puzzles.resetAll();
-  else if (a === 'thorn' || a === 'golem' || a === 'moth') startBoss(a);
+  else if (['thorn', 'golem', 'moth', 'warden', 'duelist'].includes(a)) startBoss(a);
   else if (a === 'phase') G.bosses.nextPhase();
   else if (a === 'endboss') G.bosses.end();
   $('#spawnMenu').hidden = true;   // every choice closes the menu
@@ -550,7 +556,7 @@ function readIntent() {
     // hover targeting (ARPG style): a cursor over an enemy, boss or dummy aims at it, not at the ground behind it
     let best = null, bd = 1e9;
     const consider = (x, y, z, r, h, ref) => { for (const f of [0.35, 0.65]) { hv.set(x, y + h * f, z); const d = ray.ray.distanceToPoint(hv) - r - 0.45; if (d < 0 && d < bd) { bd = d; best = { x, z, ref }; } } };
-    for (const e of G.enemies.list) if (!e.dead) consider(e.x, e.y, e.z, e.r || 0.6, e.type === 'mite' ? 1.2 : 1.8, e);
+    for (const e of G.enemies.list) if (!e.dead) consider(e.x, e.y + (e.ty || 0), e.z, e.r || 0.6, e.h || 1.8, e);
     for (const t of G.bosses.targets()) consider(t.x, t.y, t.z, t.r, t.h, t.ref);
     for (const d of G.dummies) consider(d.x, d.y, d.z, d.target ? 0.8 : 0.4, 2.1, d);
     if (best) { out.aim = { x: best.x, z: best.z }; out.aimTarget = best; }

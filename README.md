@@ -26,8 +26,27 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - Assisted shots **lead moving targets**; a quick tap keeps the aim and target it had when pressed. The aim line's dot gets lock ticks on an assisted target.
 
 ## Sandbox: enemies and bosses
-- **Spawn menu (B) / Dev panel:** Ashling, Lantern Mite, 3 Ashlings, 3 Mites, Mixed wave, Clear. Standing inside the **Enemy Pens** they appear around the pen centre, elsewhere in front of you. *Enemy HP ×* (Dev panel, 0.25–4) scales new and current foes; *Heal all foes* refills them.
-- **Bosses:** Thornback, Cinder Golem, Gloom Moth; *Boss 100% / 50% / 25% / 10%* sets its health (the phase follows), *Next phase*, *End boss*. The Dev panel line under the settings shows the boss's HP and phase and each foe's HP.
+- **Spawn menu (B) / Dev panel:** every enemy on its own, plus groups: 3 Ashlings, 3 Mites, Mixed wave, Chemistry trio (Kindlehog, Mirror Beetle, Mudling), Flyers, Bruisers, One of each, Clear. Standing inside the **Enemy Pens** they appear around the pen centre, elsewhere in front of you. *Enemy HP ×* (Dev panel, 0.25–4) scales new and current foes; *Heal all foes* refills them.
+- **Bosses:** Thornback, Cinder Golem, Gloom Moth, Bramble Warden, Hollow Duelist; *Boss 100% / 50% / 25% / 10%* sets its health (the phase follows), *Next phase*, *End boss*. The Dev panel line under the settings shows the boss's HP and phase and each foe's HP.
+
+| Enemy | What it does | How to beat it |
+|---|---|---|
+| Ashling | melee grunt, wind-up then lunge | sidestep the lunge, punish the recovery |
+| Lantern Mite | hovers at 6–9 m, spits slow orbs | swing to deflect the orb back |
+| Bristleback | lines up and charges (long red lane) | dodge so it rams a wall, tree or Earth Wall: CRASH, dazed, ×1.6 |
+| Dusk Moth | circles above sword reach, swoops through you | dodge the swoop; it rests on the ground after (×1.4), or shoot it |
+| Glimmer Wisp | blinks away when you close in, casts 3-orb fans | a Glow hit pins it (no blink); arrows |
+| Shellback | armoured tank (×0.15), spins up close, rams from range | Earth Wall, a blast or a heavy hit from behind flips it (belly ×2.2); fire makes it rear up (×1.5) |
+| Puffcap | waddles up, swells, bursts into a spore cloud | kill it early: it bursts where it stands, poisoning its friends; burning when it bursts = Toxic Blast |
+| Cinderling | keeps its distance, lobs fireballs that leave burning ground | fire heals it; Frost douses it (×2, stunned) |
+| Kindlehog | curls up and rolls at you, leaving fire | freeze it (3 Frost or Frost Bell) = iceball; hit the iceball and it bowls through other foes (40 each), then shatters |
+| Mirror Beetle | reflects frontal arrows back at you, fires light-bolt volleys | flank it (it turns slowly), or flip it with an Earth Wall / blast; a Glow arrow on its mirror overcharges it |
+| Mudling | hides in water (or its own mud pool), immune while under, surfaces to spit | Frost on its pool (Frost arrow, Frost Bell) traps it in ice for 5 s (×1.6) |
+
+| Boss | Gimmick |
+|---|---|
+| Bramble Warden | thorn armour (×0.25) until it burns: Ember, or grass fire at its roots, sets it ablaze for 8 s (×1.6, heart on its back ×2.2). Frost on the fire = Steam (70, puts it out). Root lanes, thorn volleys, a vine sweep you jump over. Phase 2: burrows under you, seeds Puffcaps — burst one beside the burning Warden for a Toxic Burst (×2.4). |
+| Hollow Duelist | on guard: frontal sword hits are parried (it ripostes), frontal arrows deflected back. Flank it, break the guard with a heavy or finisher, sword-deflect its orbs back (stagger), or hit it while it is open after a combo or thrust (×1.5). Phase 2: splits into two — one is a decoy (one hit pops it; a Glow hit makes the fake flicker) — and adds a leaping slam. |
 - **Weak points** glow: Thornback's back plates (×1.8 from behind; its face is armoured, ×0.2), the Golem's core once it is cooled (×3 from the front), the Moth's heart while it is exposed. Hitting one flashes it with a short hitstop.
 - Thornback's daze and pillar crash slow time for a moment. Foes and bosses break apart into tumbling shards and rising wisps when they die.
 
