@@ -1,7 +1,7 @@
 // The real-time tool ring (selection maths in logic/tools.js) and the HUD tool slot.
-// Picking and using are separate. Pick: PC hold E and flick (tap E = previous tool) · gamepad hold LB + right stick (tap =
+// Picking and using are separate. Pick: PC hold Tab and flick (tap Tab = previous tool) · gamepad hold LB + right stick (tap =
 // previous) · touch the small ring button (hold and drag; tap = previous). Use (actors/tools.js, Ashfall's grenade):
-// PC F · gamepad Y · touch the Use button — tap = throw at the nearest foe, hold = aim, let go = throw; touch: let go on
+// PC E · gamepad Y · touch the Use button — tap = throw at the nearest foe, hold = aim, let go = throw; touch: let go on
 // the ✕ to cancel. The game never pauses.
 import { TOOLS, TOOL_ORDER, sectorAngle } from '../logic/tools.js';
 
@@ -18,8 +18,8 @@ export function createToolRing(hud, { flick, toApp, onPick, onPrev, onUseDown, o
     <circle cx="130" cy="130" r="46" class="mid"/><text x="130" y="128" class="nm"></text><text x="130" y="144" class="kd"></text></svg>`;
   hud.appendChild(ring);
   const secs = [...ring.querySelectorAll('.sec')], cds = [...ring.querySelectorAll('.cdw')], nm = ring.querySelector('.nm'), kd = ring.querySelector('.kd');
-  const slot = document.createElement('button'); slot.id = 'toolSlot'; slot.className = 'frame'; slot.title = 'Tool — hold E to choose, F to use (tap = nearest foe, hold = aim)';
-  slot.innerHTML = '<i class="cd"></i><b></b><small>E · F</small>'; hud.appendChild(slot);
+  const slot = document.createElement('button'); slot.id = 'toolSlot'; slot.className = 'frame'; slot.title = 'Tool — hold Tab to choose, E to use (tap = nearest foe, hold = aim)';
+  slot.innerHTML = '<i class="cd"></i><b></b><small>Tab · E</small>'; hud.appendChild(slot);
   const useB = document.createElement('button'); useB.id = 'toolUseB'; useB.className = 'frame'; useB.innerHTML = '<i class="cd"></i><b></b><small>use</small>'; hud.appendChild(useB);
   const cancelZ = document.createElement('div'); cancelZ.id = 'toolCancel'; cancelZ.textContent = '✕'; cancelZ.hidden = true; hud.appendChild(cancelZ);
   const ub = useB.querySelector('b'), ucd = useB.querySelector('.cd');
@@ -44,7 +44,7 @@ export function createToolRing(hud, { flick, toApp, onPick, onPrev, onUseDown, o
     // st: { equipped, cdFrac(id), center: [x, y] for the ring (app pixels), W, H }
     render(st) {
       const eq = st.equipped;
-      if (eq !== lastEq) { lastEq = eq; slot.style.setProperty('--c', TOOLS[eq].col); useB.style.setProperty('--c', TOOLS[eq].col); sb.textContent = LABEL[eq]; ub.textContent = LABEL[eq]; slot.title = `${TOOLS[eq].name} — ${TOOLS[eq].desc} (hold E to choose, F to use: tap = nearest foe, hold = aim)`; }
+      if (eq !== lastEq) { lastEq = eq; slot.style.setProperty('--c', TOOLS[eq].col); useB.style.setProperty('--c', TOOLS[eq].col); sb.textContent = LABEL[eq]; ub.textContent = LABEL[eq]; slot.title = `${TOOLS[eq].name} — ${TOOLS[eq].desc} (hold Tab to choose, E to use: tap = nearest foe, hold = aim)`; }
       const f = st.cdFrac(eq), cg = f > 0 ? `conic-gradient(rgba(0,0,0,.62) ${(f * 360).toFixed(0)}deg, transparent 0)` : 'none'; scd.style.background = cg; ucd.style.background = cg;
       const showX = !!st.touchAiming; if (cancelZ.hidden === showX) cancelZ.hidden = !showX;
       const vis = flick.visible; if (ring.hidden === vis) ring.hidden = !vis; if (!vis) return;

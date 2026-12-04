@@ -28,8 +28,10 @@ export function createAimAssist(G, P) {
     if (lock && !seen.has(lock)) lock = null;
   }
   const dist = c => Math.hypot(c.x - P.x, c.z - P.z) - c.r;
+  const on = () => !G.aimAssistOn || G.aimAssistOn();   // Controls: Aim assist off = no auto target, no magnet, no slow-down (tools pass force)
   // nearest valid target within range (Ashfall), sticky so it doesn't flicker between two foes
-  function nearest(range = 22) {
+  function nearest(range = 22, force = false) {
+    if (!force && !on()) return null;
     const C = candidates(); let best = null, bd = range;
     for (const c of C) { const d = dist(c); if (d < bd) { bd = d; best = c; } }
     if (lock && best && best.ref !== lock) { const L = C.find(c => c.ref === lock); if (L && dist(L) < range && dist(L) < bd * 1.3 + 0.6) best = L; }
@@ -38,6 +40,7 @@ export function createAimAssist(G, P) {
   }
   // a target within `cone` of a hand-aimed direction (angular size of the target counts)
   function magnet(yaw, cone = 0.16, range = 24) {
+    if (!on()) return null;
     let best = null, bo = cone;
     for (const c of candidates()) {
       const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > range || d < 0.5) continue;

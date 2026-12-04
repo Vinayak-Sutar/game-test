@@ -91,7 +91,7 @@ export function createTools(G) {
       for (const c of G.colliders) if (isAnchor(c)) consider(c.x, c.z, 'anchor');
       if (best) return best;
     } else {
-      const t = G.aim && G.aim.nearest(R); if (t) return { x: t.x, z: t.z, track: T.kind === 'lob' ? t.ref : null };
+      const t = G.aim && G.aim.nearest(R, true); if (t) return { x: t.x, z: t.z, track: T.kind === 'lob' ? t.ref : null };
     }
     const k = T.kind === 'lob' ? 0.55 : 1; return { x: P.x + Math.sin(fy) * R * k, z: P.z + Math.cos(fy) * R * k };
   }

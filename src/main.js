@@ -38,7 +38,7 @@ const $ = s => document.querySelector(s);
 // Telephoto 3/4 camera: narrow FOV from far away reads like a diorama (near-orthographic).
 const ELEV_MAX = 1.52, ELEV_MIN = -1.25;   // ~87 degrees up (steep lobs land a few metres ahead) · ~72 degrees down (right by your feet)
 const elevFromStick = up => up > 0.12 ? (up - 0.12) / 0.8 * ELEV_MAX : up < -0.12 ? (up + 0.12) / 0.8 * -ELEV_MIN : 0;
-const DEFAULTS = { enemyHpK: 1, bowPC: 'release', touchLook: 1, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', pathMode: 'faint', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
+const DEFAULTS = { enemyHpK: 1, bowPC: 'release', touchLook: 1, lookMouse: 1, lookPad: 1, drawLook: 1, aimAssist: true, camMode: 'iso', occlusion: 'silhouette', drawZoom: -0.12, arcPreview: 'full', pathMode: 'faint', biome: 'hollow', exposure: 1, bloomMul: 1, satMul: 1, fogMul: 1, sunOverride: false, sunAz: 0.85, sunEl: 0.92, wind: 1, pitch: 50, fov: 24, dist: 30, yaw: 45, timeScale: 1, god: false, ghost: false, quality: 'auto', sound: true, chargeLoop: false };
 const ST = store('tg_settings_v2', DEFAULTS), S = ST.data;
 if (!S.mig4) { S.bowPC = 'release'; S.mig4 = true; ST.save(); }   // the mouse bow is right-click only again (hold to draw, release / tap to shoot)
 if (!S.mig3) { S.chargeLoop = false; S.mig3 = true; ST.save(); }   // arrows are unlimited by default again (like the original)
@@ -130,7 +130,7 @@ const toolRing = createToolRing($('#hud'), { flick, toApp: (x, y) => input.toApp
   onUseDown: () => { if (state === 'play' && G.tools.begin()) useSrc = 'touch'; }, onUseVec: v => { touchVec = v; }, onUseUp: cancel => { if (useSrc === 'touch') { if (cancel) G.tools.cancel(); else G.tools.release(); useSrc = null; } } });
 G.onArrowLand = (x, z, el, col) => { G.bosses.arrowLand(x, z, el); G.enemies.arrowLand(x, z, el); G.elemental.arrowLand(x, z, el, col); };
 function startBoss(kind) { G.enemies.clear(); player.teleport(86, 40.5); /* inside the pillar ring (r 12.5), facing the boss */ P.hp = P.max; P.charges = 4; P.yaw = Math.PI; G.bosses.start(kind); }
-G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.pathMode = () => S.pathMode || 'faint'; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
+G.enemyHpK = () => S.enemyHpK || 1; G.arcMode = () => S.arcPreview || 'full'; G.pathMode = () => S.pathMode || 'faint'; G.aimAssistOn = () => S.aimAssist !== false; G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
 G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
@@ -468,6 +468,17 @@ $('#devB').addEventListener('click', () => { $('#dev').hidden = !$('#dev').hidde
 $('#menuB').addEventListener('click', openMenu);
 $('#bSound').addEventListener('click', () => { S.sound = !S.sound; setSound(S.sound); ST.save(); $('#bSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off'); });
 setSound(S.sound); $('#bSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
+// Controls (menu): look sensitivity per input (+ while drawing), aim assist on/off, the third-person arrow path
+const PATH_NAMES = { clear: 'clear', faint: 'faint', off: 'hidden' };
+function syncCtrl() {
+  for (const r of document.querySelectorAll('#ctrlBox input[type=range]')) { const v = S[r.dataset.k] ?? DEFAULTS[r.dataset.k]; r.value = v; r.nextElementSibling.textContent = (+v).toFixed(2).replace(/0$/, '') + '×'; }
+  $('#bAssist').textContent = 'Aim assist: ' + (S.aimAssist !== false ? 'on' : 'off'); $('#bPath').textContent = 'Arrow path: ' + PATH_NAMES[S.pathMode || 'faint'];
+}
+for (const r of document.querySelectorAll('#ctrlBox input[type=range]')) r.addEventListener('input', () => { S[r.dataset.k] = +r.value; ST.save(); syncCtrl(); dev.sync(); });
+$('#bCtrl').addEventListener('click', () => { $('#ctrlBox').hidden = !$('#ctrlBox').hidden; syncCtrl(); if (!$('#ctrlBox').hidden) $('#ctrlBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+$('#bAssist').addEventListener('click', () => { S.aimAssist = S.aimAssist === false; ST.save(); syncCtrl(); dev.sync(); });
+$('#bPath').addEventListener('click', () => { const o = ['clear', 'faint', 'off']; S.pathMode = o[(o.indexOf(S.pathMode || 'faint') + 1) % 3]; ST.save(); syncCtrl(); dev.sync(); });
+syncCtrl();
 for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu'), $('#spawnMenu')]) el.addEventListener('pointerdown', e => { if (e.target.closest('button,select,input,label,.pin,canvas')) e.stopPropagation(); });
 
 /* ---------- input → player intent ---------- */
@@ -500,11 +511,11 @@ function readIntent() {
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
   if (gp) { const step = (gpHit(15) ? 1 : 0) - (gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
-  // tools: PC hold E + flick (tap E = previous), F = use · gamepad hold LB + right stick (tap LB = previous), Y = use
+  // tools: PC hold Tab + flick (tap Tab = previous), E = use · gamepad hold LB + right stick (tap LB = previous), Y = use
   if (!input.touch) {
-    if (input.hit('e') && !flick.active) { flick.start(); toolSrc = 'kb'; toolO = [input.mouse.x, input.mouse.y]; }
+    if (input.hit('tab') && !flick.active) { flick.start(); toolSrc = 'kb'; toolO = [input.mouse.x, input.mouse.y]; }
     if (toolSrc === 'kb') { if (input.pointerLocked()) flick.move(input.mouse.ldx, input.mouse.ldy); else flick.set(input.mouse.x - toolO[0], input.mouse.y - toolO[1]);
-      if (!input.down('e')) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
+      if (!input.down('tab')) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
   }
   if (gp) {
     if (gpHit(4) && !flick.active) { flick.start(); toolSrc = 'pad'; }
@@ -531,7 +542,7 @@ function readIntent() {
       out.elev = clamp(elevFromStick(input.aimStick.ey || 0), ELEV_MIN, ELEV_MAX);   // slide up = raise the bow (lob), down = aim at the ground near you
     }
     if (input.aimTap) { out.aim = autoAim(); out.fire = true; }
-    if (!out.aim) { let best = null, bd = 6; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
+    if (!out.aim) { let best = null, bd = G.aimAssistOn() ? 6 : 0; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
   } else if (gp && (gAim || gDraw || gpDown(5))) {
     readIntent.padAim = true; out.drawHeld = gDraw; out.aimHold = true;
     if (gpDown(5)) {   // RB held: the right stick sets the trajectory (up = raise the bow); direction stays where it was
@@ -559,7 +570,7 @@ function readIntent() {
     for (const e of G.enemies.list) if (!e.dead) consider(e.x, e.y + (e.ty || 0), e.z, e.r || 0.6, e.h || 1.8, e);
     for (const t of G.bosses.targets()) consider(t.x, t.y, t.z, t.r, t.h, t.ref);
     for (const d of G.dummies) consider(d.x, d.y, d.z, d.target ? 0.8 : 0.4, 2.1, d);
-    if (best) { out.aim = { x: best.x, z: best.z }; out.aimTarget = best; }
+    if (best && G.aimAssistOn()) { out.aim = { x: best.x, z: best.z }; out.aimTarget = best; }   // (aim assist off: the cursor point exactly)
     mouseBow(out, null);
     if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }
@@ -576,10 +587,11 @@ function readIntent() {
       if (LOCK.switchT <= 0 && Math.abs(input.look.dx) > 22) { switchLock(Math.sign(input.look.dx)); LOCK.switchT = 0.35; }
       const sx = gp ? gp.axes[2] || 0 : 0; if (LOCK.switchT <= 0 && Math.abs(sx) > 0.75) { switchLock(Math.sign(sx)); LOCK.switchT = 0.35; }
     } else {
-      if (toolSrc !== 'kb') TP.yaw -= input.mouse.ldx * 0.0024; if (toolSrc !== 'kb') TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018, TP_PMIN, 1.1);
-      if (input.look.dx || input.look.dy) { const k = (S.touchLook || 1) * (P.drawing ? 0.65 : 1) * (G.aim.magnet(camYawNow + Math.PI, 0.07) ? 0.55 : 1);   // slower while drawing and over a target (aim assist)
+      const dl = P.drawing ? S.drawLook ?? 1 : 1, ms = (S.lookMouse || 1) * dl;   // Controls: look sensitivity per input, and while drawing the bow
+      if (toolSrc !== 'kb') TP.yaw -= input.mouse.ldx * 0.0024 * ms; if (toolSrc !== 'kb') TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018 * ms, TP_PMIN, 1.1);
+      if (input.look.dx || input.look.dy) { const k = (S.touchLook || 1) * (P.drawing ? 0.65 * dl : 1) * (G.aim.magnet(camYawNow + Math.PI, 0.07) ? 0.55 : 1);   // slower while drawing and over a target (aim assist)
         TP.yaw -= input.look.dx * 0.0065 * k; TP.pitch = clamp(TP.pitch + input.look.dy * 0.005 * k, TP_PMIN, 1.1); }
-      if (gp && toolSrc !== 'pad' && useSrc !== 'pad') { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03, TP_PMIN, 1.1); }
+      if (gp && toolSrc !== 'pad' && useSrc !== 'pad') { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; const gk = (S.lookPad || 1) * dl; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045 * gk; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03 * gk, TP_PMIN, 1.1); }
     }
   }
   if (input.mouse.mid && (input.mouse.mdx || input.mouse.mdy) && viewMode !== 'third') {   // middle-drag: orbit the isometric view
@@ -594,14 +606,14 @@ function readIntent() {
   const zw = P.drawing ? 0 : input.wheel; if (viewMode === 'third') { if (zw || input.pinch) TP.dist = clamp(TP.dist + (zw + input.pinch) * 0.6, 3, 14); } else if (zw || input.pinch) { S.dist = clamp(S.dist + (zw + input.pinch) * 1.4, 8, 40); dev.sync(); }
   // tool USE (separate from picking): tap = throw at the nearest foe in range (or ahead), hold = aim with the reticle,
   // let go = throw · cancel: right-click, dash, or (touch) let go on the ✕
-  if (!input.touch && input.hit('f') && G.tools.begin()) useSrc = 'kb';
+  if (!input.touch && input.hit('e') && G.tools.begin()) useSrc = 'kb';
   if (gp && gpHit(3) && G.tools.begin()) useSrc = 'pad';
   if (useSrc && G.tools.armed) {
     const toWorld = (sx, sy) => ({ x: rx * sx - fx * sy, z: rz * sx - fz * sy });
     if (useSrc === 'kb') G.tools.aimFrom({ abs: out.aim });
     else if (useSrc === 'pad') { const sx = gp ? gp.axes[2] || 0 : 0, sy = gp ? gp.axes[3] || 0 : 0; G.tools.aimFrom({ vec: { ...toWorld(sx, sy), m: Math.min(1, Math.hypot(sx, sy)) } }); }
     else G.tools.aimFrom(touchVec ? { vec: { ...toWorld(touchVec.x, touchVec.y), m: touchVec.m } } : null);
-    const held = useSrc === 'kb' ? input.down('f') : useSrc === 'pad' ? gpDown(3) : true;   // touch lets go through its button
+    const held = useSrc === 'kb' ? input.down('e') : useSrc === 'pad' ? gpDown(3) : true;   // touch lets go through its button
     if ((useSrc === 'kb' && input.mouse.rTap) || out.dash) { G.tools.cancel(); useSrc = null; }
     else if (!held) { G.tools.release(); useSrc = null; }
   } else if (!G.tools.armed) useSrc = null;
