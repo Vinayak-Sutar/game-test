@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildKnight, ELEM } from './actors/knight.js';
+import { loadRoster, activeChar, NAKED } from './ui/roster.js';
 
 const ANIMS = {
   idle: { name: 'Idle', desc: 'Rooted stance, slow breathing, weight shifting between the feet.' },
@@ -35,7 +36,7 @@ const gc = document.createElement('canvas'); gc.width = gc.height = 128; { const
 const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(20, 20); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.9 })); ground.receiveShadow = true; scene.add(ground);
 
-const knight = buildKnight(); knight.root.scale.setScalar(1.12);
+const knight = buildKnight(); knight.setBaseScale(1.12);
 scene.add(knight.root, knight.capeMesh, knight.trailMesh, knight.ghostGroup, knight.shadow);
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
 const cam = { yaw: Math.PI * 0.25, pitch: 0.12, dist: 6, spin: false };
@@ -86,7 +87,7 @@ function frame(dt) {
   knight.update(st);
   scroll += (st.speed || 0) * dt;   // (st.dt keeps the springs alive while paused) gt.offset.y = (scroll / 2) % 1;   // texture repeat 20 over 40 m = 2 m per tile
   if (cam.spin) cam.yaw += dt * 0.5;
-  const ty = 0.95; camera.position.set(Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist); camera.lookAt(0, ty, 0);
+  const ty = cam.ty ?? 0.95; camera.position.set(Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist); camera.lookAt(0, ty, 0);
   renderer.render(scene, camera);
 }
 function loop(now) { const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * slow; last = now; frame(dt); requestAnimationFrame(loop); }
@@ -101,6 +102,11 @@ $('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused
 $('#step').onclick = () => { paused = true; $('#pause').textContent = 'Play'; frame(1 / 30); };
 $('#slow').oninput = e => { slow = +e.target.value; $('#slowV').textContent = slow + '×'; };
 $('#spin').onclick = () => { cam.spin = !cam.spin; $('#spin').classList.toggle('on', cam.spin); };
+// the saved characters (made on the main menu's Characters screen); "bare" shows the body with the armour off
+const roster = loadRoster(); let bare = false;
+const dress = () => { const c = roster.list.find(x => x.id === $('#who').value) || activeChar(roster); knight.equip(bare ? { ...c.look, ...NAKED } : c.look); knight.setAppearance(c.ap); };
+$('#who').innerHTML = roster.list.map(c => `<option value="${c.id}"${c.id === roster.active ? ' selected' : ''}>${c.name.replace(/[<&]/g, '')}</option>`).join('');
+$('#who').onchange = dress; $('#bare').onclick = () => { bare = !bare; $('#bare').classList.toggle('on', bare); dress(); }; dress();
 $('#sword').onclick = () => { const on = !knight.sheathed; knight.setSheathed(on, false); $('#sword').textContent = 'Sword: ' + (on ? 'sheathed' : 'drawn'); };
 const qp = new URLSearchParams(location.search);
 setAnim(ANIMS[qp.get('anim')] ? qp.get('anim') : 'idle'); if (qp.get('view') && VIEWS[qp.get('view')] != null) cam.yaw = VIEWS[qp.get('view')];

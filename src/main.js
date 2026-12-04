@@ -11,7 +11,7 @@ import { BIOMES } from './render/biomes.js';
 import { setAniso } from './assets/registry.js';
 import { buildFacetTerrain, buildFacetFlora } from './render/doorart.js';
 import { updXray } from './render/xray.js';
-import { initArmoury } from './ui/armoury.js';
+import { initCreator } from './ui/creator.js';
 import { createAimAssist } from './core/aimassist.js';
 import { buildWater } from './render/water.js';
 import { buildGrass, FOLIAGE_U } from './render/foliage.js';
@@ -109,7 +109,7 @@ const treeSpots = [], rockSpots = [];
 }
 const grassAvoid = (x, z) => G.colliders.some(c => !c.tree && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.25) ** 2);
 
-const knight = buildKnight(); knight.root.scale.setScalar(1.12); scene.add(knight.root, knight.capeMesh, knight.trailMesh, knight.ghostGroup, knight.shadow);
+const knight = buildKnight(); knight.setBaseScale(1.12); scene.add(knight.root, knight.capeMesh, knight.trailMesh, knight.ghostGroup, knight.shadow);
 const player = createPlayer(Object.assign(G, {
   knight,
   hitstop: t => { hitstopT = Math.max(hitstopT, t); },
@@ -219,6 +219,7 @@ function applyDark() {
   knightLight.intensity = 6 * k; knightLight.position.set(P.x, P.y + 1.6, P.z);   // the Knight's embers keep a small circle visible
 }
 /* ---------- camera ---------- */
+const shT = new THREE.Vector3(), shP = new THREE.Vector3(), shQ = new THREE.Quaternion(), SHOW = { yaw: 0, zoom: 0, sx: 0, sy: 0, drag: null };
 let focusWantD = 1, duelK = 1, duelTP = 0, trauma = 0, armK = 0, look = new THREE.Vector2(), frameV = new THREE.Vector2(), viewK = 1, distK = 1, lv = new THREE.Vector3(), hitstopT = 0, camT = new THREE.Vector3(P.x, P.y, P.z), orbit = 0;
 // Views (V toggles iso <-> third person; Dev panel 'View' also offers top-down): the isometric game view, a third-person
 // view behind the Knight (orbited by hand, so steering never fights the camera), and a high top-down view.
@@ -326,7 +327,6 @@ function updCamera(dt) {
     const fx2 = end ? (end.x - P.x) * 0.45 : 0, fz2 = end ? (end.z - P.z) * 0.45 : 0;
     frameV.x = damp(frameV.x, fx2, end ? 3 : 2.4, dt); frameV.y = damp(frameV.y, fz2, end ? 3 : 2.4, dt);
     if (!(G.bosses.active && !G.bosses.active.dead)) { tx += frameV.x; tz += frameV.y; } }
-  if (armK > 0.01) { const sx = Math.cos(S.yaw * Math.PI / 180), sz = -Math.sin(S.yaw * Math.PI / 180); tx -= sx * 1.1 * armK; tz -= sz * 1.1 * armK; ty += 0.55 * armK; }   // Knight sits right of the Armoury panel
   const ck = third ? 12 : 6; camT.x = damp(camT.x, tx, ck, dt); camT.y = damp(camT.y, ty, ck, dt); camT.z = damp(camT.z, tz, ck, dt);
   // The view follows the bow. While drawing, the lens eases in a little (focus; Dev 'Draw zoom'), and the camera
   // pulls back just far enough that the predicted landing point (flat line end or lob landing) stays on screen.
@@ -352,7 +352,7 @@ function updCamera(dt) {
     duelK = damp(duelK, want, want > duelK ? 2.2 : 1.2, dt);
     const gapB = bt ? Math.hypot(bt.x - P.x, bt.z - P.z) : 99, closeB = clamp((6 - gapB) / 4, 0, 1);   // in close: further back still
     duelTP = damp(duelTP, bt && third ? clamp((bt.y + bt.h - P.y - 2) * 0.7 + bt.r * 0.6, 0.6, 2.6) + 1.2 * closeB : 0, 1.5, dt); }
-  const d = third ? lerp(TP.dist + duelTP, Math.min(TP.dist, 2.9) + duelTP * 0.4, tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * duelK) * distK * (1 - 0.68 * armK);
+  const d = third ? lerp(TP.dist + duelTP, Math.min(TP.dist, 2.9) + duelTP * 0.4, tpAds) : (state === 'menu' ? 44 : S.dist * (top ? 1.15 : 1) * duelK) * distK;
   tpDrawK = damp(tpDrawK, P.aimFocus && P.drawing ? P.draw : tpDrawK * (P.aimFocus ? 1 : 0), 5, dt);
   camera.fov = third ? 55 - tpAds * (8 + 4 * tpDrawK) : S.fov * viewK; camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(camT.x + Math.sin(yaw) * Math.cos(pitch) * d, camT.y + Math.sin(pitch) * d, camT.z + Math.cos(yaw) * Math.cos(pitch) * d);
@@ -360,6 +360,17 @@ function updCamera(dt) {
   camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; camera.position.z += (Math.random() - 0.5) * sh;
   if (third) camera.position.y = Math.max(camera.position.y, world.heightAt(camera.position.x, camera.position.z) + 0.4);   // never under the ground
   camera.lookAt(camT);
+  // Character screen: a showcase camera in front of the Knight (drag to turn him); Face and Hair frame the head. The
+  // picture is shifted clear of the panel (beside it on wide screens, above the bottom sheet on phones).
+  SHOW.zoom = damp(SHOW.zoom, armoury.zoom === 'head' ? 1 : 0, 4, dt);
+  if (armK > 0.005) {
+    const k = armK * armK * (3 - 2 * armK), hs = knight.root.scale.y, kp = knight.root.position, ry = knight.root.rotation.y + SHOW.yaw;
+    if (G.armouryOpen) { const el = $('#armoury'); if (el.offsetWidth) { const side = el.offsetHeight > H * 0.62; SHOW.sx = side ? (el.offsetLeft + el.offsetWidth) / 2 : 0; SHOW.sy = side ? 0 : (H - el.offsetTop) / 2; } }   // layout box (the app may be turned for portrait phones)
+    knight.headPos(lv); const z = SHOW.zoom, ty = lerp(kp.y + 1.02 * hs, lv.y + 0.14 * hs, z), dist = lerp(4.8, 1.55, z) * hs;
+    shT.set(kp.x, ty, kp.z); shP.set(kp.x + Math.sin(ry) * dist, ty + lerp(0.4, 0.05, z) * hs, kp.z + Math.cos(ry) * dist);
+    shQ.copy(camera.quaternion); camera.position.lerp(shP, k); camera.lookAt(shT); camera.quaternion.copy(shQ.slerp(camera.quaternion, k));
+    camera.fov = lerp(camera.fov, 30, k); camera.setViewOffset(W, H, -SHOW.sx * k, SHOW.sy * k, W, H);
+  } else if (camera.view && camera.view.enabled) camera.clearViewOffset();
   // shadow frustum follows the view
   sun.target.position.copy(camT); sun.position.copy(camT).addScaledVector(sunDir, 70);
   const sz = third ? 40 : clamp(d * Math.tan(S.fov * Math.PI / 360) * 1.9, 12, 34); Object.assign(sun.shadow.camera, { left: -sz, right: sz, top: sz, bottom: -sz }); sun.shadow.camera.updateProjectionMatrix();
@@ -463,7 +474,10 @@ function spawnAction(a) {
 }
 G.aim = createAimAssist(G, P);
 renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' && viewMode === 'third' && state === 'play' && !G.armouryOpen) input.lockPointer(true); });
-const armoury = initArmoury({ panel: $('#armoury'), knight, onToggle: on => { G.armouryOpen = on; } });
+const armoury = initCreator({ panel: $('#armoury'), knight, onToggle: on => { G.armouryOpen = on; document.body.classList.toggle('ccopen', on); if (on) SHOW.yaw = 0; } });
+renderer.domElement.addEventListener('pointerdown', e => { if (G.armouryOpen) SHOW.drag = { x: e.clientX, id: e.pointerId }; });
+addEventListener('pointermove', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) { SHOW.yaw -= (e.clientX - SHOW.drag.x) * 0.01; SHOW.drag.x = e.clientX; } });
+addEventListener('pointerup', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) SHOW.drag = null; });
 $('#armB').addEventListener('click', () => armoury.toggle());
 $('#bArmoury').addEventListener('click', () => { if (state !== 'play') startSandbox(); armoury.open(); });
 $('#spawnB').addEventListener('click', () => { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; });
@@ -498,6 +512,8 @@ const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 
 const gpPrev = [];
 function gpHit(i) { const gp = input.gp, on = !!(gp && gp.buttons[i] && gp.buttons[i].pressed), was = gpPrev[i]; gpPrev[i] = on; return on && !was; }
 function gpDown(i) { const gp = input.gp; return !!(gp && gp.buttons[i] && gp.buttons[i].pressed); }
+// while the character screen is open the Knight stands still: no moves, swings, shots or element picks
+function calmIntent(o) { for (const k in o) { if (k === 'aim' || k === 'elem') o[k] = null; else if (typeof o[k] === 'boolean') o[k] = false; else if (typeof o[k] === 'number') o[k] = 0; } return o; }
 function readIntent() {
   if (G.aim) G.aim.tick();
   const yaw = camYawNow, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
@@ -663,7 +679,7 @@ function frame(now) {
   let dt = rdt * S.timeScale * (slowT > 0 ? slowK : 1);
   if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
   if (state === 'menu' && input.gp && (gpHit(9) || gpHit(0)) && !$('#bPlay').disabled) startSandbox();
-  if (state === 'play') { const intent = readIntent(); if ($('#map').hidden) player.update(dt, intent); G.tools.update(dt); zoneCheck(); updHud(); }
+  if (state === 'play') { const intent = readIntent(); if (G.armouryOpen) calmIntent(intent); if ($('#map').hidden) player.update(dt, intent); G.tools.update(dt); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
   flick.update(rdt); toolRing.render({ touchAiming: useSrc === 'touch' && G.tools.armed && G.tools.armed.aiming, equipped: G.tools.equipped, cdFrac: G.tools.cdFrac, center: input.pointerLocked() || !toolO ? [W / 2, H / 2] : toolO, W, H });
   G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.puzzles.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.tele.update(dt);

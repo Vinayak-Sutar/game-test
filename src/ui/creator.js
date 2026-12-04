@@ -1,0 +1,107 @@
+// Character screen: the saved characters (create, switch, copy, delete, export/import) and an editor for the active one:
+// body, face, hair, skin & underclothes, and equipment (every armour slot can be emptied to show the body). Changes show
+// on the Knight live and are saved on this device as you go; "Undo changes" returns to how the character was when the
+// screen opened. Opens from the main menu, the HUD and the I key; while open the camera frames the character.
+import { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS } from '../actors/armour.js';
+import { BODY_TYPES, BODY_SLIDERS, FACE_SLIDERS, FACE_PRESETS, HAIR_STYLES, BEARD_STYLES, MARKS, UNDER_STYLES, SKIN_TONES, HAIR_COLOURS, EYE_COLOURS,
+  UNDER_COLOURS, PAINT_COLOURS, defaultAppearance, randomAppearance, randomFace } from '../actors/body.js';
+import { loadRoster, saveRoster, activeChar, newChar, makeChar, exportText, importText, NAKED } from './roster.js';
+
+const TABS = [['chars', 'Characters'], ['body', 'Body'], ['face', 'Face'], ['hair', 'Hair'], ['skin', 'Skin & cloth'], ['gear', 'Equipment']];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const clone = o => JSON.parse(JSON.stringify(o));
+const ARMOUR = Object.keys(SLOTS);
+
+export function initCreator({ panel, knight, onToggle }) {
+  const R = loadRoster(); let cur = activeChar(R), tab = 'chars', snap = clone(cur), io = null, delArm = false, raf = 0, saveT = 0;
+  const wear = () => { knight.equip(cur.look); knight.setAppearance(cur.ap); };
+  wear();
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => saveRoster(R), 250); };
+  const reshape = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; knight.setAppearance(cur.ap); }); save(); };   // slider drags: one rebuild per frame
+  const pickChar = id => { R.active = id; cur = activeChar(R); snap = clone(cur); delArm = false; wear(); save(); };
+
+  // ---- pieces ----
+  const btns = (list, attr, on) => `<div class="cc-opts">${list.map(([v, n]) => `<button class="cc-o${v === on ? ' on' : ''}" data-${attr}="${v}">${esc(n)}</button>`).join('')}</div>`;
+  const fmt = (v, step) => (step >= 0.01 ? (+v).toFixed(2) : (+v).toFixed(3));
+  const slider = (attr, k, label, min = -1, max = 1, step = 0.02, v = 0) => `<label class="cc-sl"><span>${label}</span><input type="range" data-${attr}="${k}" min="${min}" max="${max}" step="${step}" value="${v}"><b>${fmt(v, step)}</b></label>`;
+  const swatches = (key, list) => `<div class="cc-sws">${list.map(c => `<button class="cc-sw${c === cur.ap[key] ? ' on' : ''}" data-col="${key}" data-v="${c}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" data-colin="${key}" value="${cur.ap[key]}" title="Any colour"></div>`;
+  const pieces = l => ARMOUR.filter(s => l[s] && l[s] !== 'none').length;
+  const tabs = {
+    chars: () => `<div class="cc-cards">${R.list.map(c => `<button class="cc-card${c.id === R.active ? ' on' : ''}" data-pick="${c.id}"><i style="background:${c.ap.skin}"></i><i style="background:${c.ap.hairCol}"></i><b>${esc(c.name)}</b><small>${BODY_TYPES[c.ap.type].name} · ${pieces(c.look)}/4 armour</small></button>`).join('')}</div>
+      <div class="cc-row"><button class="cc-o" data-act="dup">Duplicate</button><button class="cc-o${delArm ? ' warn' : ''}" data-act="del"${R.list.length < 2 ? ' disabled' : ''}>${delArm ? 'Tap again to delete' : 'Delete'}</button></div>
+      <h4>New character</h4><div class="cc-row"><button class="cc-o" data-new="a">Type A</button><button class="cc-o" data-new="b">Type B</button><button class="cc-o" data-new="rand">Random</button></div>
+      <h4>Back up / share</h4><div class="cc-row"><button class="cc-o" data-act="exp1">Export this</button><button class="cc-o" data-act="expall">Export all</button><button class="cc-o" data-act="imp">Import</button></div>
+      ${io ? `<textarea class="cc-io" spellcheck="false" placeholder="Paste exported text here">${esc(io.text)}</textarea><div class="cc-row">${io.mode === 'imp' ? '<button class="cc-o" data-act="doimp">Add to my characters</button>' : '<button class="cc-o" data-act="copy">Copy</button>'}<button class="cc-o" data-act="closeio">Close</button></div>${io.msg ? `<p class="cc-msg">${esc(io.msg)}</p>` : ''}` : ''}`,
+    body: () => `${btns(Object.entries(BODY_TYPES).map(([k, T]) => [k, T.name]), 'type', cur.ap.type)}
+      ${BODY_SLIDERS.map(([k, n, a = -1, b = 1, st = 0.02]) => slider('ap', k, n, a, b, st, cur.ap[k])).join('')}
+      <div class="cc-row"><button class="cc-o" data-act="randbody">Randomise body</button><button class="cc-o" data-act="resetbody">Reset body</button></div>`,
+    face: () => `<h4>Presets</h4>${btns(Object.entries(FACE_PRESETS).map(([k, P]) => [k, P.name]), 'preset', null)}
+      ${FACE_SLIDERS.map(([k, n]) => slider('face', k, n, -1, 1, 0.02, cur.ap.face[k])).join('')}
+      <h4>Eyes</h4>${swatches('eyes', EYE_COLOURS)}
+      <div class="cc-row"><button class="cc-o" data-act="randface">Randomise face</button></div>`,
+    hair: () => `<h4>Hair</h4>${btns(Object.entries(HAIR_STYLES), 'hair', cur.ap.hair)}<h4>Beard</h4>${btns(Object.entries(BEARD_STYLES), 'beard', cur.ap.beard)}
+      <h4>Colour</h4>${swatches('hairCol', HAIR_COLOURS)}${slider('ap', 'brows', 'Brows', 0, 1, 0.02, cur.ap.brows)}`,
+    skin: () => `<h4>Skin</h4>${swatches('skin', SKIN_TONES)}<h4>Markings</h4>${btns(Object.entries(MARKS), 'marks', cur.ap.marks)}
+      ${/paint|band|stripes|mask/i.test(cur.ap.marks) ? swatches('markCol', PAINT_COLOURS) : ''}
+      <h4>Underclothes</h4>${btns(Object.entries(UNDER_STYLES), 'under', cur.ap.under)}${swatches('underCol', UNDER_COLOURS)}
+      <label class="cc-ck"><input type="checkbox" data-chk="top"${cur.ap.top ? ' checked' : ''}> Chest wrap</label>`,
+    gear: () => `<div class="cc-row"><button class="cc-o" data-act="strip">Remove all armour</button><button class="cc-o" data-act="fullset">Default armour</button></div>
+      ${[...ARMOUR.map(k => [k, SLOTS[k], true]), ['weapon', { name: 'Weapon', variants: MELEE }], ['bow', { name: 'Bow', variants: BOWS }]].map(([k, S, canEmpty]) =>
+        `<h4>${S.name}</h4>${btns([...(canEmpty ? [['none', 'None']] : []), ...Object.entries(S.variants).map(([v, V]) => [v, V.name])], 'slot-' + k, cur.look[k])}`).join('')}
+      <h4>Theme</h4><div class="cc-opts">${Object.entries(THEMES).map(([k, T]) => `<button class="cc-t${cur.look.theme === k ? ' on' : ''}" data-theme="${k}" title="${T.name}"><span style="background:${T.metal}"></span><span style="background:${T.trim}"></span><span style="background:${T.cloth}"></span><span class="au" style="background:${T.aura};box-shadow:0 0 8px ${T.aura}"></span><b>${T.name}</b></button>`).join('')}</div>`,
+  };
+  function render() {
+    const sc = panel.querySelector('.cc-body'), top = sc ? sc.scrollTop : 0;
+    panel.innerHTML = `<div class="cc-head"><input class="cc-name" maxlength="24" value="${esc(cur.name)}" aria-label="Character name"><button class="ib x" data-close title="Close (I / Esc)">✕</button></div>
+      <div class="cc-tabs">${TABS.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
+      <div class="cc-body">${tabs[tab]()}</div>
+      <div class="cc-foot"><button class="btn" data-act="revert">Undo changes</button><button class="btn main" data-close>Done</button></div>`;
+    if (sc && panel.querySelector('.cc-body')) panel.querySelector('.cc-body').scrollTop = top;
+  }
+
+  // ---- events ----
+  panel.addEventListener('input', e => {
+    const t = e.target, d = t.dataset;
+    if (t.classList.contains('cc-name')) { cur.name = t.value.slice(0, 24) || 'Wanderer'; save(); return; }
+    if (d.ap) { cur.ap[d.ap] = +t.value; t.nextElementSibling.textContent = fmt(t.value, +t.step); reshape(); return; }
+    if (d.face) { cur.ap.face[d.face] = +t.value; t.nextElementSibling.textContent = fmt(t.value, +t.step); reshape(); return; }
+    if (d.colin) { cur.ap[d.colin] = t.value; for (const b of panel.querySelectorAll(`[data-col="${d.colin}"]`)) b.classList.remove('on'); reshape(); }
+  });
+  panel.addEventListener('change', e => { const d = e.target.dataset; if (d.chk) { cur.ap[d.chk] = e.target.checked; reshape(); } });
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    const d = b.dataset, ap = cur.ap;
+    if (d.close != null) return close();
+    if (d.tab) { tab = d.tab; io = null; delArm = false; render(); return; }
+    if (d.act !== 'del') delArm = false;
+    if (d.pick) pickChar(d.pick);
+    else if (d.new) { const c = newChar(R, d.new === 'rand' ? undefined : d.new, d.new === 'rand'); pickChar(c.id); tab = 'body'; }
+    else if (d.type) { ap.type = d.type; ap.top = d.type === 'b'; reshape(); }
+    else if (d.preset) { ap.face = { ...Object.fromEntries(FACE_SLIDERS.map(([k]) => [k, 0])), ...FACE_PRESETS[d.preset] }; delete ap.face.name; reshape(); }
+    else if (d.hair || d.beard || d.marks || d.under) { for (const k of ['hair', 'beard', 'marks', 'under']) if (d[k]) ap[k] = d[k]; reshape(); }
+    else if (d.col) { ap[d.col] = d.v; reshape(); }
+    else if (d.theme) { cur.look.theme = d.theme; knight.equip({ theme: d.theme }); save(); }
+    else { const sk = [...b.attributes].map(a => a.name).find(n => n.startsWith('data-slot-'));
+      if (sk) { const k = sk.slice(10); cur.look[k] = b.getAttribute(sk); knight.equip({ [k]: cur.look[k] }); save(); }
+      else switch (d.act) {
+        case 'dup': { const c = makeChar(cur.name + ' copy', clone(cur.ap), clone(cur.look)); R.list.push(c); pickChar(c.id); break; }
+        case 'del': if (R.list.length > 1) { if (!delArm) { delArm = true; break; } R.list = R.list.filter(c => c.id !== cur.id); delArm = false; pickChar(R.list[0].id); } break;
+        case 'exp1': case 'expall': io = { mode: 'exp', text: exportText(R, d.act === 'exp1') }; break;
+        case 'imp': io = { mode: 'imp', text: '' }; break;
+        case 'doimp': try { const n = importText(R, panel.querySelector('.cc-io').value); pickChar(R.active); io = { mode: 'exp', text: '', msg: `Added ${n} character${n > 1 ? 's' : ''}.` }; } catch (err) { io = { mode: 'imp', text: panel.querySelector('.cc-io').value, msg: 'Could not read that: ' + err.message }; } break;
+        case 'copy': { const ta = panel.querySelector('.cc-io'); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => {}, () => {}); io.msg = ok || navigator.clipboard ? 'Copied.' : 'Select the text and copy it.'; break; }
+        case 'closeio': io = null; break;
+        case 'randbody': { const r = randomAppearance(ap.type); for (const [k] of BODY_SLIDERS) ap[k] = r[k]; reshape(); break; }
+        case 'resetbody': { const r = defaultAppearance(ap.type); for (const [k] of BODY_SLIDERS) ap[k] = r[k]; reshape(); break; }
+        case 'randface': ap.face = randomFace(); reshape(); break;
+        case 'strip': Object.assign(cur.look, NAKED); knight.equip(cur.look); save(); break;
+        case 'fullset': for (const k of ARMOUR) cur.look[k] = DEFAULT_LOOK[k]; knight.equip(cur.look); save(); break;
+        case 'revert': { const s2 = clone(snap); cur.name = s2.name; cur.ap = s2.ap; cur.look = s2.look; wear(); save(); break; }
+      } }
+    render();
+  });
+  for (const ev of ['pointerdown', 'keydown', 'keyup', 'wheel']) panel.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'keydown' });
+  function open() { snap = clone(cur); render(); panel.hidden = false; onToggle && onToggle(true); }
+  function close() { panel.hidden = true; io = null; delArm = false; saveRoster(R); onToggle && onToggle(false); }
+  return { open, close, toggle: () => (panel.hidden ? open() : close()), get isOpen() { return !panel.hidden; }, get zoom() { return !panel.hidden && (tab === 'face' || tab === 'hair') ? 'head' : 'body'; }, get current() { return clone(cur); } };
+}

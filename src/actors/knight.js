@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, angDiff } from '../core/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS } from './armour.js';
+import { bodyMats, applyBodyColours, buildBody, groupKey, bodyDims, normAppearance, BODY_GROUPS, BODY_TYPES, COVERS, DEFAULT_APPEARANCE } from './body.js';
 import { armourTextures } from '../render/armourtex.js';
 export { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS };
 
@@ -93,10 +94,11 @@ export function buildKnight() {
     AT.clothN.repeat.set(4, 4); Object.assign(mats.cloth, { flatShading: false, normalMap: AT.clothN, normalScale: new THREE.Vector2(0.6, 0.6) });
     AT.leatherN.repeat.set(2, 2); Object.assign(mats.leather, { flatShading: false, normalMap: AT.leatherN, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.75 });
     for (const m of [mats.iron, mats.dark, mats.trim, mats.blade, mats.mail, mats.cloth, mats.leather]) m.needsUpdate = true; }
+  Object.assign(mats, bodyMats());   // skin, eyes, hair, underclothes (body.js)
   const all = Object.values(mats);
   // Rim light so the dark armour reads against any ground (top-down cameras flatten silhouettes).
   const RIM = { uRim: { value: new THREE.Color('#ffd7a8').multiplyScalar(0.5) } };
-  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade, mats.cloth, mats.mail]) {
+  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade, mats.cloth, mats.mail, mats.skin, mats.lip, mats.scar, mats.under, mats.underDark]) {
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, RIM);
       sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -116,7 +118,7 @@ export function buildKnight() {
   const legs = [-1, 1].map(s => { const hip = grp(hips, s * 0.12, 0, 0), knee = grp(hip, 0, -THIGH, 0), ankle = grp(knee, 0, -SHIN, 0); return { hip, knee, ankle }; });
   const torso = grp(hips, 0, 0, 0);
   const head = grp(torso, 0, 0.6, 0); head.scale.setScalar(HEAD_S);   // true to life: a big head reads as a cartoon
-  mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);   // neck
+  const neckMesh = mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 12), mats.dark, head, 0, 0.0, 0);   // armoured neck (hidden when bareheaded)
   const arms = [-1, 1].map(s => { const sh = grp(torso, s * 0.33, 0.47, 0), el = grp(sh, 0, -0.32, 0); sh.rotation.order = 'YXZ'; return { sh, el }; });   // yaw last → clean sweeps
   // sword in the right hand: built along +Y, flipped so it extends the arm (swings read as one long arc)
   const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone(); const bladeTip = grp(sword, 0, 1.18, 0), stepTmp = new THREE.Vector3();
@@ -803,7 +805,9 @@ export function buildKnight() {
   function buildSlot(slot, variant) {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
     slotBoxes[slot] = [];
-    const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants, V = vs[variant] || Object.values(vs)[0];
+    const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants;
+    if (variant === 'none' && SLOTS[slot]) { if (slot === 'body') capeMesh.visible = false; refreshFlaps(); return; }   // unequipped: the body shows
+    const V = vs[variant] || Object.values(vs)[0];
     const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; if (BULK[name]) g.scale.set(...BULK[name]); BONES[name].add(g); slotBoxes[slot].push(g); return g; } };
     if (slot === 'weapon') {
       weaponBox = c.at('sword'); V.build(c, weaponBox); bladeTip.position.y = V.tip || 1.18;
@@ -823,19 +827,45 @@ export function buildKnight() {
     } else V.build(c);
     for (const g of slotBoxes[slot]) if (slot !== 'weapon' && slot !== 'bow') compact(g);
     if (slot === 'body') capeMesh.visible = !!V.cape;
-    flaps.length = 0; root.traverse(o => { if (o.userData.flap) flaps.push(o); });
+    refreshFlaps();
+  }
+  function refreshFlaps() { flaps.length = 0; root.traverse(o => { if (o.userData.flap) flaps.push(o); }); }
+  // ---- the body under the armour (body.js): rebuilt per group when its settings change; armour hides what it covers ----
+  let appearance = null, baseScale = 1, ghostT = 0; const bodyBoxes = {}, bodyKeys = {};
+  function buildBodyGroup(grp2) {
+    for (const g of bodyBoxes[grp2] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
+    const list = bodyBoxes[grp2] = [];
+    buildBody(grp2, { m: mats, mesh, at: (bone, part) => { const g = new THREE.Group(); g.userData.body = part; BONES[bone].add(g); list.push(g); return g; } }, appearance);
+    for (const g of list) compact(g);
+  }
+  // fit: bare shoulders sit where the body's are; a cuirass needs the armour's own (wider) shoulder line
+  function fitBody() {
+    if (!appearance) return;
+    const sx = look.body && look.body !== 'none' ? 0.33 : bodyDims(appearance).shX; arms[0].sh.position.x = -sx; arms[1].sh.position.x = sx;
+    const hid = new Set(); for (const s of Object.keys(COVERS)) { const v = look[s]; if (!v || v === 'none') continue; const V = SLOTS[s].variants[v]; for (const p of (V && V.covers) || COVERS[s]) hid.add(p); }
+    for (const list of Object.values(bodyBoxes)) for (const g of list) g.visible = !hid.has(g.userData.body);
+    neckMesh.visible = !!look.head && look.head !== 'none';
+  }
+  function applyScale() { root.scale.setScalar(baseScale * (appearance ? appearance.height * BODY_TYPES[appearance.type].height : 1)); }
+  function setAppearance(ap) {
+    appearance = normAppearance(ap); let built = false;
+    for (const g of BODY_GROUPS) { const k = groupKey(g, appearance); if (k !== bodyKeys[g]) { bodyKeys[g] = k; buildBodyGroup(g); built = true; } }
+    applyBodyColours(mats, appearance); head.scale.setScalar(HEAD_S * (1 + 0.06 * appearance.headSize)); applyScale(); fitBody();
+    if (built) { addTwins(); refreshFlaps(); clearTimeout(ghostT); ghostT = setTimeout(rebuildGhosts, 300); }   // afterimages lag a moment behind slider drags
+    return normAppearance(appearance);
   }
   function equip(nl = {}) {
     let built = false;
     for (const k of SLOT_KEYS) { const want = nl[k] || look[k] || DEFAULT_LOOK[k]; if (want !== look[k] || !slotBoxes[k]) { look[k] = want; buildSlot(k, want); built = true; } }
     const th = nl.theme || look.theme || DEFAULT_LOOK.theme;
     if (th !== look.theme) { look.theme = th; const T2 = applyTheme(mats, th); S.aura = T2.aura; { const ct = capeTexture(T2); capeMat.map = ct.map; capeMat.emissiveMap = ct.emi; } capeMat.needsUpdate = true; for (const G2 of ghosts) G2.gm.color.set(T2.aura); }
-    if (built) { addTwins(); rebuildGhosts(); for (const m of Object.values(mats)) { /* keep ghost-mode transparency in sync */ } }
+    if (built) { addTwins(); rebuildGhosts(); fitBody(); }
     return { ...look };
   }
-  equip(DEFAULT_LOOK);
+  equip(DEFAULT_LOOK); setAppearance(DEFAULT_APPEARANCE);
   setSheathed(true, false);   // roaming look: the weapon starts at the hip
-  const api = { setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, equip, get look() { return { ...look }; }, get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
+  const api = { setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
+    setBaseScale: s => { baseScale = s; applyScale(); }, headPos: v => head.getWorldPosition(v), get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
     dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: initCape, arrowTip: tipM, bladeTip, mats };
   return api;
