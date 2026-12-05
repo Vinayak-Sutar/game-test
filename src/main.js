@@ -729,7 +729,7 @@ function frame(now) {
     input.tpp = viewMode === 'third' && state === 'play'; if (document.body.classList.contains('tpp') !== input.tpp) document.body.classList.toggle('tpp', input.tpp);
     const ld = $('#lockDot'); if (LOCK.ref && state === 'play') { const p = lockPoint(LOCK.ref); lv.set(p.x, p.y, p.z).project(camera); ld.hidden = lv.z > 1; ld.style.left = ((lv.x + 1) / 2 * W) + 'px'; ld.style.top = ((1 - lv.y) / 2 * H) + 'px'; } else ld.hidden = true; }
   updXray(renderer, camera, P.x, P.y, P.z, state === 'play' && !P.ghost && !G.noXray && (occ !== 'silhouette' || viewMode === 'third'), viewMode === 'third' && state === 'play');
-  knight.setSilhouette(state === 'play' && !P.ghost && !G.noXray && occ !== 'cutout');
+  knight.setSilhouette(state === 'play' && viewMode !== 'third' && !P.ghost && !G.noXray && occ !== 'cutout');   // the ghosted outline behind obstacles is an isometric aid only
   if (G.camHook) G.camHook(camera);   // test tools: frame a shot (screenshot scripts)
   if (TIERS[tierName].post) post.composer.render(rdt); else renderer.render(scene, camera);
   input.endFrame();
