@@ -548,10 +548,10 @@ function readIntent() {
   const gElev = gp ? ((gp.buttons[12] && gp.buttons[12].pressed ? 1 : 0) - (gp.buttons[13] && gp.buttons[13].pressed ? 1 : 0)) * 0.025 : 0;
   if (input.touch || !gp) readIntent.padAim = false;
   const out = { sheathe: input.hit('h') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: input.down('shift') || !!input.dashHeld || !!(gp && !padSkill && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
-  // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing
+  // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing (a touch tap always counts, even inside one frame)
   const bowLmb = !input.touch && S.bowPC === 'aim' && (input.mouse.r || (P.drawing && !input.mouse.l && input.mouse.lTap));
   const atkNow = (!input.touch && !bowLmb && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
-  out.attackPress = atkNow && !readIntent.prevAtk; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
+  out.attackPress = (atkNow && !readIntent.prevAtk) || !!input.atkTap; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
   ['r', 'f', 'c', 'x'].forEach((k, i) => { if (input.hit(k)) { out.skill = i; out.skillSrc = 'kb'; } });
   if (gp) [2, 3, 1, 0].forEach((b, i) => { const on = padSkill && !!(gp.buttons[b] && gp.buttons[b].pressed); if (on && !skPrev[i]) { out.skill = i; out.skillSrc = 'pad'; } skPrev[i] = on; });

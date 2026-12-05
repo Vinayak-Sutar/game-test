@@ -178,7 +178,7 @@ export function createPlayer(G) {
     if (inp.attackPress) P.buf = BUFFER;
     if (P.buf > 0) {
       if (!P.atk && P.dashT <= 0) startSwing(1);
-      else if (P.atk && P.atk.kind !== 'heavy' && P.atk.kind !== 3 && !P.atk.charging) { P.queued = true; P.buf = 0; }
+      else if (P.atk && (P.atk.kind === 1 || P.atk.kind === 2 || P.atk.kind === 3 || P.atk.kind === 'heavy') && !P.atk.charging) { P.queued = true; P.buf = 0; }   // after the finisher or a heavy it starts a new combo
     }
     P.downT = inp.attackHeld ? P.downT + dt : 0;
     if (inp.attackHeld && P.downT > 0.32 && (!P.atk || (P.atk.ph >= 2 && !P.queued)) && P.dashT <= 0 && !inp.drawHeld && !P.drawing) {
@@ -207,8 +207,11 @@ export function createPlayer(G) {
       G.shake(0.32); particles.puff(ix, world.heightAt(ix, iz), iz, 12, '#8a8478', { s: 2.4 }); particles.burst(ix, world.heightAt(ix, iz) + 0.1, iz, 8, ['#d8d0c0', '#fff4e0'], { up: 3, s1: 3, size: 0.06 }); sfx('thunk');
     }
     // combo chain as soon as the strike ends (cancel recovery) if queued
-    if (P.queued && A.ph >= 2.15 && A.kind !== 3 && A.kind !== 'heavy') startSwing(A.kind + 1);
+    // (the finisher and the heavy keep a short held impact beat first, then a press starts the combo again)
+    const endsCombo = A.kind === 3 || A.kind === 'heavy';
+    if (P.queued && A.ph >= (endsCombo ? 2.3 : 2.15)) startSwing(endsCombo ? 1 : A.kind + 1);
     else if (A.t >= w + s + r) P.atk = null;
+    else if (P.moveIn && A.ph >= 2.4) P.atk = null;   // moving cuts the late recovery: walk out of a swing instead of standing locked in it
   }
 
   function plungeLand(gy) {
