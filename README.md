@@ -140,7 +140,7 @@ Also pick the **weapon** (Tulwar, Khanda, Longsword, Gada), the **bow** (Longbow
 **Loadout** (the **Grimoire**, HUD *Skills* / K; saved on this device): **4 skill quick slots** (R F C X · LT + face buttons · the touch buttons), **4 spell quick slots** (Z + R F C X · LB + face buttons · the touch buttons on the spell page) and the **ability wheel**: 8 more slots for either. Pick a slot, then a card; it moves there and whatever was there swaps back. Quick slots always hold their own kind; ✕ (or right-click) empties a wheel slot. *Practice: no cooldowns, free spells* is at the bottom.
 
 ## Weapon skills
-Eight original sword skills, four equipped at a time (Grimoire / K; saved on this device). Each has a cooldown (landed sword hits shave a little off it) and takes the **colour and element** you have selected, spreading it where it lands (Ember sets grass alight, Frost freezes water, and so on). Most skills carry **hyper armour** (hits still hurt but don't break the move); a dash cancels a skill only in its recovery. Timing follows Elden Ring's weapon arts: a readable wind-up that coils and holds for a beat, a fast strike, a held impact pose, then a weighty recovery.
+Fifteen original skills (eleven sword, four bow), four on the quick slots and more on the wheel (Grimoire / K; saved on this device). Each has a cooldown (landed sword hits shave a little off it) and takes the **colour and element** you have selected, spreading it where it lands (Ember sets grass alight, Frost freezes water, and so on). Most skills carry **hyper armour** (hits still hurt but don't break the move); a dash cancels a skill only in its recovery. Timing follows Elden Ring's weapon arts: a readable wind-up that coils and holds for a beat, a fast strike, a held impact pose, then a weighty recovery.
 - **Earthsplitter** — leap and slam: a shockwave, a dust wall, a ring of stone spikes bursting out of the ground and glowing cracks that cool; an aftershock follows. From the air it becomes a dive.
 - **Crescent Rend** — a wide cut that throws a crescent of force 17 m forward, piercing everything and leaving a glowing gash.
 - **Cyclone Waltz** — two heavy, steerable sword turns (each one gathers, whips through the fast part of the turn, then settles), dragging foes in, then a planted finishing cut that bursts outward with hitstop.
@@ -149,6 +149,14 @@ Eight original sword skills, four equipped at a time (Grimoire / K; saved on thi
 - **Thousand Cuts** — a storm of blade cuts fills the space around the nearest foe ahead, then all of them burst at once.
 - **Storm Brand** — plant the blade in a rune circle; five bolts of your element strike the nearest foes.
 - **Iron Vow** — a guard stance; a blow landing inside it is blocked and answered with a dashing cross-cut counter.
+- **Rampant Leap** — a crouch, then a high bound toward the foe ahead with the blade overhead, and a cleave and ring of force where you land.
+- **Gale Step** — vanish into a cut straight through a line of foes and out the far side (untouchable while dashing); a beat later the wind of it throws every foe cut aside.
+- **Sunder** — a slow, unstoppable two-handed chop (the wind-up walks in on the foe). It goes through guards and shells, stuns, and leaves foes **SUNDERED**: every hit on them does 25% more for 6 s.
+- **Arrow Rain** (bow) — loose one arrow high; a storm of arrows of your element falls over the target and keeps falling after you move on. They count as area hits (rooted foes: CAUGHT, or WILDFIRE with Ember).
+- **Tri-Shot** (bow) — snap the bow up and loose three arrows in a spread.
+- **Pinning Shot** (bow) — a heavy arrow that pins its target to the ground for 3 s (big foes a moment); pinned counts as rooted.
+- **Skyhook Shot** (bow) — a barbed arrow that yanks a small or medium foe up and hangs it for 3 s; shoot it again to SKEWER it.
+Bow skills fire real arrows (they stick, splash and carry your element) but don't refill Essence the way your own shots do.
 The Grimoire has a *Practice* switch (no cooldowns, free spells). Effects come from `src/actors/vfx.js` (shockwave rings, dust walls, domes, light pillars, stone spikes, cooling cracks and scars, crescent waves, cyclones, lightning, cut lines, streak sparks, sigils), plus a screen flash and a chromatic pulse on big impacts.
 
 ## Camera and visibility

@@ -18,6 +18,13 @@ export const ICONS = {
   cuts: '<path d="M5 3l14 18M19 3 5 21M3 9.5l18 5M3 14.5l18-5"/><circle cx="12" cy="12" r="1.6"/>',
   brand: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="6.6" stroke-dasharray="2 2.2"/><path d="M13.2 5.5 9.5 12.6h3.4l-1.6 5.9 4.4-8.1h-3.5z"/>',
   vow: '<path d="M12 2.8 19 5.6v5.2c0 5-3 8.2-7 10.2-4-2-7-5.2-7-10.2V5.6z"/><path d="M12 6.5v9.5M9.6 8.8h4.8"/>',
+  leap: '<path d="M3 20c3-9 8-14 14-15"/><path d="M14 3.5 17.5 5l-1.5 3.5"/><path d="M15 21l5-9"/><path d="M12.5 21h9"/>',
+  gale: '<path d="M2.5 12h13"/><path d="M15.5 9 21 12l-5.5 3z"/><path d="M4 7.5c2-1.5 4-1.5 6 0M4 16.5c2 1.5 4 1.5 6 0"/><circle cx="4" cy="12" r="1.2"/>',
+  sunder: '<path d="M12 2.5v11"/><path d="M8.5 5.5h7"/><path d="M10 13.5h4L12 17z"/><path d="M5 21.5 9 18l3 2.5 3-2.5 4 3.5"/><path d="M3 15l2.5 1M21 15l-2.5 1"/>',
+  rain: '<path d="M6 3v8M11 2v9M16 3v8M8.5 9v7M13.5 9v7M18.5 10v6"/><path d="M4.5 9.5 6 11.5l1.5-2M14.5 9.5l1.5 2 1.5-2M7 14.5l1.5 2 1.5-2M12 14.5l1.5 2 1.5-2"/><path d="M3 21h18"/>',
+  tri: '<path d="M3 12h14M4 6.5 17 3.5M4 17.5 17 20.5"/><path d="M15.5 9.8 19 12l-3.5 2.2M15 1.8l3.5 1.4L16 6M15 22.2l3.5-1.4L16 18"/>',
+  pin: '<path d="M4 4l11 11"/><path d="M15 15l3.5.5-1-3.5"/><path d="M3 21h18"/><path d="M8 21c0-2 2-3 2-5M16 21c0-2-1.5-2.5-1.5-4"/><path d="M4 4l1 3M4 4l3 1"/>',
+  hook: '<path d="M4 20 15 9"/><path d="M15 9c2-2 4-1 4 1s-2 3-3.5 2"/><path d="M12 3.5v3M10.5 5h3"/><circle cx="18" cy="17" r="2"/><path d="M18 15v-2.5"/>',
   // spells
   cinder: '<circle cx="15.5" cy="8.5" r="4.5"/><path d="M12 12 4 20M13.5 13.5 8.5 20M10.5 10.5 3.5 15.5"/>',
   lash: '<path d="M4 20c1.5-7 6-11.5 16-12.5"/><path d="M20 7.5c-2.5 3-6.5 4.5-11 4"/><path d="M5 5l2 2M2.5 9.5h3"/>',
@@ -42,7 +49,7 @@ export const ICONS = {
   mend: '<path d="M12 6v12M6 12h12"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="3 2.2"/>',
 };
 export const svg = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] || ''}</svg>`;
-const SKILL_COL = { quake: '#e8b46a', wave: '#9fd8ff', spin: '#b6f0c0', fang: '#ffcf7a', lunge: '#ffe9a8', cuts: '#f2b8ff', brand: '#a8c8ff', vow: '#f0dcb0' };
+const SKILL_COL = { quake: '#e8b46a', wave: '#9fd8ff', spin: '#b6f0c0', fang: '#ffcf7a', lunge: '#ffe9a8', cuts: '#f2b8ff', brand: '#a8c8ff', vow: '#f0dcb0', leap: '#ffc98a', gale: '#c8f5e8', sunder: '#ff9f7a', rain: '#d8e8a0', tri: '#e8d8a8', pin: '#c8955a', hook: '#c9a8ff' };
 export const accent = id => (ABILITIES[id] && ABILITIES[id].type === 'spell' ? SCHOOLS[ABILITIES[id].school].col : SKILL_COL[id] || '#e8c88a');
 export const KEYS = ['R', 'F', 'C', 'X'], PAD = ['X', 'Y', 'B', 'A'];
 

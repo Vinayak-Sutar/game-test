@@ -123,7 +123,7 @@ export function createArchery(G, opts) {
     const pitch = o.pitch || 0, aimed = !!o.speed, lob = !o.tpp && (aimed || Math.abs(pitch) > 0.03), dx = Math.sin(o.yaw), dz = Math.cos(o.yaw);
     const sp = aimed ? o.speed : lob ? lobSpeed(o.power) : o.perfect ? 34 : 16 + o.power * 14, ch = lob || o.tpp ? Math.cos(pitch) : 1;
     const a = { g, spin, lob, x: o.x + dx * 0.7, y: o.y, z: o.z + dz * 0.7, vx: dx * sp * ch, vy: lob || o.tpp ? sp * Math.sin(pitch) : 0.5, vz: dz * sp * ch, tpp: !!o.tpp, el: o.el, perfect: o.perfect, power: o.power, pierce: o.perfect ? 2 : 0,
-      v0: sp, dmg: o.dmg, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : o.tpp ? 9 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
+      v0: sp, dmg: o.dmg, onHit: o.onHit || null, noEss: !!o.noEss, area: !!o.area, skill: o.skill, t: 0, stuck: 0, stuckT: 0, quiv: 0, host: null, trail: makeTrail(), trailK: 1, hist: [], spinA: Math.random() * 6, life: lob ? 7 : o.tpp ? 9 : 3.2, dropT: o.perfect ? 0.9 : 0.4 + o.power * 0.45 };
     for (let i = 0; i < TRAIL_N; i++) a.hist.push(new THREE.Vector3(a.x, a.y, a.z));
     list.push(a); place(a);
     // release: a few embers shaken off the string; a perfect shot adds a soft ring and a chime
@@ -166,6 +166,7 @@ export function createArchery(G, opts) {
     const vk = a.tpp ? Math.min(1, Math.hypot(a.vx, a.vy, a.vz) / (a.v0 || 1)) : 1, ik = a.tpp ? BOW.impact * (0.5 + 0.5 * vk) : 1;
     const dmg = a.tpp && BOW.speedDmg ? Math.max(1, Math.round(a.dmg * (0.55 + 0.45 * vk))) : a.dmg;
     t.hit(dmg, a.vx, a.vz, (big ? 6 : 2 + a.power * 1.5) * ik, a);
+    if (a.onHit) a.onHit(t, a);   // bow skills: Pinning Shot roots, Skyhook Shot lifts
     onHitFx(a.x, a.y, a.z, a.el, big);
     sparks(a.x, a.y, a.z, ux, 0, uz, c, Math.round((big ? 12 : 6) * Math.min(1.6, ik)), (big ? 5 : 3.5) * Math.min(1.5, ik));
     G.flash(a.x, a.y, a.z, big ? '#fff2c8' : c, (big ? 8 : 3) * Math.min(1.5, ik), big ? 0.3 : 0.18);

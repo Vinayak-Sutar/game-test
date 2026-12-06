@@ -23,7 +23,7 @@ export function createGrimoire(hud, { input, skills, settings, onOpen, onChange 
     return `<button class="ps${on ? ' on' : ''}${id ? '' : ' none'}" data-w="${where}" data-i="${i}" style="--c:${id ? accent(id) : '#6a6070'}"><i class="ic">${id ? svg(id) : ''}</i><span><b>${A ? A.name : 'Empty'}</b><small>${label(where, i)}</small></span>${where === 'wheel' && id ? '<em class="clr" title="Empty this slot">✕</em>' : ''}</button>`; };
   function card(id) {
     const A = ABILITIES[id], at = find(lo(), id), spell = A.type === 'spell';
-    const meta = spell ? `${SCHOOLS[A.school].name} · ${CAST[A.cast]} · <b class="cost">${A.cost}${A.drain ? '+' + A.drain + '/s' : ''}</b> essence · ${A.cd} s` : `Sword skill · ${A.cd} s`;
+    const meta = spell ? `${SCHOOLS[A.school].name} · ${CAST[A.cast]} · <b class="cost">${A.cost}${A.drain ? '+' + A.drain + '/s' : ''}</b> essence · ${A.cd} s` : `${A.bow ? 'Bow skill' : 'Sword skill'} · ${A.cd} s`;
     const tags = (A.tags || []).filter(t => TAG[t]).map(t => `<i style="--t:${TAG[t][1]}">${TAG[t][0]}</i>`).join('');
     return `<button class="scard${at ? ' eq' : ''}" data-id="${id}" style="--c:${accent(id)}"><i class="ic">${svg(id)}</i><span><b>${A.name}</b><em>${meta}</em>${at ? `<u>${label(at[0], at[1])}</u>` : ''}<small>${A.desc}</small>${tags ? `<span class="tags">${tags}</span>` : ''}</span></button>`;
   }
@@ -34,7 +34,7 @@ export function createGrimoire(hud, { input, skills, settings, onOpen, onChange 
       <div class="lrow"><h4>Skills</h4><div class="pslots">${[0, 1, 2, 3].map(i => slotBtn('skills', i)).join('')}</div></div>
       <div class="lrow"><h4>Spells</h4><div class="pslots">${[0, 1, 2, 3].map(i => slotBtn('spells', i)).join('')}</div></div>
       <div class="lrow"><h4>Wheel</h4><div class="pslots wheel">${lo().wheel.map((_, i) => slotBtn('wheel', i)).join('')}</div></div>
-      <div class="tabs"><button class="tb${tab === 'skills' ? ' on' : ''}" data-t="skills">Sword skills</button><button class="tb${tab === 'spells' ? ' on' : ''}" data-t="spells">Spells</button>
+      <div class="tabs"><button class="tb${tab === 'skills' ? ' on' : ''}" data-t="skills">Skills</button><button class="tb${tab === 'spells' ? ' on' : ''}" data-t="spells">Spells</button>
         ${tab === 'spells' ? `<span class="schools"><button class="sch${school === 'all' ? ' on' : ''}" data-s="all">All</button>${Object.entries(SCHOOLS).map(([k, s]) => `<button class="sch${school === k ? ' on' : ''}" data-s="${k}" style="--c:${s.col}">${s.name}</button>`).join('')}</span>` : ''}</div>
       <div class="scards">${list.map(card).join('')}</div>
       <div class="pfoot"><label><input type="checkbox" class="nocd"${settings.skillNoCd ? ' checked' : ''}> Practice: no cooldowns, free spells</label><small>PC: R F C X · hold Z for spells · hold G for the wheel. Gamepad: LT / LB + X Y B A · LB + right stick. Touch: tap or drag a slot · the Sk/Sp button flips · hold it and drag for the wheel</small></div>`;

@@ -285,11 +285,13 @@ export function createEnemies(G) {
     if (e.dead) return;
     if (meta && meta.dot) { if (e.type === 'cinder' && e.es.burn > 0) { e.es.burn = 0; return; } e.hp -= dmg; e.flash = Math.max(e.flash, 0.35); G.num(e.x, e.y + e.ty + 1.6, e.z, dmg, false, e.es.burn > 0 ? '#ff9a4a' : '#9be36b'); if (e.hp <= 0) die(e); return; }   // burn/poison ticks: no stagger
     let k = 1; const fn = ON_HIT[e.type];
-    if (fn) { k = fn(e, dmg, dx, dz, meta || {}); if (k == null) { e.flash = Math.max(e.flash, 0.5); return; } }
+    if (fn) { k = fn(e, dmg, dx, dz, meta || {}); if (k == null && meta && meta.sunder) k = 0.8; if (k == null) { e.flash = Math.max(e.flash, 0.5); return; } }
     // spell combos: a hit meeting a status (hanging, rooted, soaked…) — see logic/spells.js
     const cb = meta && e.es && !meta.reaction ? comboFor(e.es, { ...meta, arrow: isArrow(meta) }) : null;
     if (cb) { k *= cb.mul; combo(e, cb, meta); }
-    if (isArrow(meta) && G.skills) G.skills.gainEss(4);   // landed arrows feed Essence
+    if (isArrow(meta) && !meta.noEss && G.skills) G.skills.gainEss(4);   // landed arrows feed Essence (not the volleys of bow skills)
+    if (meta && meta.sunder && k < 1) k = 1;   // Sunder goes through guards and shells
+    if (e.sunderT > now()) k *= 1.25;   // sundered: armour broken, every hit bites deeper
     dmg = Math.round(dmg * k); if (k < 0.6) knock *= 0.3; if (e.T.heavy) knock *= e.T.heavy;
     e.hp -= dmg; e.flash = 1; e.pop = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
     if (e.st === 'windup' && knock >= 6 && e.tele) { killTele(e); e.st = 'stagger'; e.t = 0.5; }   // heavy hits interrupt wind-ups

@@ -9,6 +9,8 @@ import { angDiff, lerp } from '../core/util.js';
 import { SPELLS, SPELL_ORDER, DEFAULT_SPELLS, SCHOOLS, createEssence } from '../logic/spells.js';
 import { normLoadout, assign } from '../logic/loadout.js';
 import { createSpellRuns } from './spells.js';
+import { solvePitch } from './archery.js';
+import { root as rootSt, suspend } from '../logic/elements.js';
 
 const pz = mkPose, rnd = (a, b) => a + Math.random() * (b - a);
 // pose sets: coil (anticipation) → hit (strike end) → follow (overshoot). Keys as in knight.js POSES.
@@ -46,6 +48,14 @@ const PS = {
   brand: { coil: pz({ ty: 0, tp: -0.3, hy: 0.02, lf: -0.3, lfk: 0.25, lb: 0.2, lbk: 0.2, ax: -3.1, ay: 0.1, ae: -0.15, ox: -3.0, oy: -0.1, oz: 0.1 }),
     hit: pz({ ty: 0, tp: 0.6, hy: -0.5, lf: -1.35, lfk: 1.65, lb: 0.25, lbk: 1.65, ax: -0.55, ay: 0.05, ae: -0.05, ox: -0.6, oy: -0.1, oz: 0.2 }),
     follow: pz({ ty: 0, tp: 0.62, hy: -0.52, lf: -1.35, lfk: 1.7, lb: 0.25, lbk: 1.7, ax: -0.5, ay: 0.05, ae: -0.08, ox: -0.55, oy: -0.1, oz: 0.2 }) },
+  // Sunder: both hands high behind the head, leaning back (a long, readable wind-up) → a full-body chop into the ground
+  sunder: { coil: pz({ ty: -0.15, tp: -0.45, hy: 0.04, lf: -0.55, lfk: 0.6, lb: 0.5, lbk: 0.55, ax: -3.25, ay: 0.15, ae: -1.25, ox: -3.15, oy: -0.25, oz: 0.05 }),
+    hit: pz({ ty: 0.1, tp: 0.9, hy: -0.5, lf: -1.35, lfk: 1.5, lb: 0.8, lbk: 1.0, ax: -0.15, ay: 0.08, ae: -0.02, ox: -0.25, oy: -0.2, oz: 0.15 }),
+    follow: pz({ ty: 0.1, tp: 0.95, hy: -0.52, lf: -1.35, lfk: 1.55, lb: 0.8, lbk: 1.05, ax: -0.1, ay: 0.08, ae: -0.04, ox: -0.2, oy: -0.2, oz: 0.15 }) },
+  // Gale Step: a low draw with the blade back → the cut out the far side, blade flung wide
+  gale: { coil: pz({ ty: -0.75, tp: 0.4, hy: -0.32, lf: -0.95, lfk: 1.2, lb: 0.7, lbk: 0.7, ax: -0.55, ay: -1.25, ae: -1.35, ox: -1.2, oy: 0.55, oz: 0.45 }),
+    hit: pz({ ty: 0.95, tp: 0.35, hy: -0.3, lf: -1.0, lfk: 0.95, lb: 0.85, lbk: 0.3, ax: -1.45, ay: 1.75, ae: -0.04, ox: -0.5, oy: -0.4, oz: 0.8 }),
+    follow: pz({ ty: 1.05, tp: 0.3, hy: -0.28, lf: -1.0, lfk: 1.0, lb: 0.8, lbk: 0.35, ax: -1.35, ay: 1.9, ae: -0.2, ox: -0.45, oy: -0.4, oz: 0.8 }) },
   guard: { coil: pz({ ty: -0.35, tp: 0.12, hy: -0.16, lf: -0.45, lfk: 0.55, lb: 0.35, lbk: 0.35, ax: -1.35, ay: 0.55, ae: -1.45, ox: -1.25, oy: -0.7, oz: 0.3 }),
     hit: pz({ ty: -0.4, tp: 0.15, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.4, ay: 0.6, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.3 }),
     follow: pz({ ty: -0.4, tp: 0.15, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.4, ay: 0.6, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.3 }) },
@@ -61,8 +71,15 @@ export const SKILLS = {
   cuts: { name: 'Thousand Cuts', cd: 12, desc: 'A storm of blade cuts fills the space ahead, then every one of them bursts at once.', shape: { kind: 'circle', r: 2.8, at: 3.2 }, range: 7.5 },
   brand: { name: 'Storm Brand', cd: 11, desc: 'Plant the blade in a rune circle. Bolts of your element strike the five nearest foes.', shape: { kind: 'circle', r: 8.5, at: 0 }, range: 8 },
   vow: { name: 'Iron Vow', cd: 6, desc: 'A guard stance. Block a blow inside it and answer with a crushing counter.', shape: { kind: 'circle', r: 1.4, at: 0 }, range: 7 },
+  leap: { name: 'Rampant Leap', cd: 7, desc: 'Bound high toward a foe and bring the blade down where you land: a cleave and a ring of force.', shape: { kind: 'circle', r: 3.4, at: 7 }, range: 9, tags: ['launch'] },
+  gale: { name: 'Gale Step', cd: 4, desc: 'Vanish into a cut straight through a line of foes and out the far side. A moment later the wind of it throws them aside.', shape: { kind: 'lane', len: 8, w: 2.6 }, range: 8 },
+  sunder: { name: 'Sunder', cd: 10, desc: 'A slow two-handed chop that nothing stops. It breaks guards and shells, stuns, and leaves foes SUNDERED: every hit on them bites deeper for 6 s.', shape: { kind: 'cone', r: 3.6, arc: 1.4 }, range: 3.6, tags: ['stun'] },
+  rain: { name: 'Arrow Rain', cd: 9, bow: true, desc: 'Loose one arrow high; a storm of arrows of your element comes down over the target. Arrows into hanging foes SKEWER them.', shape: { kind: 'circle', r: 3.6, at: 10 }, range: 15, tags: ['area'] },
+  tri: { name: 'Tri-Shot', cd: 3, bow: true, desc: 'Snap the bow up and loose three arrows in a spread.', shape: { kind: 'cone', r: 16, arc: 0.4 }, range: 16 },
+  pin: { name: 'Pinning Shot', cd: 7, bow: true, desc: 'A heavy arrow that pins its target to the ground for 3 s (big foes a moment). Pinned foes count as rooted: set them alight for WILDFIRE.', shape: { kind: 'lane', len: 18, w: 1.2 }, range: 18, tags: ['root'] },
+  hook: { name: 'Skyhook Shot', cd: 8, bow: true, desc: 'A barbed arrow that yanks a small or medium foe into the air and hangs it there for 3 s. Shoot it again to SKEWER it.', shape: { kind: 'lane', len: 18, w: 1.2 }, range: 18, tags: ['suspend'] },
 };
-export const SKILL_ORDER = ['quake', 'wave', 'spin', 'fang', 'lunge', 'cuts', 'brand', 'vow'];
+export const SKILL_ORDER = ['quake', 'wave', 'spin', 'fang', 'lunge', 'cuts', 'brand', 'vow', 'leap', 'gale', 'sunder', 'rain', 'tri', 'pin', 'hook'];
 export const DEFAULT_SLOTS = ['quake', 'wave', 'spin', 'lunge'];
 // every castable thing (skills + spells) with its type, for the loadout, the wheel and the Grimoire panel
 export const ABILITIES = {};
@@ -113,7 +130,7 @@ export function createSkills(G, { P, targets }) {
       if (o.arc) { const ax = t.x - P.x, az = t.z - P.z; if (Math.abs(angDiff(Math.atan2(ax, az), K.yaw)) > o.arc / 2 + Math.atan2(t.r, Math.max(0.1, Math.hypot(ax, az)))) continue; }
       set.add(t.ref); n++;
       let kx = dx || Math.sin(K.yaw), kz = dz || Math.cos(K.yaw); if (o.pull) { kx = P.x - t.x; kz = P.z - t.z; }
-      t.hit(dmg, kx, kz, knock, { melee: true, heavy: true, skill: K.id, launch: o.launch || 0, finisher: !!o.finisher });
+      t.hit(dmg, kx, kz, knock, { melee: true, heavy: true, skill: K.id, launch: o.launch || 0, finisher: !!o.finisher, sunder: !!o.sunder });
       hitFx(t, K.col, o.sparks ?? 8); if (o.onHit) o.onHit(t);
     }
     return n;
@@ -347,7 +364,139 @@ export function createSkills(G, { P, targets }) {
       if (K.guard && Math.random() < dt * 10) { const p = tip(); V.streak(p.x, p.y, p.z, rnd(-1, 1), rnd(0.5, 2), rnd(-1, 1), { col: K.col, g: -1, life: 0.4, w: 0.02 }); }
       return K.t < END;
     } },
+
+    // a high bound toward the foe ahead, the blade raised overhead, and a cleave on landing
+    leap: {
+      start() { K.dist = reach(9, 1.3, 2.5, 8); },
+      tick(dt) {
+        const C = 0.17, AIR = 0.46, T2 = C + AIR, HOLD = 0.24, REC = 0.42, END = T2 + HOLD + REC;
+        K.armor = K.t < T2 + HOLD; K.cancel = T2 + HOLD + 0.06;
+        if (K.t < C) { anim(PS.crouch, K.t, C, 0.1, 0, 0.2, { charge: K.t / C, glow: 0.5 }); drive(0); gather(K.t / C); }
+        else if (K.t < T2) { const u = (K.t - C) / AIR; K.lift = Math.sin(u * Math.PI) * 2.3; drive(K.dist / AIR, 40); anim(PS.quake, K.t - C, AIR - 0.07, 0.07, HOLD, REC, { charge: u, glow: 0.6 + u * 1.6, trail: u > 0.82 }); }
+        else { K.lift = 0; drive(0); anim(PS.quake, K.t - C, AIR - 0.07, 0.07, HOLD, REC, { glow: Math.max(0, 2 - (K.t - T2) * 4) }); }
+        if (once('up', C)) { sfx('whoosh'); sfx('draw'); particles.puff(P.x, P.y, P.z, 10, '#8a7c66', { s: 1.6 }); V.ring(P.x, gy(P.x, P.z) + 0.08, P.z, { r: 1.6, dur: 0.3, col: '#e0d0b0', w: 0.15, a: 0.6 }); }
+        if (once('hit', T2)) {
+          const [ix, iz] = fwd(1.3), y = gy(ix, iz), col = K.col;
+          G.hitstop(0.09); G.shake(0.7); G.slowmo(0.25, 0.45); screen(col, 0.14, 0.22, 0.008);
+          V.ring(ix, y + 0.1, iz, { r: 4.6, dur: 0.45, col, w: 0.07, hot: 3 }); V.dome(ix, y, iz, { r: 2.3, dur: 0.3, col, a: 0.6 }); V.crack(ix, y, iz, { size: 4.5, col, dur: 3 });
+          V.dustWall(ix, y, iz, { r0: 0.8, r1: 4.5, h: 1.6, dur: 0.9 }); V.sparks(ix, y + 0.3, iz, 30, { cols: [col, '#ffffff'], s0: 5, s1: 14, up: 4, g: 18, life: 0.55, w: 0.045, floor: y });
+          particles.puff(ix, y, iz, 16, '#8a8478', { s: 2.6 }); G.flash(ix, y + 1, iz, col, 5, 0.4); sfx('slam', 3); sfx('boom', 0.6);
+          bigHit(area('hit', ix, iz, 2.2, 30, 9, { launch: 5, air: true }) + area('ring', ix, iz, 3.6, 12, 7, { launch: 2 })); infuse(K.el, ix, iz, 2.4);
+        }
+        return K.t < END;
+      } },
+
+    // a blink cut through a line of foes and out the far side (i-frames while dashing); the wind of it lands a beat later
+    gale: {
+      start() { K.dist = reach(8, -1.8, 4, 8); K.cut = []; },
+      tick(dt) {
+        const W = 0.12, D = 0.13, HOLD = 0.22, REC = 0.34, END = W + D + HOLD + REC;
+        K.cancel = W + D + 0.12; K.armor = K.t < W + D;
+        anim(PS.gale, K.t, W, D, HOLD, REC, { charge: Math.min(1, K.t / W), glow: K.t < W + D + 0.05 ? 1.8 : 0.5, trail: K.t >= W && K.t < W + D + 0.04 });
+        if (K.t < W) { drive(0); gather(K.t / W, 3); }
+        else if (K.t < W + D) { drive(K.dist / D, 80); P.inv = Math.max(P.inv, 0.12); if (Math.random() < 0.7) knight.afterimage();
+          area('g', P.x, P.z, 1.7, 24, 2, { sparks: 8, onHit: t => K.cut.push(t) }); }
+        else drive(0, 18);
+        if (once('go', W)) { K.sx = P.x; K.sz = P.z; sfx('dash'); sfx('whoosh'); G.shake(0.15); V.ring(P.x, P.y + 1, P.z, { n: [Math.sin(K.yaw), 0, Math.cos(K.yaw)], r: 1.6, dur: 0.25, col: K.col, w: 0.14 }); }
+        if (once('out', W + D)) {   // the wake: a line of wind along the path
+          const dx = P.x - K.sx, dz = P.z - K.sz, L = Math.hypot(dx, dz) || 1;
+          FX.slash(P.x, P.y + 1, P.z, K.yaw + Math.PI, -0.5, 0.5, 0.4, L, K.col, 0.25, 0);
+          for (let i = 0; i < 16; i++) { const u = i / 15; V.streak(K.sx + dx * u, P.y + 0.9 + rnd(-0.3, 0.4), K.sz + dz * u, dx / L * 6 + rnd(-1, 1), rnd(-0.2, 0.6), dz / L * 6 + rnd(-1, 1), { col: Math.random() < 0.5 ? K.col : '#ffffff', g: 0, drag: 3, life: 0.4, w: 0.03, len: 0.04 }); }
+        }
+        if (once('wind', W + D + 0.2) && K.cut.length) {   // …and it bursts: every foe cut is thrown aside
+          const px = Math.cos(K.yaw), pz = -Math.sin(K.yaw);
+          for (const t of K.cut) { const s = ((t.x - K.sx) * px + (t.z - K.sz) * pz) >= 0 ? 1 : -1; t.hit(12, px * s, pz * s, 7, { melee: true, skill: 'gale' }); hitFx(t, K.col, 10); FX.slash(t.x, (t.y || 0) + 1, t.z, K.yaw + 1.2, -0.7, 0.7, 0.2, 1.4, K.col, 0.15, 0.4); }
+          G.hitstop(0.05); G.shake(0.3); sfx('cut'); sfx('hit', true); infuse(K.el, P.x, P.z, 1.4);
+        }
+        return K.t < END;
+      } },
+
+    // a slow two-handed chop: unstoppable, breaks guards and shells, stuns and sunders (more damage taken for 6 s)
+    sunder: { start() { K.dist = reach(6.5, 2.4, 0, 3.6); }, tick(dt) {
+      const W = 0.62, S = 0.1, HOLD = 0.3, REC = 0.55, END = W + S + HOLD + REC;
+      K.armor = K.t < W + S + HOLD; K.cancel = W + S + HOLD + 0.05;
+      anim(PS.sunder, K.t, W, S, HOLD, REC, { charge: Math.min(1, K.t / W), glow: K.t < W ? 0.4 + K.t / W * 1.4 : K.t < W + S + 0.1 ? 2.4 : 0.6, trail: K.t >= W && K.t < W + S + 0.05 });
+      drive(K.t < W ? K.dist / W : K.t < W + S ? 3.2 : 0);   // the wind-up walks in on the foe
+      if (K.t < W) gather(K.t / W, 2);
+      if (once('w', 0)) { sfx('draw'); particles.puff(P.x, P.y, P.z, 6, '#8a8478', { s: 1.2 }); }
+      if (once('hum', W * 0.55)) sfx('rumble');
+      if (once('hit', W + S * 0.6)) {
+        const [ix, iz] = fwd(1.7), y = gy(ix, iz), col = K.col;
+        G.hitstop(0.14); G.shake(0.85); G.slowmo(0.32, 0.4); screen(col, 0.18, 0.25, 0.012);
+        V.crack(ix, y, iz, { size: 5, col, dur: 4 }); V.ring(ix, y + 0.1, iz, { r: 4.2, dur: 0.4, col, w: 0.08, hot: 3 }); V.dome(ix, y, iz, { r: 1.8, dur: 0.28, col, a: 0.65 });
+        V.spikes(ix, iz, { n: 12, r0: 0.6, r1: 2.6, h: 1.1, wave: 0.2, life: 1.1, col }); V.sparks(ix, y + 0.3, iz, 40, { cols: [col, '#ffffff', '#ffe2b8'], s0: 6, s1: 16, up: 5, g: 22, life: 0.6, w: 0.05, floor: y });
+        particles.burst(ix, y + 0.1, iz, 20, ['#5e5040', '#7a6a52', '#9a8a6a'], { up: 5, upR: 3, s1: 4, g: 22, size: 0.1, l1: 0.6 }); G.flash(ix, y + 1, iz, col, 6, 0.45); sfx('slam', 5); sfx('boom'); sfx('shatter', 0.4);
+        const n = area('hit', ix, iz, 2.1, 62, 12, { sunder: true, air: true, onHit: t => { if (!t.enemy) return; t.ref.sunderT = performance.now() + 6000; if (t.ref.es) t.ref.es.stun = Math.max(t.ref.es.stun, 1.2); G.num(t.x, (t.y || 0) + 2.6, t.z, 'SUNDERED', true, '#ffb38a'); } })
+          + area('near', ix, iz, 3.4, 16, 7, { sunder: true });
+        bigHit(n); infuse(K.el, ix, iz, 2.2);
+      }
+      return K.t < END;
+    } },
+
+    // bow skills: the Knight raises the bow and draws (the bow pose comes from the player's aim state), then looses
+    // real arrows (archery.js), so they stick, splash, carry the element and SKEWER hanging foes
+    rain: { bow: true, tick(dt) {
+      const W = 0.36, END = W + 0.42; K.cancel = W + 0.08;
+      bowAim(Math.min(1, K.t / W), 0.95);
+      if (K.t < W) gather(K.t / W);
+      if (once('up', W)) {
+        loose({ yaw: K.yaw, pitch: 1.25, speed: 30, dmg: 6 }); sfx('twang', 1); G.shake(0.1);
+        const [tx, tz] = pointAhead(15, 10), el = K.el, col = K.col, yaw0 = K.yaw; V.ring(tx, gy(tx, tz) + 0.08, tz, { r: 3.6, dur: 1.1, col, w: 0.06, a: 0.7 });
+        for (let i = 0; i < 14; i++) later(0.55 + i * 0.05, () => {   // the storm arrives (it keeps falling after the Knight moves on)
+          const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 3.4, x = tx + Math.sin(a) * r, z = tz + Math.cos(a) * r, yaw = yaw0 + rnd(-0.2, 0.2);
+          G.archery.spawn({ x: x - Math.sin(yaw) * 4.2, y: gy(x, z) + 13, z: z - Math.cos(yaw) * 4.2, yaw, power: 0.8, perfect: false, el, dmg: 9, pitch: -1.25, speed: 26, tpp: false, ground: gy(x, z), noEss: true, area: true, skill: 'rain' });
+          if (i % 4 === 0) sfx('whoosh', 0.3);
+        });
+      }
+      return K.t < END;
+    } },
+    tri: { bow: true, tick(dt) {
+      const W = 0.24, END = W + 0.3; K.cancel = W + 0.05;
+      bowAim(Math.min(1, K.t / W));
+      if (once('go', W)) { const tp = pointAhead(16, 12); [-0.14, 0, 0.14].forEach(o => loose({ yaw: K.yaw + o, tx: tp[0], tz: tp[1], ty: tp[2], speed: 36, dmg: 16 })); sfx('twang', 1, true); G.shake(0.12); }
+      return K.t < END;
+    } },
+    pin: { bow: true, tick(dt) {
+      const W = 0.38, END = W + 0.32; K.cancel = W + 0.05;
+      bowAim(Math.min(1, K.t / W)); if (K.t < W) gather(K.t / W);
+      if (once('go', W)) { const tp = pointAhead(18, 14); sfx('twang', 1, true); G.shake(0.15);
+        loose({ yaw: K.yaw, tx: tp[0], tz: tp[1], ty: tp[2], speed: 40, dmg: 22, perfect: true, onHit: t => { if (!t.enemy || !t.ref.es) return; rootSt(t.ref.es, 3, isBig(t)); G.num(t.x, (t.y || 0) + 2.4, t.z, 'PINNED', true, '#c8955a');
+          V.ring(t.x, gy(t.x, t.z) + 0.06, t.z, { r: 1.4, dur: 0.4, col: '#c8955a', w: 0.12 }); particles.burst(t.x, gy(t.x, t.z) + 0.1, t.z, 10, ['#5e4a2a', '#7a5a34'], { up: 2, s1: 3, size: 0.07 }); sfx('thunk'); } }); }
+      return K.t < END;
+    } },
+    hook: { bow: true, tick(dt) {
+      const W = 0.34, END = W + 0.32; K.cancel = W + 0.05;
+      bowAim(Math.min(1, K.t / W)); if (K.t < W) gather(K.t / W);
+      if (once('go', W)) { const tp = pointAhead(18, 14); sfx('twang', 1); G.shake(0.12);
+        loose({ yaw: K.yaw, tx: tp[0], tz: tp[1], ty: tp[2], speed: 38, dmg: 12, onHit: t => { if (!t.enemy || !t.ref.es) return;
+          if (!isBig(t) && suspend(t.ref.es, 3, 2.6)) { t.ref.lvy = 0; G.num(t.x, (t.y || 0) + 2.4, t.z, 'HOOKED', true, '#c9a8ff'); sfx('latch'); V.pillar(t.x, gy(t.x, t.z), t.z, { r: 0.6, h: 3.5, dur: 0.4, col: '#c9a8ff', a: 0.5 }); }
+          else { t.ref.es.stun = Math.max(t.ref.es.stun, 0.6); } } }); }
+      return K.t < END;
+    } },
   };
+  // things a skill schedules to happen after it has ended (Arrow Rain's storm)
+  const LATER = []; function later(t, fn) { LATER.push({ t, fn }); }
+  // bow skills: hold the bow up and drawn (u 0..1) at the cast direction; pitch tilts it up (Arrow Rain)
+  function bowAim(u, pitch = 0) { P.atk = null; P.relT = 0.3; P.stanceT = 0.3; P.aimYaw = K.yaw; P.draw = u; P.elev = pitch; P.shotElev = pitch; K.lift = 0; drive(0); }
+  // loose an arrow: at a point (tx, tz, ty: solved arc) or at a fixed pitch
+  function loose(o) {
+    const sy = P.y + 1.38, sp = o.speed || 34; let pitch = o.pitch;
+    if (pitch == null) { const d = Math.max(1, Math.hypot(o.tx - P.x, o.tz - P.z)); pitch = solvePitch(d, (o.ty ?? sy) - sy, sp).pitch; }
+    return G.archery.spawn({ x: P.x, y: sy, z: P.z, yaw: o.yaw, power: 1, perfect: !!o.perfect, el: K.el, dmg: o.dmg, pitch, speed: sp, tpp: false, ground: gy(P.x, P.z), onHit: o.onHit, noEss: true, skill: K.id });
+  }
+  // the foe the cast is aimed at (within reach, near the cast direction), else a point straight ahead: [x, z, y]
+  function pointAhead(R, def) {
+    let best = null, bs = 1e9;
+    for (const t of targets()) { if (t.noTarget) continue; const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d > R + t.r) continue; const off = Math.abs(angDiff(Math.atan2(dx, dz), K.yaw)); if (off > 0.3) continue; const sc = d + off * 6; if (sc < bs) { bs = sc; best = t; } }
+    if (best) return [best.x, best.z, (best.y || 0) + Math.min(1.2, (best.h || 1.8) * 0.55)];
+    const x = P.x + Math.sin(K.yaw) * def, z = P.z + Math.cos(K.yaw) * def; return [x, z, gy(x, z) + 1];
+  }
+  // how far to travel to land `stop` short of the foe ahead (min..max), else max * 0.75
+  function reach(R, stop, min, max) {
+    let bd = null; for (const t of targets()) { if (t.noTarget) continue; const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d > R + t.r || Math.abs(angDiff(Math.atan2(dx, dz), K.yaw)) > 0.4) continue; if (bd == null || d < bd) bd = d; }
+    return bd == null ? max * 0.75 : Math.max(min, Math.min(max, bd - stop));
+  }
+  const isBig = t => !t.enemy || !t.ref.es || (t.ref.T && t.ref.T.heavy && t.ref.T.heavy < 0.5) || t.ref.type === 'mud';
   Object.assign(RUN, SW.runs);
   // Iron Vow's answer: glide to the attacker, two crossing cuts, a heavy burst
   function counter(dt) {
@@ -402,12 +551,12 @@ export function createSkills(G, { P, targets }) {
     if (P.hp <= 0 || P.dashT > 0 || P.plunge || P.zip || P.ghost) return false;
     if (spell && !ess.can(A.cost)) { G.skillDenied && G.skillDenied(slot, 'ess'); return false; }
     if (K) end();
-    if (!spell && knight.sheathed) knight.setSheathed(false, false);
+    if (!spell && !A.bow && knight.sheathed) knight.setSheathed(false, false);
     let yaw = pickYaw(inp, id); const el = spell ? (A.el ?? P.elem) : P.elem;
     K = { id, slot, type: A.type, src: inp.skillSrc || 'kb', auto: inp.skillSrc === 'touch' || !!inp.skillAuto, held: true, t: 0, yaw, el, col: spell && A.el == null ? SCHOOLS[A.school].col : ELEM[el].col, hit: new Map(), ev: new Set(), armor: false, cancel: Infinity, vx: 0, vz: 0, damp: 25, lift: 0 };
     if (spell) { [K.tx, K.tz] = pickPoint(inp, id, yaw); if (K.tx !== P.x || K.tz !== P.z) K.yaw = yaw = Math.atan2(K.tx - P.x, K.tz - P.z); ess.spend(A.cost); if (A.el != null) P.elem = A.el; }   // casting attunes the element
     P.yaw = yaw; P.atk = null; P.drawing = false; P.draw = 0; P.autoRel = false; P.queued = false; P.buf = 0; P.bowBuf = 0; P.combatT = 0; P.skill = K;
-    K.upper = !!RUN[id].upper;
+    K.upper = !!RUN[id].upper; K.bow = !!RUN[id].bow;
     cd[id] = A.cd * (G.skillCdK ? G.skillCdK() : 1);
     if (RUN[id].start) RUN[id].start(K);
     G.skillCast && G.skillCast(slot);
@@ -418,6 +567,7 @@ export function createSkills(G, { P, targets }) {
   function update(dt, inp) {
     for (const k in cd) cd[k] = Math.max(0, cd[k] - dt);
     ess.step(dt); SW.update(dt);
+    for (let i = LATER.length - 1; i >= 0; i--) if ((LATER[i].t -= dt) <= 0) { const f = LATER[i].fn; LATER.splice(i, 1); f(); }
     if (inp.skill != null) cast(inp.skill, inp);
     if (!K) return inp;
     K.held = !!inp.skillHeld;

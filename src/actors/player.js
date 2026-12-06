@@ -381,7 +381,7 @@ export function createPlayer(G) {
     if (!inp.drawHeld) P.denied = false;
     P.stanceT = Math.max(0, (P.stanceT || 0) - dt);
     const aiming = P.drawing || inp.aimHold || P.relT > 0 || (P.stanceT > 0 && !P.atk && P.dashT <= 0 && !P.moveIn);
-    if (!(P.drawing && P.autoRel)) P.aimYaw = aiming || P.fireCd > 0 ? want : P.aimYaw;   // a quick shot keeps the aim it was given
+    if (!(P.drawing && P.autoRel) && !(P.skill && P.skill.bow)) P.aimYaw = aiming || P.fireCd > 0 ? want : P.aimYaw;   // (a bow skill aims the bow itself)   // a quick shot keeps the aim it was given
 
     // movement
     const attacking = P.atk && (P.atk.ph < 2 || P.atk.charging);
