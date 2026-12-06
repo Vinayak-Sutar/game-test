@@ -587,7 +587,7 @@ export function createSkills(G, { P, targets }) {
   }
   // the player was hit: 'block' (Iron Vow caught it), 'armor' (take it without flinching) or null (the skill breaks)
   function onHurt(dmg, fx, fz) {
-    if (SW.onHurt()) return 'block';   // Rime Ward
+    if (SW.onHurt()) return 'reflect';   // Rime Ward: blocks, and a melee strike rebounds (frost) into the striker
     if (!K) return null;
     if (K.guard) {
       let ref = null, bd = 1e9; for (const t of targets()) { const d = Math.hypot(t.x - fx, t.z - fz) - t.r; if (d < bd && Math.hypot(t.x - P.x, t.z - P.z) < 8) { bd = d; ref = t; } }

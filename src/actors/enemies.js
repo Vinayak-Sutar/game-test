@@ -18,7 +18,7 @@ import { damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
 import { newStatus, canAct, moveMul } from '../logic/elements.js';
 import { comboFor, fallDamage, COMBOS } from '../logic/spells.js';
-import { createBalance, addBalance, tickBalance, flinches, hitBalance, CRIT, BREAK_T } from '../logic/combat.js';
+import { createBalance, addBalance, tickBalance, flinches, hitBalance, backfires, CRIT, BAL, BREAK_T } from '../logic/combat.js';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
 const glowM = (col, k = 4) => new THREE.MeshStandardMaterial({ color: '#000', emissive: col, emissiveIntensity: k });
@@ -226,7 +226,10 @@ export function createEnemies(G) {
   const turn = (e, a, rate, dt) => { e.yaw += angDiff(a, e.yaw) * (1 - Math.exp(-rate * dt)); };
   const killTele = e => { if (e.tele) { e.tele.kill = true; e.tele = null; } };
   // attack tells (actors/tells.js) and attack descriptors (logic/combat.js): kind = strike | sweep | thrust | slam | peril
-  const warn = (e, kind, dur, o = {}) => G.tells.warn(e, kind, dur, o);
+  // an elemental wind-up (o.el) is a charge: hit it with the opposite element and it blows up in the foe's face
+  const warn = (e, kind, dur, o = {}) => { const h = G.tells.warn(e, kind, dur, o); if (o.el != null) e.charge = h; return h; };
+  const charging = e => { const h = e.charge; return h && !h.kill && h.t <= h.dur ? h.o.el : null; };
+  const ELC = ['#ff8a3a', '#9fdcff', '#9be36b', '#ffe98a'];
   const A = (e, kind, dmg, o = {}) => ({ kind, dmg, src: e, ...o });
   // re-aim a lane marker (only drawn in 'clear' warnings mode) as the foe tracks you during a wind-up
   const reaim = (e, ...lane) => { if (e.tele && e.tele.decal) { e.tele.decal.kill = true; const d = G.tele.lane(...lane); e.tele.decal = d; e.tele.m = d.m; } };
@@ -308,7 +311,7 @@ export function createEnemies(G) {
   const winding = e => WIND.has(e.st) || (e.st === 'charge' && (e.type === 'mite' || e.type === 'mirror'));
   // Broken (balance full): down for BREAK_T, open to a Riposte (the next melee blow, ×3)
   function breakFoe(e) {
-    killTele(e); e.st = 'broken'; e.t = BREAK_T; e.vx = e.vz = 0; e.lvy = 0;
+    killTele(e); e.st = 'broken'; e.t = BREAK_T; e.bal.broken = BREAK_T; e.bal.v = 0; e.vx = e.vz = 0; e.lvy = 0;
     G.num(e.x, e.y + e.ty + e.h + 0.6, e.z, 'BROKEN', true, '#ffd36b'); G.hitstop(0.08); G.shake(0.3); G.slowmo && G.slowmo(0.3, 0.4); sfx('clink');
     particles.burst(e.x, e.y + e.ty + e.h * 0.6, e.z, 18, ['#ffd36b', '#fff4d0', '#c8a040'], { s1: 6, up: 2, size: 0.08, l1: 0.6 });
   }
@@ -324,6 +327,12 @@ export function createEnemies(G) {
   function hit(e, dmg, dx, dz, knock, meta) {
     if (e.dead) return;
     if (meta && meta.dot) { if (e.type === 'cinder' && e.es.burn > 0) { e.es.burn = 0; return; } e.hp -= dmg; e.flash = Math.max(e.flash, 0.35); G.num(e.x, e.y + e.ty + 1.6, e.z, dmg, false, e.es.burn > 0 ? '#ff9a4a' : '#9be36b'); if (e.hp <= 0) die(e); return; }   // burn/poison ticks: no stagger
+    // BACKFIRE: the opposite element into a charge (Frost into a fireball, Glow into spores...)
+    const chEl = charging(e), bf = meta && meta.el != null && backfires(chEl, meta.el);
+    if (bf) { killTele(e); e.charge = null; dmg += 20; const y = e.y + e.ty + e.h * 0.6;
+      G.num(e.x, e.y + e.ty + e.h + 1.5, e.z, 'BACKFIRE!', true, ELC[chEl]); G.flash(e.x, y, e.z, ELC[chEl], 10, 0.4); G.hitstop(0.1); G.shake(0.4); sfx('boom');
+      particles.burst(e.x, y, e.z, 26, [ELC[chEl], '#ffffff', ELC[meta.el]], { s1: 8, up: 2, size: 0.1, l1: 0.6 });
+      if (G.elemental) G.elemental.areaElement(e.x, e.z, chEl, 1.6); }
     let k = 1; const fn = ON_HIT[e.type];
     if (fn) { k = fn(e, dmg, dx, dz, meta || {}); if (k == null && meta && meta.sunder) k = 0.8; if (k == null) { e.flash = Math.max(e.flash, 0.5); return; } }
     // spell combos: a hit meeting a status (hanging, rooted, soaked…) — see logic/spells.js
@@ -338,13 +347,16 @@ export function createEnemies(G) {
     else if (m0.melee && !m0.crit && !m0.skill && behind && !e.fly && !COMMIT.has(e.st) && (e.bsT || 0) < now()) { k *= CRIT.backstab; crit = 'BACKSTAB'; e.bsT = now() + 2000; }
     // balance: armour soaks damage, never balance — a guarded foe can always be broken
     const hb = hitBalance(m0), w = crit ? 3 : hb.w, size = e.T.size || 'small';
-    const broke = !wasBroken && addBalance(bal, hb.amt, { frost: e.es.chill > 0 || e.es.frozen > 0, behind: facing(e, dx, dz) > 0.35 }) === 'break';
+    const broke = !wasBroken && (bf || addBalance(bal, hb.amt, { frost: e.es.chill > 0 || e.es.frozen > 0, behind: facing(e, dx, dz) > 0.35 }) === 'break');
+    if (broke) bal.v = 0;
     const flinch = flinches(size, w);
     dmg = Math.round(dmg * k); if (k < 0.6) knock *= 0.3; if (e.T.heavy) knock *= e.T.heavy; if (!flinch) knock *= 0.35;
     e.hp -= dmg; e.flash = 1; e.pop = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
     if (crit) { G.num(e.x, e.y + e.ty + e.h + 0.9, e.z, crit, true, '#fff0c0'); G.hitstop(crit === 'RIPOSTE' ? 0.16 : 0.1); G.shake(0.4); if (crit === 'RIPOSTE' && G.slowmo) G.slowmo(0.35, 0.3); sfx('perfect'); particles.burst(e.x, e.y + e.ty + e.h * 0.6, e.z, 16, ['#ffffff', '#fff0c0', '#ffd36b'], { s1: 7, size: 0.08, l1: 0.4 }); }
     if (broke) breakFoe(e);
     else if (bal.broken > 0) { /* stays down */ }
+    else if (m0.stumble && size !== 'big') { killTele(e); e.st = 'stagger'; e.t = m0.stumble; e.vx *= 0.3; e.vz *= 0.3; note(e, m0.counter === 'pierce' ? 'stumbles!' : 'reeling', '#ffe2b8'); }   // Pierce Step, Vault Stomp: even mid-attack
+    else if (m0.recoil && size !== 'big' && (winding(e) || COMMIT.has(e.st) || e.st === 'recover')) { killTele(e); e.st = 'stagger'; e.t = 0.45; }   // a deflected blow knocks the attacker back
     else if (flinch && winding(e)) { killTele(e); e.st = 'stagger'; e.t = 0.5; }   // a flinch interrupts a wind-up
     else if (flinch && !COMMIT.has(e.st) && knock > 0.5) { e.st = 'stagger'; e.t = 0.22 + knock * 0.02; }
     if (meta && meta.launch && !e.fly && e.type !== 'mud' && e.hp > dmg) { const v = meta.launch * (e.T.heavy || 1); if (v > (e.lvy || 0)) { e.lvy = v; killTele(e); e.st = 'stagger'; e.t = Math.max(e.t, 0.4 + v * 0.06); } }   // skills throw foes up
@@ -684,6 +696,10 @@ export function createEnemies(G) {
       e.t -= dt; e.cd -= dt; e.flash = Math.max(0, e.flash - dt * 6);
       e.vx = damp(e.vx, 0, 6, dt); e.vz = damp(e.vz, 0, 6, dt);
       const act = canAct(e.es), mm = moveMul(e.es);
+      const LUNGE = e.st === 'lunge' || e.st === 'dive' || e.st === 'roll' || (e.st === 'charge' && e.type === 'bristle');
+      if (e.es.root > 0 && !e.rootWas && LUNGE) { killTele(e); e.st = 'stagger'; e.t = 1.4; e.vx = e.vz = 0; G.num(e.x, e.y + e.ty + e.h + 0.6, e.z, 'TRIPPED', true, '#b6d86a'); if (addBalance(e.bal, BAL.pierce) === 'break') breakFoe(e); sfx('thunk'); }   // Bramble Grasp on a lunging foe
+      e.rootWas = e.es.root > 0;
+      if (!act && !e.T.keep && e.tele && winding(e) && e.es.susp > 0) note(e, 'lifted out of it', '#c9a8ff');
       if (!act && !e.T.keep) { killTele(e); if (e.st === 'windup' || e.st === 'lunge' || e.st === 'charge' || e.st === 'dive' || e.st === 'swell' || e.st === 'spin' || e.st === 'spinw' || e.st === 'beam' || e.st === 'throw' || e.st === 'cast') { e.st = 'stagger'; e.t = 0.3; } }
       const c = { dt, P, dist, toP, aggro, act, mvx: 0, mvz: 0, moved: false };
       e.yFix = null;

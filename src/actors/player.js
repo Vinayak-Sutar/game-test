@@ -4,7 +4,7 @@ import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 import { createArchery, tppSpeed, pitchFor, arrowStep, BOW } from './archery.js';
-import { STAM, createStamina, canAct, spend, refund, tickStamina, createGuard, guardPress, guardRelease, tickGuard, deflectWindow, resolveHit, CRIT, FLASK } from '../logic/combat.js';
+import { STAM, createStamina, canAct, spend, refund, tickStamina, createGuard, guardPress, guardRelease, tickGuard, deflectWindow, resolveHit, CRIT, FLASK, BAL } from '../logic/combat.js';
 import { PS } from './skills.js';
 
 const AIR_HOLD = 0.18;   // in the air: a tap slashes, holding this long turns it into the plunge
@@ -32,6 +32,10 @@ export function createPlayer(G) {
     if (G.enemies) for (const e of G.enemies.list) if (!e.dead) out.push({ ref: e, x: e.x, z: e.z, y: e.y + (e.ty || 0) + (e.ly || 0), r: e.r, h: e.h || 1.8, meleeOk: e.high ? false : undefined, hit: (dmg, dx, dz, k, meta) => G.enemies.hit(e, dmg, dx, dz, k, meta), enemy: true });
     if (G.spellTargets) for (const t of G.spellTargets) out.push(t);   // ice spires and other things a blow can break
     return out;
+  };
+  // counters land on the attacker itself (atk.src: an enemy, a boss, a decoy): balance damage, and a stumble for some
+  const foeOf = src => (src ? targets().find(t => t.ref === src) || null : null);
+  const counterHit = (src, dmg, meta) => { const t = foeOf(src); if (!t) return false; t.hit(dmg, (t.x - P.x) || 0.01, t.z - P.z, 2, { counter: 'deflect', ...meta }); return true; 
   };
 
   /* ---------- bow ---------- */
@@ -175,6 +179,7 @@ export function createPlayer(G) {
     if (P.air) {   // aerial: tap = slash with a little hang (2 per jump), hold = plunge
       // press = an air slash right away (2 per jump, a little hang); keep holding ~0.18 s and it becomes the plunge
       // (see updPlunge: stall at the apex, then a committed dive and a slam)
+      if (inp.attackPress && !P.plunge && P.vaultT > 0) { P.atk = null; startPlunge(); P.plunge.vault = true; P.vaultT = 0; G.num(P.x, P.y + 2.6, P.z, 'VAULT', false, '#ffe2b8'); return; }
       if (inp.attackPress && !P.plunge) {
         if ((P.airSlash || 0) < 2 && !(P.atk && P.atk.ph < 2)) { startSwing('air'); P.airSlash = (P.airSlash || 0) + 1; P.vy = Math.max(P.vy * 0.35, 1.0); }
         P.airHoldT = 0;
@@ -232,7 +237,8 @@ export function createPlayer(G) {
   }
 
   function plungeLand(gy) {
-    const L = P.plunge || { h0: 1.5 }, fall = clamp(L.h0, 0.5, 5), dmg = Math.round(22 + fall * 5), R = 2.6 + fall * 0.25;
+    const L = P.plunge || { h0: 1.5 }, fall = clamp(L.h0, 0.5, 5), vault = !!L.vault, dmg = Math.round((22 + fall * 5) * (vault ? 1.3 : 1)), R = 2.6 + fall * 0.25;
+    if (vault) { G.num(P.x, P.y + 2.8, P.z, 'VAULT STOMP', true, '#ffd36b'); G.hitstop(0.1); }
     P.atk = null; P.plunge = { ph: 'land', t: 0, h0: L.h0 }; P.vx = P.vz = 0;
     G.shake(0.35 + fall * 0.05); G.hitstop(0.06); sfx('slam', fall);
     // radial shockwave: rings that expand evenly from the impact (no sweeping smear: that read as a spin)
@@ -241,7 +247,7 @@ export function createPlayer(G) {
     particles.puff(P.x, gy, P.z, 22, '#8a8478', { s: 3.4 });
     particles.burst(P.x, gy + 0.1, P.z, 22, ['#5e5040', '#7a6a52', '#9a8a6a'], { up: 5, upR: 4, s1: 4, g: 22, size: 0.1, l1: 0.6 });   // ground chunks
     particles.burst(P.x, gy + 0.3, P.z, 14, ['#ffd27a', '#fff4e0'], { up: 3, s1: 7, size: 0.07, l1: 0.3 });
-    for (const t of targets()) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d - t.r < R) t.hit(dmg, dx || 1, dz, 10, { melee: true, heavy: true, swing: 'plunge' }); }
+    for (const t of targets()) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d - t.r < R) t.hit(dmg, dx || 1, dz, 10, vault ? { melee: true, heavy: true, swing: 'plunge', bal: BAL.stomp, counter: 'stomp', stumble: 1.0 } : { melee: true, heavy: true, swing: 'plunge' }); }
     if (G.elemental) G.elemental.groundBlast(P.x, P.z, 3.2);
   }
   // Plunge, built like the classic down-thrusts: a brief stall at the apex (anticipation: sword overhead,
@@ -296,7 +302,8 @@ export function createPlayer(G) {
     if (!dashing && P.inv > 0) { G.lastDefence = 'inv'; return true; }   // just hit, plunging, getting up: the blow is spent (one hit per swing)
     if (!dashing) {
       const sk = G.skills ? G.skills.onHurt(atk.dmg, fx, fz, atk.kind) : null;
-      if (sk === 'block') return true;   // Iron Vow / Rime Ward caught it
+      if (sk === 'reflect') { if (!atk.proj && (atk.kind === 'strike' || atk.kind === 'thrust')) counterHit(atk.src, Math.round(atk.dmg * 0.6), { bal: BAL.deflect, counter: 'deflect', el: 1, recoil: true }); return true; }   // Rime Ward
+      if (sk === 'block') return true;   // Iron Vow caught it
       if (sk === 'armor') {   // mid-skill: take the damage without flinching
         P.hp = Math.max(0, P.hp - Math.round(atk.dmg * 0.7)); P.inv = 0.35; knight.flash(); G.shake(0.25); sfx('hit');
         particles.burst(P.x, P.y + 1.1, P.z, 10, ['#ff5a4a', '#ffd0c0'], { s1: 4, size: 0.07 });
@@ -314,7 +321,7 @@ export function createPlayer(G) {
         if (!P.pdDone) {   // once per dash: a beat of slow time, the dash's stamina back, and the next blow is a critical
           P.pdDone = true; refund(P.stam, STAM.dash); P.critT = r.out === 'pierce' ? CRIT.pierceT : CRIT.afterDodgeT; knight.afterimage();
           G.slowmo && G.slowmo(0.3, 0.35); sfx('perfect'); G.num(P.x, P.y + 2.5, P.z, r.out === 'pierce' ? 'PIERCE' : 'PERFECT', true, '#cfe8ff');
-          if (r.out === 'pierce' && G.onPierce) G.onPierce(atk, fx, fz);
+          if (r.out === 'pierce') { counterHit(atk.src, 6, { bal: BAL.pierce, counter: 'pierce', stumble: 1.2 }); if (G.onPierce) G.onPierce(atk, fx, fz); }
         }
         return false;
       case 'dodged': return false;
@@ -325,6 +332,7 @@ export function createPlayer(G) {
         particles.burst(tipW.x, tipW.y, tipW.z, 16, ['#ffffff', '#ffe9a8', '#ffc870'], { s1: 7, size: 0.06, l1: 0.25 });
         G.hitstop(0.09); G.shake(0.22); sfx('clink'); sfx('perfect'); G.num(P.x, P.y + 2.4, P.z, 'DEFLECT', true, '#fff4d0');
         if (r.catch != null) { P.catchEl = r.catch; P.catchT = 6; G.num(P.x, P.y + 2.9, P.z, 'caught ' + ELEM[r.catch].name, false, ELEM[r.catch].col); }
+        if (!atk.proj) counterHit(atk.src, 4, { bal: atk.kind === 'thrust' ? BAL.deflectThrust : BAL.deflect, counter: 'deflect', recoil: true });
         if (G.onDeflect) G.onDeflect(atk, fx, fz);
         return true;
       }

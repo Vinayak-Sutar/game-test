@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
-import { createBalance, addBalance, tickBalance, hitBalance, CRIT } from '../logic/combat.js';
+import { createBalance, addBalance, tickBalance, hitBalance, backfires, CRIT, BREAK_T } from '../logic/combat.js';
 
 const AC = { x: 86, z: 32 }, LEASH = 14.5;
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, flatShading: true, ...extra });
@@ -182,6 +182,15 @@ export function createBosses(G) {
     const b = B; if (!b || b.dead || b.st === 'intro') return;
     let k = 1, note = null;
     const el = meta.el;
+    // BACKFIRE: the opposite element into its charge (Frost into the Golem's magma fist, Glow into the Warden's spores)
+    const ch = b.charge, chEl = ch && !ch.kill && ch.t <= ch.dur ? ch.o.el : null, bf = el != null && backfires(chEl, el);
+    if (bf) { ch.kill = true; b.charge = null; if (b.tele) { b.tele.kill = true; b.tele = null; } }
+    // counters: Pierce Step and Vault Stomp make it stumble out of its attack; a deflect rocks the Duelist
+    if (meta.stumble || meta.recoil) {
+      if (b.kind === 'thorn' && (b.st === 'charge' || b.st === 'wind') && meta.stumble) daze(b, 1.4);
+      else if (b.kind === 'moth' && (b.st === 'dive' || b.st === 'divew') && meta.stumble) { b.st = 'rest'; b.t = 1.5; if (b.tele) { b.tele.kill = true; b.tele = null; } G.num(b.x, b.y + b.hy + 2, b.z, 'grounded!', true, '#ffd36b'); }
+      else if (b.kind === 'duelist' && (b.st === 'thrust' || b.st === 'cs' || b.st === 'thrustw' || b.st === 'cw')) duelStagger(b, meta.stumble ? 1.2 : 0.7, meta.stumble ? 'PIERCED' : 'ROCKED');
+    }
     if (b.kind === 'thorn') {
       const fx0 = Math.sin(b.yaw), fz0 = Math.cos(b.yaw), l0 = Math.hypot(dx, dz) || 1, dp0 = (dx / l0) * fx0 + (dz / l0) * fz0;
       if (b.st === 'dazed') k = 2.4;
@@ -232,6 +241,10 @@ export function createBosses(G) {
       k = meta.crit ? CRIT.riposteBoss / CRIT.afterDodge : CRIT.riposteBoss;   // flat: armour and weak points don't apply bal.broken = 0; bal.v = 0; endBreak(b);
       G.num(b.x, ny + 1.4, b.z, 'RIPOSTE', true, '#fff0c0'); G.hitstop(0.2); G.shake(0.8); G.slowmo(0.6, 0.25); sfx('perfect'); sfx('hit', true);
       particles.burst(b.x, b.y + (b.hy || 0) + 2, b.z, 30, ['#ffffff', '#fff0c0', '#ffd36b'], { s1: 9, up: 2, size: 0.1, l1: 0.6 });
+    } else if (bf) {
+      b.hp -= 40; G.num(b.x, ny + 1.4, b.z, 'BACKFIRE!  40', true, ELC[chEl]); G.flash(b.x, b.y + 2, b.z, ELC[chEl], 16, 0.5); sfx('boom');
+      particles.burst(b.x, b.y + (b.hy || 0) + 2, b.z, 40, [ELC[chEl], '#ffffff', ELC[el]], { s1: 9, up: 3, size: 0.12, l1: 0.8 });
+      if (bal.broken <= 0) { bal.v = 0; bal.broken = BREAK_T; breakBoss(b, ny); }
     } else if (bal.broken <= 0 && (k > 0 || meta.bal != null)) {
       const hb = hitBalance(meta), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), l = Math.hypot(dx, dz) || 1;
       if (addBalance(bal, hb.amt, { frost: el === 1, behind: (dx / l) * fx + (dz / l) * fz > 0.35, burning: b.burnT > 0, burnK: 2 }) === 'break') breakBoss(b, ny);
@@ -300,7 +313,8 @@ export function createBosses(G) {
   const A = (b, kind, o = {}) => ({ kind, src: b, ...o });
   // where a boss's tell shows: f ahead of it, u above its feet, following it as it turns
   const bpt = (b, f, u) => () => { const a = b.dir ?? b.yaw; return [b.x + Math.sin(a) * f, b.y + (b.hy || 0) + u, b.z + Math.cos(a) * f]; };
-  const warn = (b, kind, dur, o = {}) => G.tells.warn(b, kind, dur, o);
+  const warn = (b, kind, dur, o = {}) => { const h = G.tells.warn(b, kind, dur, o); if (o.el != null) b.charge = h; return h; };   // an elemental charge can backfire
+  const ELC = ['#ff8a3a', '#9fdcff', '#9be36b', '#ffe98a'];
   const reaim = (b, ...lane) => { if (b.tele && b.tele.decal) { b.tele.decal.kill = true; const d = G.tele.lane(...lane); b.tele.decal = d; b.tele.m = d.m; } };
   function orb(x, y, z, a, sp, col, dmg = 12, r = 0, o = {}) { const q = G.enemies.makeOrb(x, y, z, Math.sin(a) * sp, Math.cos(a) * sp, col, { dmg: Math.round(dmg * BK), r, life: 5, ...o }); q.src = B; return q; }
   function radial(b, n, off, sp, col, dmg, y, o) { for (let k = 0; k < n; k++) orb(b.x, y ?? b.y + 1.2, b.z, (k + off) / n * Math.PI * 2 + b.sa, sp, col, dmg, 0, o); sfx('twang', 0.2); }
