@@ -312,6 +312,14 @@ export function createEnemies(G) {
     G.num(e.x, e.y + e.ty + e.h + 0.6, e.z, 'BROKEN', true, '#ffd36b'); G.hitstop(0.08); G.shake(0.3); G.slowmo && G.slowmo(0.3, 0.4); sfx('clink');
     particles.burst(e.x, e.y + e.ty + e.h * 0.6, e.z, 18, ['#ffd36b', '#fff4d0', '#c8a040'], { s1: 6, up: 2, size: 0.08, l1: 0.6 });
   }
+  // Pack rules (souls-style): at most MAX_ATK melee and MAX_ATK ranged foes attack at once; the rest wait their turn,
+  // circling at a distance (SPACE m) and facing you. They read you: drinking a flask is an opening they rush,
+  // and a player who turtles behind the guard gets more guard-breakers (slams and sweeps).
+  const MAX_ATK = 2;
+  const ATK = new Set(['windup', 'spinw', 'curl', 'cast', 'throw', 'swell', 'rise', 'charge', 'lunge', 'dive', 'roll', 'spin', 'beam', 'spit']);
+  const RANGED = new Set(['mite', 'wisp', 'cinder', 'mirror', 'mud', 'moth']);
+  const SPACE = { ashling: 3.6, shell: 4.4, bristle: 8, hog: 7 };
+  let wasDrinking = false;
   const COMMIT = new Set(['lunge', 'windup', 'charge', 'dive', 'roll', 'curl', 'swell', 'blink', 'spin', 'flip', 'rear', 'crash', 'iceball', 'bowl', 'under', 'rise', 'sink', 'trapped', 'spit', 'beam']);
   function hit(e, dmg, dx, dz, knock, meta) {
     if (e.dead) return;
@@ -432,11 +440,11 @@ export function createEnemies(G) {
     ashling(e, c) {
       const { dt, dist, toP, aggro } = c, M = e.M;
       if (e.st === 'idle' || e.st === 'chase') {
-        if (aggro) { e.st = 'chase'; turn(e, toP, 8, dt); if (dist > 2.3) { c.mvx += Math.sin(e.yaw) * 2.8; c.mvz += Math.cos(e.yaw) * 2.8; } else if (e.cd <= 0) { e.st = 'windup'; e.ak = (e.n = (e.n || 0) + 1) > 1 && Math.random() < 0.3 ? 'slam' : 'strike'; e.t = e.t0 = e.ak === 'slam' ? rnd(0.85, 1.15) : 0.55; e.dir = toP; e.yaw = toP; e.tele = warn(e, e.ak, e.t, { decal: ['add', e.x, e.y, e.z, e.dir, e.ak === 'slam' ? 2.4 : 3.2, e.ak === 'slam' ? 2.2 : 1.3, e.t] }); sfx('draw'); } }
+        if (aggro) { e.st = 'chase'; turn(e, toP, 8, dt); if (dist > 2.3) { c.mvx += Math.sin(e.yaw) * 2.8; c.mvz += Math.cos(e.yaw) * 2.8; } else if (e.cd <= 0) { e.st = 'windup'; e.ak = (e.n = (e.n || 0) + 1) > 1 && Math.random() < (c.P.guarding ? 0.65 : 0.3) ? 'slam' : 'strike'; e.t = e.t0 = e.ak === 'slam' ? rnd(0.85, 1.15) : 0.55; e.dir = toP; e.yaw = toP; e.tele = warn(e, e.ak, e.t, { decal: ['add', e.x, e.y, e.z, e.dir, e.ak === 'slam' ? 2.4 : 3.2, e.ak === 'slam' ? 2.2 : 1.3, e.t] }); sfx('draw'); } }
         else { e.st = 'idle'; goHome(e, c); }
       } else if (e.st === 'windup') { if (e.tele) e.tele.m.position.set(e.x, e.y + 0.06, e.z); if (e.t <= 0) { e.st = 'lunge'; e.t = e.ak === 'slam' ? 0.16 : 0.2; e.hitDone = false; e.thud = false; e.tele = null; sfx('whoosh'); } }
       else if (e.st === 'lunge') {
-        const ls = e.ak === 'slam' ? 5 : 10; c.mvx += Math.sin(e.dir) * ls; c.mvz += Math.cos(e.dir) * ls;
+        const ls = (e.ak === 'slam' ? 5 : 10) * (dist < 1.1 ? 0.1 : 1); c.mvx += Math.sin(e.dir) * ls; c.mvz += Math.cos(e.dir) * ls;   // stops at you, not through you
         if (!e.hitDone && dist < (e.ak === 'slam' ? 2.1 : 1.5) && Math.abs(angDiff(toP, e.dir)) < (e.ak === 'slam' ? 1.3 : 1.1)) { e.hitDone = !!G.hurtPlayer(e.ak === 'slam' ? 26 : 20, e.x, e.z, A(e, e.ak, 0)); }
         if (e.ak === 'slam' && !e.thud) { e.thud = true; const ix = e.x + Math.sin(e.dir) * 1.2, iz = e.z + Math.cos(e.dir) * 1.2; particles.puff(ix, world.heightAt(ix, iz), iz, 10, '#8a8478', { s: 1.8 }); G.shake(0.2); sfx('thunk'); }
         if (e.t <= 0) { e.st = 'recover'; e.t = e.ak === 'slam' ? 1.1 : 0.75; e.cd = 1.2 + Math.random() * 0.6; }
@@ -665,6 +673,9 @@ export function createEnemies(G) {
   /* ---------------- per frame ---------------- */
   function update(dt, P, passive) {
     curP = P;
+    let busyM = 0, busyR = 0; for (const e of list) if (!e.dead && ATK.has(e.st)) { if (RANGED.has(e.type)) busyR++; else busyM++; }
+    const drinking = P.drinkT > 0; if (drinking && !wasDrinking) for (const e of list) if (!e.dead && Math.hypot(P.x - e.x, P.z - e.z) < 10) e.cd = Math.min(e.cd, Math.random() * 0.25);   // an opening: rush it
+    wasDrinking = drinking;
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i], M = e.M;
       drawBal(e);
@@ -685,7 +696,18 @@ export function createEnemies(G) {
         e.wasBroken = true;
       } else {
         if (e.wasBroken) { e.wasBroken = false; e.st = 'stagger'; e.t = 0.3; M.body.rotation.z = 0; }
+        const ranged = RANGED.has(e.type), attacking = ATK.has(e.st);
+        e.mayAtk = attacking || (ranged ? busyR : busyM) < MAX_ATK;   // an attack token
+        if (!e.mayAtk && e.cd < 0.25) e.cd = 0.25 + Math.random() * 0.35;
         AI[e.type](e, c);
+        if (!attacking && ATK.has(e.st)) { if (ranged) busyR++; else busyM++; }
+        // waiting for a turn (or for its cooldown): circle at a distance instead of crowding in
+        const R0 = SPACE[e.type];
+        if (R0 && (!e.mayAtk || e.cd > 0.5) && (e.st === 'chase' || e.st === 'recover') && aggro && dist < R0 + 2.5) {   // (and after its own attack: back off, then come in again)
+          if (!e.side || Math.random() < dt * 0.3) e.side = Math.random() < 0.5 ? -1 : 1;
+          const ux = -dx / (dist || 1), uz = -dz / (dist || 1), tx = -uz * e.side, tz = ux * e.side, push = Math.max(-1.5, Math.min(3, (R0 - dist) * 2)), tan = e.st === 'recover' ? 0 : 1.5;
+          c.mvx = tx * tan + ux * push * (e.st === 'recover' ? 0.3 : 1); c.mvz = tz * tan + uz * push * (e.st === 'recover' ? 0.3 : 1); turn(e, toP, 8, dt);
+        }
       }
       if (e.dead) continue;
       if (!c.moved) { const k = act ? mm : 0; move(e, e.x + (e.vx + c.mvx * k) * dt, e.z + (e.vz + c.mvz * k) * dt); }
