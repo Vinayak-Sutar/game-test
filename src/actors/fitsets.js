@@ -1,6 +1,6 @@
 // Fitted armour sets, built around the measured body (fitarmour.js).
 //
-// Four original sets. Avowed, Elden Ring and God of War were references for quality and feel only (strong silhouettes,
+// Eight original sets, light to heavy (see the light and medium section for Drifter, Duelist, Outrider and Brigand). Avowed, Elden Ring and God of War were references for quality and feel only (strong silhouettes,
 // layered build-up, material contrast, restrained trim, wear):
 //  · Bastion: heavy knight plate. Sallet with a bevor, a big left pauldron with a raised neck guard, a fluted
 //    breastplate over a gambeson and mail, a half-cape over the left shoulder, a cloth tabard.
@@ -339,7 +339,7 @@ function magisterLegs(c) {
   const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K);
   c.shell(un(R.torso(K.hipY + 0.07, K.hipY - 0.3), R.leg(K.hipY + 0.2, L.ankle)), 0.007, m.cloth2, { uvK: 1.6 });   // trousers
   c.shell(R.leg(L.knee - 0.06, L.ankle - 0.3), 0.013, m.leather, { ramp: 0.006 });                        // tall boots
-  for (const sd of SIDES) sabaton(c, sd, { metal: 'leather', edge: 'leather' });
+  shoes(c);
   for (const sd of SIDES) {
     const sh = side(c, 'shin', sd), cf = [at(F.shin, -0.05), at(F.shin, -0.1)], o = { clear: u => 0.02 + 0.012 * (1 - u), th: 0.006, sup: 2 };
     c.mesh(sweep(cf, o), m.leather, sh); c.mesh(rim(cf[0], { ...o, u: 0 }, 0.006), m.leather, sh);   // folded cuff
@@ -415,7 +415,7 @@ function pathfinderLegs(c) {
   const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K);
   c.shell(un(R.torso(K.hipY + 0.07, K.hipY - 0.3), R.leg(K.hipY + 0.2, L.ankle)), 0.007, m.cloth2, { uvK: 1.6 });   // trousers
   c.shell(R.leg(L.ankle + 0.1, L.ankle - 0.3), 0.012, m.leather, { ramp: 0.006 });                        // boots
-  for (const sd of SIDES) sabaton(c, sd, { metal: 'leather', edge: 'cloth2' });
+  shoes(c, 'cloth2');
   for (const sd of SIDES) {
     const sh = side(c, 'shin', sd), th = side(c, 'thigh', sd);
     // shin wraps from the boot to under the knee, crossed bindings over them
@@ -505,33 +505,271 @@ function revenantHelm(c) {
   }
 }
 
+/* ===================================================================================== light and medium sets */
+
+// a flat strap through points over the body (sashes, baldrics): width w, thickness th, its face turned away from the
+// body's axis (x = 0, z = cz)
+function ribbon(pts, w, th = 0.004, cz = 0) {
+  const n = pts.length, P = [], idx = [];
+  const frame = i => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], t = b.clone().sub(a).normalize(), o = new THREE.Vector3(pts[i].x, 0, pts[i].z - cz).normalize(); return { o, s: t.clone().cross(o).normalize().multiplyScalar(w / 2) }; };
+  for (let i = 0; i < n; i++) { const { o, s: sv } = frame(i); for (const [k, l] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const p = pts[i].clone().addScaledVector(sv, k).addScaledVector(o, l * th); P.push(p.x, p.y, p.z); } }
+  for (let i = 0; i < n - 1; i++) for (let q = 0; q < 4; q++) { const a = i * 4 + q, b = i * 4 + (q + 1) % 4; idx.push(a, a + 4, b, b, a + 4, b + 4); }
+  // wind the faces outward: check the top face of the first quad against the outward direction
+  const v = k => new THREE.Vector3(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]), A = v(2), B = v(6), C = v(3), nrm = B.clone().sub(A).cross(C.clone().sub(A));
+  if (nrm.dot(frame(0).o) < 0) for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(P.filter((_, k) => k % 3 !== 2).map(v => v * 4), 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// the two edges of a front opening that is w(y) wide (body-space y), as points `cl` off the body (torso space)
+function openingEdges(F, y0, y1, w, cl, n = 9) {
+  const K = F.K, sec = span(F.torso, y0, y1, n, 1), o = { clear: cl, th: 0, sup: 2 };
+  return SIDES.map(sd => sec.map((q, i) => surf(sec, o, i / (n - 1), sd * Math.asin(Math.min(0.9, w(q.y + K.hipY) / Math.max(0.08, q.zf))), 0)));
+}
+const openFront = (top, bot, w) => (p, x, y, z) => (p === 'torso' ? Math.min(band(y, top, bot), z <= 0 ? 1 : Math.abs(x) - w(y)) : -1);
+// a short band round a limb: sweep plus rolled edges
+function cuff(c, g, sl, y0, y1, cl, th, mat, edge = mat, r = 0.004) { const S = span(sl, y0, y1, 3, 1), o = { clear: cl, th, sup: 2 }; c.mesh(sweep(S, o), mat, g); for (const u of [0, 1]) c.mesh(rim(S[u ? 2 : 0], { ...o, u }, r), edge, g); return { S, o }; }
+// a belt round the waist with a buckle at angle a
+function belt(c, F, y0, y1, cl, a = 0, mat) { const hp = c.at('hips'), B = span(F.torso, y0, y1, 3, 0), o = { clear: cl, th: 0.007, sup: 2.2 }; c.mesh(sweep(B, o), mat || c.m.leather, hp);
+  const p = surf(B, o, 0.5, a, 0.001); c.mesh(new THREE.TorusGeometry(0.016, 0.0035, 6, 4).rotateZ(PI / 4).rotateY(a), c.m.trim, hp, p.x, p.y, p.z); return { hp, B, o }; }
+// leather shoes (light boots)
+const shoes = (c, edge = 'leatherS') => { for (const sd of SIDES) sabaton(c, sd, { metal: 'leatherS', edge }); };   // no rim light: it washes out their flat tops
+
+/* ---------------------------------------------------------------- DRIFTER (light): a linen shirt and a leather vest */
+function drifterBody(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K), t = c.at('torso');
+  // linen shirt, the collar open, the sleeves rolled to just under the elbow
+  const shirtR = (p, x, y, z) => p === 'torso' ? Math.min(band(y, L.neck - 0.008, K.hipY - 0.02), z <= 0 || y < L.neck - 0.1 ? 1 : Math.abs(x) - 0.026) : p === 'armUp' || p === 'armLo' ? band(y, K.shY + 0.3, L.elbow - 0.06) : -1;
+  c.shell(shirtR, 0.0045, m.linen, { uvK: 1.6 });
+  for (const sd of SIDES) cuff(c, side(c, 'armLo', sd), F.armLo, -0.035, -0.07, 0.012, 0.009, m.linen, m.linen, 0.0055);
+  const Cn = span(F.neck, 0.565, 0.6, 3, 1), co = { clear: u => 0.006 + 0.012 * u, th: 0.004, sup: 2, arc: 2 * PI - 1.2, dir: PI };
+  c.mesh(sweep(Cn, co), m.linen, t); c.mesh(rim(Cn[2], { ...co, u: 1 }, 0.004), m.linen, t);
+  // leather vest: no sleeves, open down the front to a point at the belt
+  const w = y => 0.016 + Math.max(0, y - (K.hipY + 0.26)) * 0.3;
+  c.shell(openFront(L.neck - 0.035, K.hipY - 0.07, w), 0.01, m.leather, { ramp: 0.006, uvK: 1.4 });
+  const ed = openingEdges(F, -0.04, L.neck - 0.045 - K.hipY, w, 0.015);
+  for (const e of ed) c.mesh(tube(e, 0.0042), m.cloth2, t);
+  for (let k = 0; k < 4; k++) { const p = ed[0][2 + k]; dot(c, t, p.clone().add(new THREE.Vector3(0.012, 0, 0.002)), 0.0055, m.trim); }
+  const { hp, B, o } = belt(c, F, 0.035, 0.065, 0.024, 0.0);
+  { const a = -1.2, p = surf(B, o, 0.2, a, 0.018); c.mesh(facing(0.06, 0.07, 0.035, p.clone().add(new THREE.Vector3(0, -0.03, 0)), a), m.leather, hp); }
+}
+function drifterArms(c) {
+  const F = c.fit; if (!F) return; const m = c.m;
+  for (const sd of SIDES) {   // a short laced bracer on the bow arm, a wristband on the other
+    const lo = side(c, 'armLo', sd);
+    if (sd > 0) { const { S, o } = cuff(c, lo, F.armLo, -0.12, -0.25, 0.01, 0.008, m.leather); for (let k = 0; k < 3; k++) c.mesh(tube([surf(S, o, 0.2 + k * 0.3, -PI / 2 + 0.5, 0.002), surf(S, o, 0.3 + k * 0.3, -PI / 2, 0.004), surf(S, o, 0.2 + k * 0.3, -PI / 2 - 0.5, 0.002)], 0.0022), m.cloth2, lo); }
+    else cuff(c, lo, F.armLo, -0.205, -0.25, 0.009, 0.007, m.leather);
+  }
+}
+function drifterLegs(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K);
+  c.shell(un(R.torso(K.hipY + 0.07, K.hipY - 0.3), R.leg(K.hipY + 0.2, L.ankle)), 0.008, m.cloth2, { uvK: 1.6 });   // trousers
+  c.shell(R.leg(L.ankle + 0.17, L.ankle - 0.3), 0.011, m.leather, { ramp: 0.006 });                                     // low boots
+  for (const sd of SIDES) cuff(c, side(c, 'shin', sd), F.shin, -0.255, -0.285, u => 0.015 - 0.003 * u, 0.006, m.leather, m.leather, 0.004);
+  shoes(c);
+}
+function drifterHead(c) {   // a cloth band round the brow, knotted at the back, the ends loose
+  const F = c.fit; if (!F) return; const m = c.m, h = c.at('head'), ey = F.HM.C.y, S = span(HS(F), ey + 0.052, ey + 0.074, 3, 0), o = { clear: 0.024, th: 0.004, sup: 2 };
+  c.mesh(sweep(S, o), m.cloth, h); for (const u of [0, 1]) c.mesh(rim(S[u ? 2 : 0], { ...o, u }, 0.003), m.cloth, h);
+  const k = surf(S, o, 0.5, PI, 0.006); c.mesh(new THREE.SphereGeometry(0.014, 8, 6).scale(1.3, 0.9, 0.8), m.cloth, h, k.x, k.y, k.z);
+  c.cloth('head', { top: [[k.x - 0.014, k.y - 0.004, k.z - 0.004], [k.x + 0.002, k.y - 0.006, k.z - 0.006]], rows: 5, len: 0.18, pad: 0.03, mat: m.cloth, drop: [-0.2, -1, -0.5] });
+  c.cloth('head', { top: [[k.x + 0.002, k.y - 0.006, k.z - 0.006], [k.x + 0.016, k.y - 0.004, k.z - 0.004]], rows: 5, len: 0.14, pad: 0.03, mat: m.cloth, drop: [0.25, -1, -0.5] });
+}
+
+/* ---------------------------------------------------------------- DUELIST (light): a fitted doublet, gloves, tall boots, a hat */
+function duelistBody(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K), t = c.at('torso'), hp = c.at('hips');
+  c.shell(un(R.torso(L.neck - 0.012, K.hipY + 0.01), R.arm(K.shY + 0.3, L.wrist + 0.02)), 0.008, m.cloth, { uvK: 1.4 });
+  // a placket down the front with a row of small buttons
+  const P = span(F.torso, 0.03, 0.53, 10, 1), po = { clear: 0.008, th: 0.003, sup: 2, arc: 0.16, dir: 0 }; c.mesh(sweep(P, po), m.cloth2, t);
+  for (let k = 0; k < 9; k++) dot(c, t, surf(P, po, 0.06 + k * 0.11, 0, 0.002), 0.0048, m.trim);
+  // short standing collar
+  const Cn = span(F.neck, 0.56, 0.615, 3, 1), co = { clear: u => 0.01 + 0.005 * u, th: 0.004, sup: 2, arc: 2 * PI - 0.32, dir: PI };
+  c.mesh(sweep(Cn, co), m.cloth, t); c.mesh(rim(Cn[2], { ...co, u: 1 }, 0.003), m.cloth2, t);
+  // a short flared skirt from the waist, split at the front
+  const Bq = span(F.torso, 0.03, -0.065, 4, 0), bo = { clear: u => 0.012 + 0.035 * u * u, th: 0.004, sup: 2, arc: 2 * PI - 0.32, dir: PI }; c.mesh(sweep(Bq, bo), m.cloth, hp); c.mesh(rim(Bq[3], { ...bo, u: 1 }, 0.003), m.cloth2, hp);
+  // a sash from the right shoulder across to the left hip, knotted there
+  const S = span(F.torso, -0.02, 0.5, 10, 2), so = { clear: 0.013, th: 0, sup: 2 };
+  const fr = [[0.98, -0.5], [0.8, -0.3], [0.56, -0.02], [0.32, 0.3], [0.14, 0.62], [0.08, 0.9]].map(([u, a]) => surf(S, so, u, a, 0.001));
+  const bk = [[0.98, -0.5], [0.86, -PI + 0.55], [0.6, -PI + 0.15], [0.35, PI - 0.35], [0.16, PI - 0.85], [0.08, 1.3]].map(([u, a]) => surf(S, so, u, a, 0.001));
+  c.mesh(ribbon(fr, 0.05, 0.004, (S[5].zf + S[5].zb) / 2), m.cloth2, t); c.mesh(ribbon(bk, 0.05, 0.004, (S[5].zf + S[5].zb) / 2), m.cloth2, t);
+  const kn = waistPt(F, 0.0, 1.05, 0.03); c.mesh(new THREE.SphereGeometry(0.022, 8, 6).scale(1, 1.2, 0.7), m.cloth2, hp, kn.x, kn.y, kn.z);
+  c.cloth('hips', { top: [[kn.x - 0.012, kn.y - 0.015, kn.z + 0.01], [kn.x + 0.02, kn.y - 0.015, kn.z]], rows: 6, len: 0.3, pad: 0.035, mat: m.cloth2, drop: [0.25, -1, 0.15] });
+  belt(c, F, 0.025, 0.05, 0.02, 0.0);
+}
+function duelistArms(c) {
+  const F = c.fit; if (!F) return; const m = c.m;
+  c.shell(R.hand(), 0.004, m.leather);
+  for (const sd of SIDES) {   // gloves with wide flaring cuffs
+    const lo = side(c, 'armLo', sd), S = span(F.armLo, -0.175, -0.26, 4, 1), o = { clear: u => 0.036 - 0.026 * u, th: 0.004, sup: 2 };
+    c.mesh(sweep(S, o), m.leather, lo); c.mesh(rim(S[0], { ...o, u: 0 }, 0.003), m.trim, lo);
+  }
+}
+function duelistLegs(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K);
+  c.shell(un(R.torso(K.hipY + 0.07, K.hipY - 0.3), R.leg(K.hipY + 0.2, L.ankle)), 0.007, m.cloth2, { uvK: 1.6 });
+  c.shell(R.leg(L.knee - 0.02, L.ankle - 0.3), 0.01, m.leather, { ramp: 0.006 });   // tall boots
+  for (const sd of SIDES) cuff(c, side(c, 'shin', sd), F.shin, -0.0, -0.06, u => 0.032 - 0.016 * u, 0.006, m.leather, m.leather, 0.005);
+  shoes(c);
+}
+function duelistHat(c) {   // a low crown with a band and a wide brim, turned up on the left
+  const F = c.fit; if (!F) return; const m = c.m, h = c.at('head'), HM = F.HM, ey = HM.C.y;
+  const yb = ey + 0.06, b = at(HS(F), yb), cz = (b.zf + b.zb) / 2, rx = b.rx + 0.016, rz = (b.zf - b.zb) / 2 + 0.016, top = HM.C.y + HM.RY + 0.045;
+  const crown = [0, 0.3, 0.6, 0.85, 1].map((k, i) => ring(yb + (top - yb) * k, 0, cz - 0.005 * k, rx * [1, 0.99, 0.95, 0.86, 0.5][i], rz * [1, 0.99, 0.95, 0.86, 0.5][i]));
+  crown.push(ring(top + 0.006, 0, cz - 0.005, 0.001, 0.001));
+  c.mesh(sweep(crown, { clear: 0, th: 0.005, sup: 2.2, seg: 36 }), m.cloth2, h);
+  c.mesh(sweep([crown[0], ring(yb + 0.022, 0, cz, rx * 1.0, rz * 1.0)], { clear: 0.002, th: 0.003, sup: 2.2, seg: 36 }), m.cloth, h);   // band
+  const N = 48, P = [], idx = [];
+  for (let i = 0; i <= N; i++) { const a = i / N * 2 * PI, sa = Math.sin(a), ca = Math.cos(a), up = 0.05 * Math.pow(Math.max(0, sa), 3), wB = 0.085 + 0.01 * ca;
+    for (const [r2, th] of [[0, 0], [1, 0], [1, 0.006], [0, 0.006]]) { const ex = (rx + r2 * wB) * sa, ez = cz + (rz + r2 * wB) * ca; P.push(ex, yb + th + up * r2 * r2 - 0.012 * r2 * (1 - Math.max(0, sa)), ez); } }
+  for (let i = 0; i < N; i++) for (let q = 0; q < 4; q++) { const a = i * 4 + q, b2 = i * 4 + (q + 1) % 4; idx.push(a, b2, a + 4, b2, b2 + 4, a + 4); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(P.filter((_, k) => k % 3 !== 1).map(v => v * 4), 2)); g.setIndex(idx); g.computeVertexNormals(); c.mesh(g, m.cloth2S || m.cloth2, h);
+}
+
+/* ---------------------------------------------------------------- BRIGANDINE (medium): a riveted vest over a mail shirt */
+function brigandineBody(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K), t = c.at('torso');
+  c.shell(un(R.torso(L.neck - 0.02, K.hipY + 0.0), R.arm(K.shY + 0.3, L.elbow + 0.04)), 0.007, m.mail, { uvK: 1 });
+  { const hp = c.at('hips'), Sk = span(F.torso, 0.05, -0.15, 5, 0); for (const sd of SIDES) c.mesh(sweep(Sk, { clear: u => 0.02 + 0.07 * u * u, th: 0.004, sup: 2.1, arc: PI - 0.22, dir: sd * PI / 2 }), m.mail, hp); }
+  c.shell(R.torso(L.neck - 0.05, K.hipY + 0.02), 0.018, m.cloth, { ramp: 0.008, uvK: 1.2 });   // the cloth-covered plates
+  // rivets in staggered rows, front and back
+  const S = span(F.torso, -0.02, 0.48, 8, 1), so = { clear: 0.02, th: 0, sup: 2.2 };
+  for (let r = 0; r < 8; r++) for (let k = -6; k <= 6; k++) { const a = k * 0.19 + (r % 2 ? 0.095 : 0); if (Math.abs(a) > 1.2) continue; dot(c, t, surf(S, so, 0.06 + r * 0.125, a, 0), 0.0042, m.trim); dot(c, t, surf(S, so, 0.06 + r * 0.125, PI + a, 0), 0.0042, m.trim); }
+  // side buckles and straps
+  for (const sd of SIDES) for (const u of [0.35, 0.68]) { const a = sd * PI / 2, p = surf(S, so, u, a, 0.002); c.mesh(facing(0.016, 0.022, 0.006, p, a), m.leather, t); c.mesh(new THREE.TorusGeometry(0.009, 0.0025, 5, 4).rotateZ(PI / 4).rotateY(a), m.trim, t, p.x + Math.sin(a) * 0.004, p.y, p.z); }
+  // one small plate on the left shoulder
+  pauldron(c, 1, { metal: 'iron', size: 0.85, lames: 2, flare: 0.02 });
+  belt(c, F, 0.04, 0.075, 0.03, 0.2);
+}
+function brigandineArms(c) {
+  const F = c.fit; if (!F) return; const m = c.m;
+  c.shell(R.hand(), 0.0045, m.leather);
+  for (const sd of SIDES) {   // leather vambraces with steel splints, a small elbow cup
+    const lo = side(c, 'armLo', sd), { S, o } = cuff(c, lo, F.armLo, -0.07, -0.24, 0.012, 0.007, m.leather);
+    for (const a of [PI / 2 - 0.42, PI / 2, PI / 2 + 0.42]) { const sp = span(F.armLo, -0.08, -0.225, 5, 1); c.mesh(sweep(sp, { clear: 0.019, th: 0.004, sup: 2, arc: 0.2, dir: a }), m.iron, lo); }
+    const A = at(F.armLo, 0), cz = (A.zf + A.zb) / 2 - 0.006, r = Math.max(A.rx, (A.zf - A.zb) / 2);
+    plate(c, lo, [0.04, 0.012, -0.015, -0.035].map((y, i) => ring(y, 0, cz, r * [0.75, 1.02, 1.05, 0.9][i] + 0.012, r * [0.78, 1.05, 1.08, 0.9][i] + 0.012)), { clear: 0.004, th: 0.005, arc: 2.6, dir: PI }, m.iron, m.edge, [0, 3], 0.0035);
+  }
+}
+function brigandineLegs(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K);
+  c.shell(un(R.torso(K.hipY + 0.07, K.hipY - 0.3), R.leg(K.hipY + 0.2, L.ankle)), 0.01, m.quilt, { uvK: 1.4 });   // padded trousers
+  c.shell(R.leg(L.ankle + 0.14, L.ankle - 0.3), 0.012, m.leather, { ramp: 0.006 });
+  for (const sd of SIDES) {
+    const sh = side(c, 'shin', sd), S = span(F.shin, -0.08, -0.3, 6, 1), o = { clear: 0.016, th: 0.008, sup: 2, arc: 2.6, dir: 0 };   // leather greave over the shin
+    plate(c, sh, S, o, m.leather, m.leather, [0, 1], 0.004);
+    for (const u of [0.2, 0.8]) c.mesh(rim(S[Math.round(u * 5)], { clear: 0.014, th: 0.006, sup: 2 }, 0.003), m.leather, sh);
+    poleyn(c, sd, { metal: 'iron', fan: false });
+  }
+  shoes(c);
+}
+function brigandineHelm(c) {   // an open helm with a nose guard and mail hanging round the neck
+  const F = c.fit; if (!F) return; const m = c.m, h = c.at('head'), HM = F.HM, ey = HM.C.y, CL = 0.02;
+  const { base, dome } = helmSecs(F, ey + 0.04, ey + 0.05, CL, 2);
+  const skull = [base[0], ...dome], so = { clear: CL, th: 0.007, sup: 2.1, seg: 40, fx: (p, u) => { p.y += 0.03 * u * u * u; } };
+  plate(c, h, skull, so, m.iron, m.edge, [0], 0.006);
+  c.mesh(tube([[0, ey + 0.045, skull[0].zf + CL + 0.006], [0, HM.C.y + HM.RY + CL + 0.035, (skull[0].zf + skull[0].zb) / 2 - 0.01], [0, ey + 0.05, skull[0].zb - CL - 0.004]], 0.0055), m.edge, h);   // crest band
+  const nz = at(HS(F), HM.C.y + HM.noseY).zf + 0.012, tz = skull[0].zf + CL + 0.004;
+  c.mesh(taper([[0, ey + 0.05, tz], [0, ey + 0.0, (tz + nz) / 2 + 0.006], [0, HM.C.y + HM.noseY + 0.01, nz]], 0.011, 0.007, 8, 6).scale(1, 1, 0.5), m.iron, h);   // nasal
+  // aventail: mail from the helm's rim down round the sides and back onto the shoulders
+  const Av = span(HS(F), -0.11, ey + 0.04, 7, 1), ao = { clear: u => CL + 0.004 + 0.04 * (1 - u) * (1 - u), th: 0.005, sup: 2, arc: 2 * PI - 1.75, dir: PI };
+  c.mesh(sweep(Av, ao), m.mail, h);
+}
+
+/* ---------------------------------------------------------------- OUTRIDER (medium): a long padded gambeson with a mail collar */
+function outriderBody(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K), t = c.at('torso');
+  c.shell(un(R.torso(L.neck - 0.015, K.hipY - 0.1), R.arm(K.shY + 0.3, L.wrist + 0.03)), 0.017, m.quilt, { ramp: 0.008, uvK: 1.2 });
+  // the closure: a strip down the front, off to one side, with toggles
+  const P = span(F.torso, 0.0, 0.53, 10, 1), po = { clear: 0.017, th: 0.003, sup: 2, arc: 0.12, dir: 0.32 }; c.mesh(sweep(P, po), m.cloth2, t);
+  for (let k = 0; k < 6; k++) { const p = surf(P, po, 0.08 + k * 0.17, 0.32, 0.004); c.mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.026, 6).rotateZ(PI / 2).rotateY(0.32), m.wood, t, p.x, p.y, p.z); }
+  // quilted skirt in four panels to mid-thigh
+  for (const [a0, a1] of [[0.1, 1.35], [-1.35, -0.1], [PI - 1.3, PI - 0.05], [PI + 0.05, PI + 1.3]]) waistStrip(c, F, a0, a1, 3, { y: -0.04, cl: 0.03, len: 0.27, rows: 5, mat: m.quilt, drag: 0.93, out: 0.22 });
+  // a short mail collar over the shoulders
+  const nk = at(F.neck, 0.6), nr = (nk.zf - nk.zb) / 2, ncz = (nk.zf + nk.zb) / 2, tz = at(F.torso, 0.44), tr = (tz.zf - tz.zb) / 2, tcz = (tz.zf + tz.zb) / 2, sh = F.shX ?? 0.2;
+  const ms = [[0.625, nk.rx + 0.025, nr + 0.025, ncz], [0.585, 0.14, tr * 0.8 + 0.03, (ncz + tcz) / 2], [0.53, sh + 0.05, tr + 0.045, tcz], [0.48, sh + 0.065, tr + 0.055, tcz]].map(([y, rx, rz, cz]) => ring(y, 0, cz, rx, rz));
+  const mo = { clear: 0, th: 0.006, sup: 2.4, arc: 2 * PI, seg: 44 }; c.mesh(sweep(ms, mo), m.mail, t); c.mesh(rim(ms[3], { ...mo, u: 1 }, 0.004), m.leather, t);
+  // baldric from the left shoulder to the right hip, a belt with a pouch
+  const S = span(F.torso, -0.02, 0.5, 10, 2), so = { clear: 0.022, th: 0, sup: 2 }, cz = (S[5].zf + S[5].zb) / 2;
+  c.mesh(ribbon([[0.98, 0.5], [0.78, 0.25], [0.55, -0.05], [0.3, -0.4], [0.12, -0.75]].map(([u, a]) => surf(S, so, u, a, 0)), 0.032, 0.005, cz), m.leather, t);
+  c.mesh(ribbon([[0.98, 0.5], [0.85, PI - 0.55], [0.6, PI - 0.1], [0.35, -PI + 0.35], [0.12, -PI + 0.8]].map(([u, a]) => surf(S, so, u, a, 0)), 0.032, 0.005, cz), m.leather, t);
+  const { hp, B, o } = belt(c, F, 0.04, 0.075, 0.03, -0.25);
+  { const a = 1.3, p = surf(B, o, 0.2, a, 0.02); c.mesh(facing(0.07, 0.075, 0.04, p.clone().add(new THREE.Vector3(0, -0.035, 0)), a), m.leather, hp); }
+}
+function outriderArms(c) {
+  const F = c.fit; if (!F) return; const m = c.m;
+  c.shell(R.hand(), 0.0045, m.leather);
+  for (const sd of SIDES) {
+    const lo = side(c, 'armLo', sd), { S, o } = cuff(c, lo, F.armLo, -0.09, -0.245, 0.02, 0.008, m.leather);
+    for (const u of [0.25, 0.75]) { const p = surf(S, o, u, PI / 2, 0.002); c.mesh(facing(0.018, 0.012, 0.006, p, PI / 2), m.trim, lo); }
+    const A = at(F.armLo, 0), cz = (A.zf + A.zb) / 2 - 0.006, r = Math.max(A.rx, (A.zf - A.zb) / 2) + 0.016;   // leather elbow pad
+    c.mesh(sweep([0.035, 0.0, -0.035].map((y, i) => ring(y, 0, cz, r * [0.85, 1.05, 0.85][i] + 0.008, r * [0.85, 1.08, 0.88][i] + 0.008)), { clear: 0.004, th: 0.007, arc: 2.2, dir: PI }), m.leather, lo);
+  }
+}
+function outriderLegs(c) {
+  const F = c.fit; if (!F) return; const m = c.m, K = F.K, L = LM(K);
+  c.shell(un(R.torso(K.hipY + 0.07, K.hipY - 0.3), R.leg(K.hipY + 0.2, L.ankle)), 0.008, m.cloth2, { uvK: 1.6 });
+  c.shell(R.leg(L.knee - 0.05, L.ankle - 0.3), 0.012, m.leather, { ramp: 0.006 });   // knee boots
+  for (const sd of SIDES) {
+    const sh = side(c, 'shin', sd);
+    for (const y of [-0.16, -0.3]) { const s2 = [at(F.shin, y), at(F.shin, y - 0.016)], so = { clear: 0.016, th: 0.004, sup: 2 }; c.mesh(sweep(s2, so), m.leather, sh); const p = surf(s2, so, 0.5, PI / 2, 0.002); c.mesh(new THREE.TorusGeometry(0.008, 0.0025, 5, 4).rotateZ(PI / 4).rotateY(PI / 2), m.trim, sh, p.x, p.y, p.z); }
+    const T = at(F.thigh, -F.K.thigh + 0.02), r = Math.max(T.rx, (T.zf - T.zb) / 2), cz = (T.zf + T.zb) / 2;
+    c.mesh(sweep([0.05, 0.0, -0.05].map((y, i) => ring(y, 0, cz, r * [0.85, 1.05, 0.85][i] + 0.014, r * [0.85, 1.08, 0.88][i] + 0.014)), { clear: 0.004, th: 0.009, arc: 2.2, dir: 0 }), m.leather, sh);
+  }
+  shoes(c);
+}
+function outriderCoif(c) {   // a mail hood, the face open, a leather band at the brow
+  const F = c.fit; if (!F) return; const m = c.m, ey = F.HM.C.y;
+  const { h } = hood(c, m.mail, { peak: 0.0, clear: 0.024 });
+  const S = span(HS(F), ey + 0.07, ey + 0.085, 2, 0); c.mesh(sweep(S, { clear: 0.03, th: 0.004, sup: 2, arc: 2 * PI - 1.9, dir: PI }), m.leather, h);
+}
+
 /* ===================================================================================== the variants */
 
 export const FIT_HEAD = {
-  bastion: { name: 'Bastion Sallet', covers: ['head', 'hair'], build: bastionHelm },
-  magister: { name: 'Magister Hood', covers: ['hair'], build: magisterHood },
-  pathfinder: { name: 'Pathfinder Hood', covers: ['hair'], build: pathfinderHood },
-  revenant: { name: 'Revenant Crown', covers: ['head', 'hair'], build: revenantHelm },
+  drifter: { name: 'Drifter Headband', weight: 'light', covers: [], build: drifterHead },
+  duelist: { name: 'Duelist Hat', weight: 'light', covers: ['hair'], build: duelistHat },
+  magister: { name: 'Magister Hood', weight: 'light', covers: ['hair'], build: magisterHood },
+  pathfinder: { name: 'Pathfinder Hood', weight: 'light', covers: ['hair'], build: pathfinderHood },
+  outrider: { name: 'Outrider Mail Coif', weight: 'medium', covers: ['hair'], build: outriderCoif },
+  brigandine: { name: 'Brigand Nasal Helm', weight: 'medium', covers: ['hair'], build: brigandineHelm },
+  bastion: { name: 'Bastion Sallet', weight: 'heavy', covers: ['head', 'hair'], build: bastionHelm },
+  revenant: { name: 'Revenant Crown', weight: 'heavy', covers: ['head', 'hair'], build: revenantHelm },
 };
 export const FIT_BODY = {
-  bastion: { name: 'Bastion Plate', covers: [], build: bastionBody },
-  magister: { name: 'Magister Coat', covers: [], build: magisterBody },
-  pathfinder: { name: 'Pathfinder Leathers', covers: [], build: pathfinderBody },
-  revenant: { name: 'Revenant Plate', cape: true, covers: [], build: c => revenantBody(c, false) },
-  embered: { name: 'Revenant Plate (Embered)', cape: true, covers: [], build: c => revenantBody(c, true) },
+  drifter: { name: 'Drifter Shirt & Vest', weight: 'light', covers: [], build: drifterBody },
+  duelist: { name: 'Duelist Doublet', weight: 'light', covers: [], build: duelistBody },
+  outrider: { name: 'Outrider Gambeson', weight: 'medium', covers: [], build: outriderBody },
+  brigandine: { name: 'Brigandine & Mail', weight: 'medium', covers: [], build: brigandineBody },
+  pathfinder: { name: 'Pathfinder Leathers', weight: 'medium', covers: [], build: pathfinderBody },
+  magister: { name: 'Magister Coat', weight: 'medium', covers: [], build: magisterBody },
+  bastion: { name: 'Bastion Plate', weight: 'heavy', covers: [], build: bastionBody },
+  revenant: { name: 'Revenant Plate', weight: 'heavy', cape: true, covers: [], build: c => revenantBody(c, false) },
+  embered: { name: 'Revenant Plate (Embered)', weight: 'heavy', cape: true, covers: [], build: c => revenantBody(c, true) },
 };
 export const FIT_ARMS = {
-  bastion: { name: 'Bastion Gauntlets', covers: [], build: bastionArms },
-  magister: { name: 'Magister Bracers', covers: [], build: magisterArms },
-  pathfinder: { name: 'Pathfinder Wraps', covers: [], build: pathfinderArms },
-  revenant: { name: 'Revenant Gauntlets', covers: [], build: revenantArms },
+  drifter: { name: 'Drifter Wristbands', weight: 'light', covers: [], build: drifterArms },
+  duelist: { name: 'Duelist Gloves', weight: 'light', covers: [], build: duelistArms },
+  outrider: { name: 'Outrider Bracers', weight: 'medium', covers: [], build: outriderArms },
+  brigandine: { name: 'Splinted Vambraces', weight: 'medium', covers: [], build: brigandineArms },
+  pathfinder: { name: 'Pathfinder Wraps', weight: 'medium', covers: [], build: pathfinderArms },
+  magister: { name: 'Magister Bracers', weight: 'medium', covers: [], build: magisterArms },
+  bastion: { name: 'Bastion Gauntlets', weight: 'heavy', covers: [], build: bastionArms },
+  revenant: { name: 'Revenant Gauntlets', weight: 'heavy', covers: [], build: revenantArms },
 };
 export const FIT_LEGS = {
-  bastion: { name: 'Bastion Greaves', covers: ['foot'], build: bastionLegs },
-  magister: { name: 'Magister Boots', covers: ['foot'], build: magisterLegs },
-  pathfinder: { name: 'Pathfinder Boots', covers: ['foot'], build: pathfinderLegs },
-  revenant: { name: 'Revenant Greaves', covers: ['foot'], build: revenantLegs },
+  drifter: { name: 'Drifter Boots', weight: 'light', covers: ['foot'], build: drifterLegs },
+  duelist: { name: 'Duelist Boots', weight: 'light', covers: ['foot'], build: duelistLegs },
+  outrider: { name: 'Outrider Boots', weight: 'medium', covers: ['foot'], build: outriderLegs },
+  brigandine: { name: 'Brigand Greaves', weight: 'medium', covers: ['foot'], build: brigandineLegs },
+  pathfinder: { name: 'Pathfinder Boots', weight: 'medium', covers: ['foot'], build: pathfinderLegs },
+  magister: { name: 'Magister Boots', weight: 'medium', covers: ['foot'], build: magisterLegs },
+  bastion: { name: 'Bastion Greaves', weight: 'heavy', covers: ['foot'], build: bastionLegs },
+  revenant: { name: 'Revenant Greaves', weight: 'heavy', covers: ['foot'], build: revenantLegs },
 };
+// whole sets for the Armoury's one-tap row (light → heavy)
+export const FIT_SETS = [
+  ['drifter', 'Drifter', 'light'], ['duelist', 'Duelist', 'light'], ['outrider', 'Outrider', 'medium'], ['brigandine', 'Brigand', 'medium'],
+  ['pathfinder', 'Pathfinder', 'medium'], ['magister', 'Magister', 'medium'], ['bastion', 'Bastion', 'heavy'], ['revenant', 'Revenant', 'heavy'],
+].map(([id, name, weight]) => ({ id, name, weight, look: { head: id, body: id, arms: id, legs: id } }));
 // saved characters from before these sets: old piece → the closest new one
 export const LEGACY = {
   head: { vanguard: 'bastion', sentinel: 'revenant', cowl: 'pathfinder', armet: 'bastion', garuda: 'bastion', ashhelm: 'revenant', warden: 'revenant', hood: 'pathfinder', kula: 'pathfinder' },

@@ -89,7 +89,8 @@ export function buildKnight() {
     mail: new THREE.MeshStandardMaterial({ color: '#3a3e46', metalness: 0.7, roughness: 0.62, flatShading: true, side: THREE.DoubleSide }),
     edge: new THREE.MeshStandardMaterial({ color: '#a4a8b0', metalness: 0.9, roughness: 0.3 }),            // rolled and worn plate edges: brighter, polished
     cloth2: new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.94, side: THREE.DoubleSide }),  // second cloth (linings, sashes, wraps)
-    quilt: new THREE.MeshStandardMaterial({ color: '#8a7a62', roughness: 0.95 }),                          // padded and stitched (gambeson, coats)
+    quilt: new THREE.MeshStandardMaterial({ color: '#8a7a62', roughness: 0.95 }),
+    linen: new THREE.MeshStandardMaterial({ color: '#c2b69c', roughness: 0.95, side: THREE.DoubleSide }),           // shirts                          // padded and stitched (gambeson, coats)
     rag: new THREE.MeshStandardMaterial({ color: '#5a1a20', roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5 }),   // torn cloth strips
     coat: new THREE.MeshStandardMaterial({ color: '#2d3a7c', roughness: 0.9, side: THREE.DoubleSide, emissive: '#ff8a3d', emissiveIntensity: 1.3 }),   // coat tails: hem band with glowing marks
     rune: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff8a3d', emissiveIntensity: 2.2 }),   // inlaid marks that glow with the attuned element
@@ -107,6 +108,7 @@ export function buildKnight() {
     mats.edge.normalMap = AT.metalN; mats.edge.normalScale = nS; mats.edge.roughnessMap = AT.metalR;
     AT.quiltN.repeat.set(5, 5); Object.assign(mats.quilt, { normalMap: AT.quiltN, normalScale: new THREE.Vector2(0.9, 0.9) });
     Object.assign(mats.cloth2, { normalMap: AT.clothN, normalScale: new THREE.Vector2(0.6, 0.6) });
+    Object.assign(mats.linen, { normalMap: AT.clothN, normalScale: new THREE.Vector2(0.45, 0.45) });
     Object.assign(mats.rag, { alphaMap: AT.tatter, normalMap: AT.clothN, normalScale: new THREE.Vector2(0.5, 0.5) });
     Object.assign(mats.coat, { map: AT.bandMap, emissiveMap: AT.glyphMap });
     // fur: shells cut away between strands (the strand map's value below the shell's height), roots darker
@@ -118,9 +120,9 @@ export function buildKnight() {
     for (const m of [mats.iron, mats.dark, mats.trim, mats.blade, mats.mail, mats.cloth, mats.leather, mats.edge, mats.quilt, mats.cloth2, mats.rag, mats.coat, mats.fur]) m.needsUpdate = true; }
   Object.assign(mats, bodyMats());   // skin, eyes, hair, underclothes (body.js)
   // cloth strips get their own copies without the rim light (a thin strip seen edge-on would glow all over)
-  for (const k of ['cloth', 'cloth2', 'leather']) { mats[k + 'S'] = mats[k].clone(); mats[k + 'S'].side = THREE.DoubleSide; }
+  for (const k of ['cloth', 'cloth2', 'leather', 'quilt']) { mats[k + 'S'] = mats[k].clone(); mats[k + 'S'].side = THREE.DoubleSide; }
   const all = Object.values(mats);
-  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade, mats.cloth, mats.mail, mats.skin, mats.lip, mats.scar, mats.under, mats.underDark, mats.edge, mats.cloth2, mats.quilt]) {
+  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade, mats.cloth, mats.mail, mats.skin, mats.lip, mats.scar, mats.under, mats.underDark, mats.edge, mats.cloth2, mats.quilt, mats.linen]) {
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, RIM);
       sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -995,7 +997,7 @@ void main(){
     }
     const hid = new Set(); for (const s of Object.keys(COVERS)) { const v = look[s]; if (!v || v === 'none') continue; const V = SLOTS[s].variants[v]; for (const p of (V && V.covers) || COVERS[s]) hid.add(p); }
     for (const list of Object.values(bodyBoxes)) for (const g of list) g.visible = !hid.has(g.userData.body) && !g.userData.empty;
-    neckMesh.visible = !!look.head && look.head !== 'none';
+    neckMesh.visible = hid.has('head');   // the armoured neck only under a closed helm (not hoods, hats, bands)
   }
   function applyScale() { root.scale.setScalar(baseScale * (appearance ? appearance.height * BODY_TYPES[appearance.type].height : 1)); }
   function setAppearance(ap) {

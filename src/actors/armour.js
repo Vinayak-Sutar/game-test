@@ -3,8 +3,8 @@
 // (weathered, muted; the aura colour is the only accent). Weapons and bows live in weapons.js.
 import * as THREE from 'three';
 import { MELEE, BOWS, DEFAULT_WEAPON, DEFAULT_BOW } from './weapons.js';
-import { FIT_HEAD, FIT_BODY, FIT_ARMS, FIT_LEGS, LEGACY } from './fitsets.js';
-export { MELEE, BOWS, LEGACY };
+import { FIT_HEAD, FIT_BODY, FIT_ARMS, FIT_LEGS, FIT_SETS, LEGACY } from './fitsets.js';
+export { MELEE, BOWS, LEGACY, FIT_SETS };
 
 // ---------------------------------------------------------------- themes (weathered, muted; one aura accent)
 export const THEMES = {
@@ -44,7 +44,8 @@ export function applyTheme(m, th) {
   if (m.edge) {   // the newer layers: worn edges, second cloth, padding, torn cloth, coat tails, fur
     m.edge.color.set(T2.metal).lerp(new THREE.Color('#ffffff'), 0.3); m.cloth2.color.set(T2.cloth2 || '#2a2420'); m.quilt.color.set(T2.cloth2 || '#2a2420').lerp(new THREE.Color('#b8a888'), 0.45);
     m.rag.color.set(T2.cloth); m.coat.color.set(T2.cloth); m.fur.color.set(T2.fur || '#4a3b2e');
-    for (const k of ['cloth', 'cloth2', 'leather']) if (m[k + 'S']) m[k + 'S'].color.copy(m[k].color);
+    m.linen.color.set('#c9bea6').lerp(new THREE.Color(T2.cloth2 || '#2a2420'), 0.12);
+    for (const k of ['cloth', 'cloth2', 'leather', 'quilt']) if (m[k + 'S']) m[k + 'S'].color.copy(m[k].color);
   }
   return T2;
 }

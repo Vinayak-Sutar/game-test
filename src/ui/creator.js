@@ -2,7 +2,7 @@
 // body, face, hair, skin & underclothes, and equipment (every armour slot can be emptied to show the body). Changes show
 // on the Knight live and are saved on this device as you go; "Undo changes" returns to how the character was when the
 // screen opened. Opens from the main menu, the HUD and the I key; while open the camera frames the character.
-import { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS } from '../actors/armour.js';
+import { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS, FIT_SETS } from '../actors/armour.js';
 import { BODY_TYPES, BODY_SLIDERS, FACE_SLIDERS, FACE_PRESETS, HAIR_STYLES, BEARD_STYLES, MARKS, UNDER_STYLES, SKIN_TONES, HAIR_COLOURS, EYE_COLOURS,
   UNDER_COLOURS, PAINT_COLOURS, defaultAppearance, randomAppearance, randomFace } from '../actors/body.js';
 import { loadRoster, saveRoster, activeChar, newChar, makeChar, exportText, importText, NAKED } from './roster.js';
@@ -26,7 +26,7 @@ export function initCreator({ panel, knight, onToggle }) {
   const pickChar = id => { R.active = id; cur = activeChar(R); snap = clone(cur); delArm = false; wear(); save(); };
 
   // ---- pieces ----
-  const btns = (list, attr, on) => `<div class="cc-opts">${list.map(([v, n]) => `<button class="cc-o${v === on ? ' on' : ''}" data-${attr}="${v}">${esc(n)}</button>`).join('')}</div>`;
+  const btns = (list, attr, on) => `<div class="cc-opts">${list.map(([v, n, wt]) => `<button class="cc-o${v === on ? ' on' : ''}" data-${attr}="${v}">${esc(n)}${wt ? `<i class="cc-wt ${wt}">${wt}</i>` : ''}</button>`).join('')}</div>`;
   const fmt = (v, step) => (step >= 0.01 ? (+v).toFixed(2) : (+v).toFixed(3));
   const slider = (attr, k, label, min = -1, max = 1, step = 0.02, v = 0) => `<label class="cc-sl"><span>${label}</span><input type="range" data-${attr}="${k}" min="${min}" max="${max}" step="${step}" value="${v}"><b>${fmt(v, step)}</b></label>`;
   const swatches = (key, list) => `<div class="cc-sws">${list.map(c => `<button class="cc-sw${c === cur.ap[key] ? ' on' : ''}" data-col="${key}" data-v="${c}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" data-colin="${key}" value="${cur.ap[key]}" title="Any colour"></div>`;
@@ -51,8 +51,9 @@ export function initCreator({ panel, knight, onToggle }) {
       <h4>Underclothes</h4>${btns(Object.entries(UNDER_STYLES), 'under', cur.ap.under)}${swatches('underCol', UNDER_COLOURS)}
       <label class="cc-ck"><input type="checkbox" data-chk="top"${cur.ap.top ? ' checked' : ''}> Chest wrap</label>`,
     gear: () => `<div class="cc-row"><button class="cc-o" data-act="strip">Remove all armour</button><button class="cc-o" data-act="fullset">Default armour</button></div>
+      <h4>Full sets</h4><div class="cc-opts">${FIT_SETS.map(S => `<button class="cc-o${ARMOUR.every(k => cur.look[k] === S.look[k]) ? ' on' : ''}" data-set="${S.id}">${esc(S.name)}<i class="cc-wt ${S.weight}">${S.weight}</i></button>`).join('')}</div>
       ${[...ARMOUR.map(k => [k, SLOTS[k], true]), ['weapon', { name: 'Weapon', variants: MELEE }], ['bow', { name: 'Bow', variants: BOWS }]].map(([k, S, canEmpty]) =>
-        `<h4>${S.name}</h4>${btns([...(canEmpty ? [['none', 'None']] : []), ...Object.entries(S.variants).map(([v, V]) => [v, V.name])], 'slot-' + k, cur.look[k])}`).join('')}
+        `<h4>${S.name}</h4>${btns([...(canEmpty ? [['none', 'None']] : []), ...Object.entries(S.variants).map(([v, V]) => [v, V.name, V.weight])], 'slot-' + k, cur.look[k])}`).join('')}
       <h4>Theme</h4><div class="cc-opts">${Object.entries(THEMES).map(([k, T]) => `<button class="cc-t${cur.look.theme === k ? ' on' : ''}" data-theme="${k}" title="${T.name}"><span style="background:${T.metal}"></span><span style="background:${T.trim}"></span><span style="background:${T.cloth}"></span><span class="au" style="background:${T.aura};box-shadow:0 0 8px ${T.aura}"></span><b>${T.name}</b></button>`).join('')}</div>`,
   };
   function render() {
@@ -87,6 +88,7 @@ export function initCreator({ panel, knight, onToggle }) {
     else if (d.preset) { ap.face = { ...Object.fromEntries(FACE_SLIDERS.map(([k]) => [k, 0])), ...FACE_PRESETS[d.preset] }; delete ap.face.name; reshape(); }
     else if (d.hair || d.beard || d.marks || d.under) { for (const k of ['hair', 'beard', 'marks', 'under']) if (d[k]) ap[k] = d[k]; reshape(); }
     else if (d.col) { ap[d.col] = d.v; reshape(); }
+    else if (d.set) { const S = FIT_SETS.find(q => q.id === d.set); if (S) { Object.assign(cur.look, S.look); knight.equip(cur.look); save(); } }
     else if (d.theme) { cur.look.theme = d.theme; knight.equip({ theme: d.theme }); save(); }
     else { const sk = [...b.attributes].map(a => a.name).find(n => n.startsWith('data-slot-'));
       if (sk) { const k = sk.slice(10); cur.look[k] = b.getAttribute(sk); knight.equip({ [k]: cur.look[k] }); save(); }
