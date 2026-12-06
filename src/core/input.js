@@ -36,7 +36,7 @@ export function createInput(app) {
   function stick(zone, knob, R, onMove, onEnd, floating) {
     let id = null, cx = 0, cy = 0;
     zone.addEventListener('pointerdown', e => {
-      e.preventDefault(); setTouch(true); if (id !== null) return; id = e.pointerId; try { zone.setPointerCapture(id); } catch (_) {}
+      e.preventDefault(); setTouch(true); if (id !== null) return; id = e.pointerId; try { zone.setPointerCapture(id); } catch (_) {} zone.classList.add('held');
       if (floating) { [cx, cy] = toApp(e.clientX, e.clientY); knob.parentElement.style.left = (cx - 60) + 'px'; knob.parentElement.style.top = (cy - 60) + 'px'; knob.parentElement.classList.add('on'); }
       else { const r = zone.getBoundingClientRect(); [cx, cy] = toApp(r.left + r.width / 2, r.top + r.height / 2); }
       onMove(0, 0, true);
@@ -46,7 +46,7 @@ export function createInput(app) {
       if (d > R) { if (floating) { cx += dx * (1 - R / d); cy += dy * (1 - R / d); knob.parentElement.style.left = (cx - 60) + 'px'; knob.parentElement.style.top = (cy - 60) + 'px'; } dx *= R / d; dy *= R / d; }
       knob.style.transform = `translate(${dx}px,${dy}px)`; onMove(dx / R, dy / R, false, d / R);
     });
-    const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; if (floating) knob.parentElement.classList.remove('on'); onEnd(); };
+    const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; zone.classList.remove('held'); if (floating) knob.parentElement.classList.remove('on'); onEnd(); };
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   }
   const $ = s => app.querySelector(s);

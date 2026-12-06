@@ -440,7 +440,15 @@ function zoneCheck() { const z = ZONES.find(zn => Math.hypot(P.x - zn.x, P.z - z
 const hpFill = $('#hpFill'), essFill = $('#essFill');
 function buildHud() {
   $('#elems').innerHTML = ELEM.map((e, i) => `<button class="el" data-i="${i}" style="--c:${e.col}" aria-label="${e.name}"><i></i><kbd>${i + 1}</kbd></button>`).join('');
-  $('#elems').addEventListener('pointerdown', e => { const b = e.target.closest('.el'); if (b) { e.stopPropagation(); pendingElem = +b.dataset.i; } });
+  // touch: only the current element shows; tap it for a fan of the four, tap one to attune (or tap away to close)
+  $('#elems').addEventListener('pointerdown', e => { const b = e.target.closest('.el'); if (!b) return; e.stopPropagation(); const el = $('#elems');
+    if (input.touch && !el.classList.contains('open')) { el.classList.add('open'); return; }
+    el.classList.remove('open'); if (+b.dataset.i !== P.elem) pendingElem = +b.dataset.i; });
+  // touch: the top bar folds into ☰ (a list that closes after a pick); tapping anywhere else closes it and the element fan
+  const tr = $('#tr'), moreB = $('#moreB'), fold = on => { tr.classList.toggle('open', on); moreB.setAttribute('aria-expanded', on); };
+  moreB.addEventListener('click', () => fold(!tr.classList.contains('open')));
+  tr.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b !== moreB) fold(false); });
+  addEventListener('pointerdown', e => { if (!tr.contains(e.target)) fold(false); if (!$('#elems').contains(e.target)) $('#elems').classList.remove('open'); }, true);
 }
 let pendingElem = null, lastElem = -1;
 function updHud() {
@@ -451,6 +459,10 @@ function updHud() {
   const ch = S.chargeLoop === true ? P.charges : 4; if (ch !== updHud.c) { updHud.c = ch; [...$('#charges').children].forEach((p, i) => p.classList.toggle('on', i < ch)); }
   if (P.elem !== lastElem) { lastElem = P.elem; [...$('#elems').children].forEach((b, i) => b.classList.toggle('on', i === P.elem)); }
   $('#ghostB').classList.toggle('on', P.ghost);
+  // touch Lock: only shown while something is in reach to lock on to (or a lock is held)
+  if (input.touch && (updHud.n = (updHud.n || 0) + 1) % 10 === 0) { const lb = $('#lockB'), on = !!LOCK.ref;
+    const can = on || G.aim.candidates().some(c => Math.hypot(c.x - P.x, c.z - P.z) < 24);
+    lb.classList.toggle('off', !can); lb.classList.toggle('on', on); }
 }
 const dev = buildDevPanel($('#dev'), S, k => {
   if (k === '@close') { $('#dev').hidden = true; return; }
