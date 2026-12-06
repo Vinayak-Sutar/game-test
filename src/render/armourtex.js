@@ -42,6 +42,10 @@ export function armourTextures() {
     for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) { const q = (x * x + y * y) / (rad * rad); if (q > 1) continue; const px = ((Math.round(cx + x) % N) + N) % N, py = ((Math.round(cy + y) % N) + N) % N; hm[py * N + px] -= dep * (1 - q) * (1 - q); }
   }
   for (let y = 0; y < N; y++) { const streak = rng(1000 + y)() * 0.25; for (let x = 0; x < N; x++) hm[y * N + x] += streak * (0.6 + 0.4 * Math.sin(x * 0.7 + y)) * 0.3 + base[y * N + x] * 0.35; }
+  for (let k = 0; k < 60; k++) {   // scratches: short thin gouges at random angles (battle wear)
+    let x = r() * N, y = r() * N; const a = r() * Math.PI, L = 10 + r() * 40, dep = 0.25 + r() * 0.35;
+    for (let s = 0; s < L; s++) { x += Math.cos(a); y += Math.sin(a); const px = ((Math.round(x) % N) + N) % N, py = ((Math.round(y) % N) + N) % N; hm[py * N + px] -= dep * (1 - s / L * 0.5); }
+  }
   const metalN = normalTex(hm, N, 2.2);
   // roughness: polished and dull patches (G channel is what three.js reads)
   const rc = document.createElement('canvas'); rc.width = rc.height = N; { const g = rc.getContext('2d'), img = g.createImageData(N, N), n2 = noise(N, 5, 23);
@@ -64,5 +68,30 @@ export function armourTextures() {
   // leather: grain
   const lh = noise(C, 5, 77); for (let i = 0; i < C * C; i++) lh[i] = Math.pow(lh[i], 2);
   const leatherN = normalTex(lh, C, 3);
-  return { metalN, metalR, mailMap, mailN, clothN, leatherN };
+  // quilting (gambeson, padded coats): stitched diamond grooves with puffed cells between
+  const qh = new Float32Array(C * C), Pq = 32;
+  for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) { const a = ((x + y) / Pq) % 1, b = ((x - y + C) / Pq) % 1, d = Math.min(Math.abs(a - 0.5), Math.abs(b - 0.5)) * 2; qh[y * C + x] = Math.pow(Math.min(1, d * 1.6), 0.6) + cn[y * C + x] * 0.15; }
+  const quiltN = normalTex(qh, C, 3.2);
+  // fur strands: a value per strand cell, clumped by low noise (the fur shells discard where it is below their height)
+  const F = 128, fc = document.createElement('canvas'); fc.width = fc.height = F; { const g = fc.getContext('2d'), img = g.createImageData(F, F), fr = rng(41), lo = noise(F, 3, 9);
+    for (let i = 0; i < F * F; i++) { const v = Math.min(1, Math.pow(fr(), 0.55) * (0.55 + 0.6 * lo[i] / 1.75)); img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v * 255; img.data[i * 4 + 3] = 255; }
+    g.putImageData(img, 0, 0); }
+  const furMap = tex(fc, false); furMap.magFilter = THREE.NearestFilter;
+  // torn hem for ragged cloth strips (alpha in green; v = 0 is the bottom of a strip): a ragged bottom edge, notched sides, a few holes
+  const T = document.createElement('canvas'); T.width = 64; T.height = 256; { const g = T.getContext('2d'), tr = rng(5); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 256); g.fillStyle = '#000';
+    for (let x = 0; x < 64; x += 2) { const d = 6 + tr() * 34 * (0.5 + 0.5 * Math.abs(Math.sin(x * 0.17))); g.fillRect(x, 256 - d, 2 + tr() * 2, d); }
+    for (let k = 0; k < 7; k++) { const y = 120 + tr() * 110, h = 6 + tr() * 18, w = 2 + tr() * 6; g.fillRect(tr() < 0.5 ? 0 : 64 - w, y, w, h); }
+    for (let k = 0; k < 5; k++) { g.beginPath(); g.ellipse(8 + tr() * 48, 150 + tr() * 80, 1.5 + tr() * 3, 3 + tr() * 6, tr(), 0, 7); g.fill(); } }
+  const tatter = tex(T, false); tatter.wrapS = tatter.wrapT = THREE.ClampToEdgeWrapping;
+  // coat-tail cloth: a darker hem band (map) with a row of glyphs in it that glow (emissive map), for strips (uv 0..1)
+  const B = document.createElement('canvas'); B.width = 128; B.height = 256; const E = document.createElement('canvas'); E.width = 128; E.height = 256;
+  { const g = B.getContext('2d'), e = E.getContext('2d'), br = rng(13); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 256); e.fillStyle = '#000'; e.fillRect(0, 0, 128, 256);
+    g.fillStyle = '#5a5a5a'; g.fillRect(0, 214, 128, 34); g.fillStyle = '#c8c0b0'; g.fillRect(0, 214, 128, 2); g.fillRect(0, 246, 128, 2);
+    for (const cx of [g, e]) { cx.strokeStyle = cx === g ? '#e8dcc0' : '#fff'; cx.lineWidth = 1.6; cx.lineCap = 'round'; }
+    for (let x = 6; x < 124; x += 15) {   // abstract marks: a stem and two or three strokes off it (no real script)
+      const strokes = [[0, -7, 0, 7]]; for (let k = 0; k < 2 + (br() * 2 | 0); k++) { const y = -6 + br() * 12, s = br() < 0.5 ? -1 : 1; strokes.push([0, y, s * (3 + br() * 3), y + (br() - 0.5) * 8]); }
+      for (const cx of [g, e]) { cx.beginPath(); for (const [a, b2, c2, d] of strokes) { cx.moveTo(x + a, 231 + b2); cx.lineTo(x + c2, 231 + d); } cx.stroke(); } }
+    for (let i = 0; i < 1800; i++) { g.fillStyle = `rgba(${br() < 0.5 ? '255,255,255' : '0,0,0'},.06)`; g.fillRect(br() * 128, br() * 256, 1, 2); } }
+  const bandMap = tex(B, true), glyphMap = tex(E, true); for (const t of [bandMap, glyphMap]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+  return { metalN, metalR, mailMap, mailN, clothN, leatherN, quiltN, furMap, tatter, bandMap, glyphMap };
 }

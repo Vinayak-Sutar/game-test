@@ -114,7 +114,8 @@ export function sweep(secs, o = {}) {
   const closed = arc >= Math.PI * 2 - 1e-4, cols = closed ? seg : seg + 1, rows = secs.length, e = 2 / sup;
   const clear = typeof o.clear === 'function' ? o.clear : () => o.clear ?? 0.015;
   const P = [], UV = [], p = new THREE.Vector3(), q = new THREE.Vector3();
-  for (let layer = 0; layer < 2; layer++) for (let r = 0; r < rows; r++) {
+  const layers = o.outer ? 1 : 2;   // o.outer: the outer surface only (a base for fur shells)
+  for (let layer = 0; layer < layers; layer++) for (let r = 0; r < rows; r++) {
     let along = 0;   // u: metres round the section (textures keep their scale on every piece); v: metres up
     const s = secs[r], u = rows > 1 ? r / (rows - 1) : 0, cl = clear(u) + (layer ? 0 : th);
     for (let c = 0; c < cols; c++) {
@@ -127,13 +128,14 @@ export function sweep(secs, o = {}) {
   const idx = [], V = (l, r, c) => l * rows * cols + r * cols + (c % cols), cmax = closed ? cols : cols - 1;
   for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cmax; c++) {
     const a = V(0, r, c), b = V(0, r, c + 1), d = V(0, r + 1, c), f = V(0, r + 1, c + 1); idx.push(a, d, b, b, d, f);   // outer (faces out)
+    if (layers < 2) continue;
     const a2 = V(1, r, c), b2 = V(1, r, c + 1), d2 = V(1, r + 1, c), f2 = V(1, r + 1, c + 1); idx.push(a2, b2, d2, b2, f2, d2);   // inner
   }
-  for (const r of [0, rows - 1]) for (let c = 0; c < cmax; c++) {   // top / bottom rims
+  if (layers > 1) for (const r of [0, rows - 1]) for (let c = 0; c < cmax; c++) {   // top / bottom rims
     const a = V(0, r, c), b = V(0, r, c + 1), a2 = V(1, r, c), b2 = V(1, r, c + 1);
     if (r === 0) idx.push(a, b, a2, b, b2, a2); else idx.push(a, a2, b, b, a2, b2);
   }
-  if (!closed) for (const c of [0, cols - 1]) for (let r = 0; r < rows - 1; r++) {   // the open edges
+  if (!closed && layers > 1) for (const c of [0, cols - 1]) for (let r = 0; r < rows - 1; r++) {   // the open edges
     const a = V(0, r, c), d = V(0, r + 1, c), a2 = V(1, r, c), d2 = V(1, r + 1, c);
     if (c === 0) idx.push(a, a2, d, d, a2, d2); else idx.push(a, d, a2, d, d2, a2);
   }
@@ -172,3 +174,26 @@ export function surf(secs, o, u, a, lift = 0) {
 }
 // a section from a centre and radii (for pieces that aren't a body cross-section: shoulder caps, knee and elbow cups)
 export const ring = (y, cx, cz, rx, rz = rx) => ({ y, cx, rx, zf: cz + rz, zb: cz - rz });
+
+// Shell fur: n copies of a surface pushed out along its normals, drooping with gravity toward the tips. The vertex colour
+// carries the shell's height (0.55 at the root .. 1 at the tips); the fur material darkens the roots by it and cuts the
+// shells away between strands (knight.js). One merged mesh, one draw call.
+export function furShells(geo, o = {}) {
+  const n = o.n ?? 10, len = o.len ?? 0.03, droop = o.droop ?? 0.5, back = o.back ?? 0;
+  const g = geo.index ? geo : geo, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, nv = P.count, ix = g.index ? g.index.array : Array.from({ length: nv }, (_, i) => i);
+  const pos = new Float32Array(nv * 3 * (n + 1)), nor = new Float32Array(nv * 3 * (n + 1)), uv = new Float32Array(nv * 2 * (n + 1)), col = new Float32Array(nv * 3 * (n + 1)), idx = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, off = k * nv, sh = 0.55 + 0.45 * t;
+    for (let i = 0; i < nv; i++) {
+      const j = (off + i) * 3, nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i);
+      pos[j] = P.getX(i) + nx * len * t; pos[j + 1] = P.getY(i) + ny * len * t - droop * len * t * t; pos[j + 2] = P.getZ(i) + nz * len * t - back * len * t * t;
+      nor[j] = nx; nor[j + 1] = ny; nor[j + 2] = nz; col[j] = col[j + 1] = col[j + 2] = sh;
+      if (U) { uv[(off + i) * 2] = U.getX(i); uv[(off + i) * 2 + 1] = U.getY(i); }
+    }
+    for (let q = 0; q < ix.length; q++) idx.push(ix[q] + off);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.setIndex(idx);
+  return out;
+}

@@ -8,6 +8,7 @@ import { loadHuman, humanData, buildHuman, PARTS } from './human.js';
 import { armourTextures } from '../render/armourtex.js';
 import { createInertializer } from './inertia.js';
 import { measureBody, at as fitAt } from './fitarmour.js';
+import { createStrip, bodyCapsules, invRoot } from './cloth.js';
 export { SLOTS, THEMES, DEFAULT_LOOK, MELEE, BOWS };
 
 export const ELEM = [
@@ -72,6 +73,8 @@ const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export function buildKnight() {
+  // Rim light so the dark armour reads against any ground (top-down cameras flatten silhouettes).
+  const RIM = { uRim: { value: new THREE.Color('#ffd7a8').multiplyScalar(0.5) } };
   const mats = {
     iron: new THREE.MeshStandardMaterial({ color: '#7a7a84', metalness: 0.75, roughness: 0.48, flatShading: true }),
     dark: new THREE.MeshStandardMaterial({ color: '#2c2b31', metalness: 0.6, roughness: 0.45, flatShading: true }),
@@ -84,6 +87,13 @@ export function buildKnight() {
     tip: new THREE.MeshStandardMaterial({ color: '#222', emissive: '#ff8a3d', emissiveIntensity: 2 }),
     cloth: new THREE.MeshStandardMaterial({ color: '#2d3a7c', roughness: 0.92, flatShading: true, side: THREE.DoubleSide }),
     mail: new THREE.MeshStandardMaterial({ color: '#3a3e46', metalness: 0.7, roughness: 0.62, flatShading: true, side: THREE.DoubleSide }),
+    edge: new THREE.MeshStandardMaterial({ color: '#a4a8b0', metalness: 0.9, roughness: 0.3 }),            // rolled and worn plate edges: brighter, polished
+    cloth2: new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.94, side: THREE.DoubleSide }),  // second cloth (linings, sashes, wraps)
+    quilt: new THREE.MeshStandardMaterial({ color: '#8a7a62', roughness: 0.95 }),                          // padded and stitched (gambeson, coats)
+    rag: new THREE.MeshStandardMaterial({ color: '#5a1a20', roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5 }),   // torn cloth strips
+    coat: new THREE.MeshStandardMaterial({ color: '#2d3a7c', roughness: 0.9, side: THREE.DoubleSide, emissive: '#ff8a3d', emissiveIntensity: 1.3 }),   // coat tails: hem band with glowing marks
+    rune: new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff8a3d', emissiveIntensity: 2.2 }),   // inlaid marks that glow with the attuned element
+    fur: new THREE.MeshStandardMaterial({ color: '#5a4a3a', roughness: 1, vertexColors: true }),
   };
   // worked surfaces instead of flat plastic: smooth shading, hammered/brushed metal with polished and dull patches,
   // ring mail, woven cloth, grained leather (procedural textures, see render/armourtex.js)
@@ -94,12 +104,23 @@ export function buildKnight() {
     Object.assign(mats.mail, { flatShading: false, map: AT.mailMap, normalMap: AT.mailN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.5 });
     AT.clothN.repeat.set(4, 4); Object.assign(mats.cloth, { flatShading: false, normalMap: AT.clothN, normalScale: new THREE.Vector2(0.6, 0.6) });
     AT.leatherN.repeat.set(2, 2); Object.assign(mats.leather, { flatShading: false, normalMap: AT.leatherN, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.75 });
-    for (const m of [mats.iron, mats.dark, mats.trim, mats.blade, mats.mail, mats.cloth, mats.leather]) m.needsUpdate = true; }
+    mats.edge.normalMap = AT.metalN; mats.edge.normalScale = nS; mats.edge.roughnessMap = AT.metalR;
+    AT.quiltN.repeat.set(5, 5); Object.assign(mats.quilt, { normalMap: AT.quiltN, normalScale: new THREE.Vector2(0.9, 0.9) });
+    Object.assign(mats.cloth2, { normalMap: AT.clothN, normalScale: new THREE.Vector2(0.6, 0.6) });
+    Object.assign(mats.rag, { alphaMap: AT.tatter, normalMap: AT.clothN, normalScale: new THREE.Vector2(0.5, 0.5) });
+    Object.assign(mats.coat, { map: AT.bandMap, emissiveMap: AT.glyphMap });
+    // fur: shells cut away between strands (the strand map's value below the shell's height), roots darker
+    AT.furMap.repeat.set(9, 9); mats.fur.alphaMap = AT.furMap;
+    mats.fur.onBeforeCompile = sh => { Object.assign(sh.uniforms, RIM); sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader
+      .replace('#include <alphamap_fragment>', 'float lvF = clamp((vColor.r - 0.55) / 0.45, 0.0, 1.0); if (lvF > 0.02 && texture2D(alphaMap, vAlphaMapUv).g < lvF * 0.92 + 0.04) discard;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  { float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5); totalEmissiveRadiance += uRim * rim * 0.6; }'); };
+    mats.fur.customProgramCacheKey = () => 'knight-fur';
+    for (const m of [mats.iron, mats.dark, mats.trim, mats.blade, mats.mail, mats.cloth, mats.leather, mats.edge, mats.quilt, mats.cloth2, mats.rag, mats.coat, mats.fur]) m.needsUpdate = true; }
   Object.assign(mats, bodyMats());   // skin, eyes, hair, underclothes (body.js)
+  // cloth strips get their own copies without the rim light (a thin strip seen edge-on would glow all over)
+  for (const k of ['cloth', 'cloth2', 'leather']) { mats[k + 'S'] = mats[k].clone(); mats[k + 'S'].side = THREE.DoubleSide; }
   const all = Object.values(mats);
-  // Rim light so the dark armour reads against any ground (top-down cameras flatten silhouettes).
-  const RIM = { uRim: { value: new THREE.Color('#ffd7a8').multiplyScalar(0.5) } };
-  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade, mats.cloth, mats.mail, mats.skin, mats.lip, mats.scar, mats.under, mats.underDark]) {
+  for (const m of [mats.iron, mats.dark, mats.leather, mats.trim, mats.wood, mats.blade, mats.cloth, mats.mail, mats.skin, mats.lip, mats.scar, mats.under, mats.underDark, mats.edge, mats.cloth2, mats.quilt]) {
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, RIM);
       sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -201,7 +222,7 @@ export function buildKnight() {
       P.setXYZ(i * 2, h.a.x, h.a.y, h.a.z); P.setXYZ(i * 2 + 1, h.b.x, h.b.y, h.b.z); A.setX(i * 2, k * f * 0.15); A.setX(i * 2 + 1, i < n ? k * f : 0); }
     P.needsUpdate = true; A.needsUpdate = true; trailGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
   }
-  const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
+  const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4(), tmpC = new THREE.Color();
   const anchorLocal = Array.from({ length: CW }, (_, i) => new THREE.Vector3(lerp(-CWID / 2, CWID / 2, i / (CW - 1)), 0.54, -0.25));
 
   function initCape() {
@@ -785,6 +806,16 @@ void main(){
     placeBow(st);
     if (st.ground != null) { S.groundY = st.ground; const hgt = Math.max(0, root.position.y - st.ground); shadow.position.set(root.position.x, st.ground + 0.04, root.position.z); shadow.scale.setScalar(1 / (1 + hgt * 0.45)); shadow.material.uniforms.uA.value = 0.45 / (1 + hgt * 0.8); }
     simCape(dt, st.wind, st.yaw, st.whip || 0, st.roll > 0);
+    if (strips.length) {   // cloth strips (tabards, coat tails, scarves …), pushed out of the body's capsules
+      root.updateWorldMatrix(true, false); const sc = root.matrixWorld.getMaxScaleOnAxis(), inv = invRoot(root);
+      if (!S.caps || S.capsFit !== fit) { S.caps = bodyCapsules(BONES, fit); S.capsFit = fit; }
+      S.caps.update(sc);
+      for (const { st: s2 } of strips) { s2.floor = (S.groundY ?? -1e9) + 0.03; s2.step(dt, sc, S.caps.caps, st.wind, inv); }
+    }
+    if (st.elemCol) {   // inlaid marks glow with the attuned element
+      const k = 1 - Math.exp(-5 * dt), pulse = 0.85 + 0.15 * Math.sin(performance.now() * 0.0025);
+      mats.rune.emissive.lerp(tmpC.set(st.elemCol), k); mats.coat.emissive.copy(mats.rune.emissive); mats.rune.emissiveIntensity = 2.2 * pulse; mats.coat.emissiveIntensity = 1.3 * pulse;
+    }
     updTrail(dt, trailOn, st.trailCol, st.trailLife); updGhosts(dt);
   }
   // dash afterimages: clones of the current armour, tinted with the look's aura colour; rebuilt on equip
@@ -814,7 +845,7 @@ void main(){
     if (anim) S.shAnim = { t: 0, to: on, swapped: false, dur: 0.38 };
     else { S.shAnim = null; if (weaponBox) (on ? sheath : sword).add(weaponBox); rebuildGhosts(); }
   }
-  const look = {}, slotBoxes = {}, flaps = [], SLOT_KEYS = [...Object.keys(SLOTS), 'weapon', 'bow'];
+  const look = {}, slotBoxes = {}, flaps = [], strips = [], SLOT_KEYS = [...Object.keys(SLOTS), 'weapon', 'bow'];
   // After a slot is built, its parts are merged per material within each bone container (and within each swinging
   // flap on its own), so a richly sculpted piece costs a few draw calls instead of dozens (each mesh also gets a ghost
   // twin and a shadow pass).
@@ -829,7 +860,7 @@ void main(){
     });
     for (const [mat, list] of byMat) {
       if (list.length < 2) continue;
-      const geos = list.map(o => { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.morphAttributes = {};
+      const geos = list.map(o => { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); g.morphAttributes = {};
         return g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); });
       let merged = null; try { merged = mergeGeometries(geos, false); } catch (e) { merged = null; }
       if (!merged) continue;
@@ -866,12 +897,13 @@ void main(){
   }
   function buildSlot(slot, variant) {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
-    slotBoxes[slot] = [];
+    slotBoxes[slot] = []; for (let i = strips.length - 1; i >= 0; i--) if (strips[i].slot === slot) strips.splice(i, 1);
     const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants;
     if (variant === 'none' && SLOTS[slot]) { if (slot === 'body') capeMesh.visible = false; refreshFlaps(); return; }   // unequipped: the body shows
     const V = vs[variant] || Object.values(vs)[0];
     const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; },
-      fit, shell: (sd, th, mat, o) => makeShell(slot, sd, th, mat, o) };
+      fit, shell: (sd, th, mat, o) => makeShell(slot, sd, th, mat, o),
+      cloth: (bone, o) => { const st = createStrip({ ...o, bone: BONES[bone], mat: mats[Object.keys(mats).find(k => mats[k] === o.mat) + 'S'] || o.mat }); root.add(st.mesh); slotBoxes[slot].push(st.mesh); strips.push({ slot, st }); return st; } };
     if (slot === 'weapon') {
       weaponBox = c.at('sword'); V.build(c, weaponBox); bladeTip.position.y = V.tip || 1.18;
       if (V.sheath) {   // scabbard following the blade's centreline (curved blades get a curved sheath)
@@ -1000,6 +1032,6 @@ void main(){
   const api = { bones: BONES, get fit() { return fit; }, setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
     setBaseScale: s => { baseScale = s; applyScale(); }, headPos: v => head.getWorldPosition(v), get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
-    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, handL: v => arms[1].el.localToWorld(v.set(0, -0.34, 0.02)), resetCape: () => { initCape(); inert.reset(); }, arrowTip: tipM, bladeTip, mats };
+    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, handL: v => arms[1].el.localToWorld(v.set(0, -0.34, 0.02)), resetCape: () => { initCape(); inert.reset(); for (const { st } of strips) st.reset(); }, arrowTip: tipM, bladeTip, mats };
   return api;
 }

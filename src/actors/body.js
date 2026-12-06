@@ -194,9 +194,10 @@ export function buildHead(c, ap, HM) {
     stripes: (u, v, w, p) => mn((w - 0.3) * 0.05, mx(mn(0.005 - Math.abs(Math.abs(p.x) - ex), ey - 0.01 - p.y, p.y - ey + 0.072), mn(0.0045 - Math.abs(p.x), p.y - ey - 0.03, ey + 0.098 - p.y))),
     halfmask: (u, v, w, p) => mn(tipY + 0.004 - p.y, side(u, w, 1.7)) }[mk];
   if (paint) mesh(H.shell(paint, null, 0.0009), m.paint);
-  // hair
+  // hair (its own part: a hood hides the hair but not the face)
   const hd = HAIR_DEF[ap.hair];
   if (hd) {
+    const hbox = c.at('head', 'hair'), mesh = (g, mat) => c.mesh(g, mat, hbox);
     const hl = (u, v, w) => { const a = aOf(u, w); let h = tab(HAIRLINE, a); if (hd.nape) h = lerp(h, hd.nape, sm(2.2, 3.1, a)); if (hd.ears) h = lerp(h, hd.ears, sm(1.15, 1.45, a) * (1 - sm(2.3, 2.9, a))); return h; };
     const hd0 = (u, v, w) => (v - hl(u, v, w)) * 0.127;   // metres above the hairline
     const thick = (d, u, v) => hd.off * sm(0, 0.04, d) + (hd.vol || 0) * sm(0.2, 1, v);
@@ -242,4 +243,4 @@ export function buildFlaps(c, ap, flapZ) {
   }
 }
 // which body parts each armour slot covers (a variant may override with `covers: [...]`)
-export const COVERS = { head: ['head'], body: ['torso'], arms: ['armUp', 'armLo', 'hand'], legs: ['thigh', 'shin', 'foot'] };
+export const COVERS = { head: ['head', 'hair'], body: ['torso'], arms: ['armUp', 'armLo', 'hand'], legs: ['thigh', 'shin', 'foot'] };
