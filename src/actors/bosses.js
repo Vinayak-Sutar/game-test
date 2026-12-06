@@ -163,6 +163,7 @@ export function createBosses(G) {
     bar().hidden = false; bar().querySelector('b').textContent = D.name;
     bar().querySelector('.pips').style.background = kind === 'moth' ? 'linear-gradient(90deg,transparent calc(33.3% - 1px),#e9d9c0 0 calc(33.3% + 1px),transparent 0 calc(66.6% - 1px),#e9d9c0 0 calc(66.6% + 1px),transparent 0)' : 'linear-gradient(90deg,transparent calc(50% - 1px),#e9d9c0 0 calc(50% + 1px),transparent 0)';
     G.toast(D.name, 'guardian of the shard'); sfx('whoosh'); G.shake(0.4);
+    if (G.refillFlasks) G.refillFlasks();   // every attempt starts with full flasks
   }
   function end(silent) {
     if (B) { scene.remove(B.M.g); if (B.decoy) scene.remove(B.decoy.M.g); if (B.tele) B.tele.kill = true; } B = null;

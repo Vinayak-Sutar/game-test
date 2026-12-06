@@ -4,6 +4,8 @@ import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 import { createArchery, tppSpeed, pitchFor, arrowStep, BOW } from './archery.js';
+import { STAM, createStamina, canAct, spend, refund, tickStamina, createGuard, guardPress, guardRelease, tickGuard, deflectWindow, resolveHit, CRIT, FLASK } from '../logic/combat.js';
+import { PS } from './skills.js';
 
 const AIR_HOLD = 0.18;   // in the air: a tap slashes, holding this long turns it into the plunge
 const FOCUS_T = 0.22, FOCUS_LINGER = 0.55, QUICK_CD = 0.22;   // aim focus: camera effects only for a draw held this long (lingers after a held shot) · quick-shot cadence
@@ -21,6 +23,7 @@ const SWING = {
 export function createPlayer(G) {
   const { world, knight, particles, scene } = G;
   const P = { x: 80, z: 116, y: 2, vx: 0, vz: 0, yaw: Math.PI, aimYaw: Math.PI, ax: 80, az: 110, draw: 0, fullT: 0, drawing: false, dashT: 0, dashCd: 0, inv: 0, elem: 0, hp: 100, max: 100, ghost: false, squash: 0, whip: 0, fireCd: 0, move: 0,
+    stam: createStamina(), guardS: createGuard(), guarding: false, flasks: FLASK.n, drinkT: 0, knockT: 0, stunT: 0, critT: 0, catchT: 0, catchEl: null, dashAge: 9, stamDeny: 0,
     charges: MAX_CHARGES, atk: null, queued: false, holdT: 0, chargeT: 0, downT: 0, hurtT: 0, buf: 0, relT: 0, ghostT: 0, mvYaw: 0, moveIn: false, vy: 0, air: false, h: 0, coyote: 0, jumpBuf: 0, airDash: false, airSlash: 0, hover: 0 };
   const targets = () => {
     const out = [];
@@ -120,8 +123,15 @@ export function createPlayer(G) {
     if (A.full && Math.random() < dt * 14) { const th = Math.random() * 6.283; particles.puff(P.x + Math.cos(th) * 0.9, P.y, P.z + Math.sin(th) * 0.9, 1, '#9a8a70', { s: 0.6 }); }
   }
 
+  /* ---------- stamina ---------- */
+  const COST = { 1: STAM.swing, 2: STAM.swing, 3: STAM.swing3, air: STAM.air, heavy: 0, skill: STAM.skill, dash: STAM.dash, jump: STAM.jump };
+  function denyStam() { if (P.stamDeny <= 0.1) { sfx('thunk'); } P.stamDeny = 0.45; }
+  G.stam = { can: () => canAct(P.stam), spend: k => spend(P.stam, COST[k] ?? k), deny: denyStam, refill: () => { P.stam.v = P.stam.max; P.stam.winded = 0; } };
+  G.refillFlasks = () => { P.flasks = FLASK.n; };
+
   /* ---------- sword ---------- */
   function startSwing(kind) {
+    const cost = COST[kind] || 0; if (cost && !spend(P.stam, cost)) { denyStam(); P.queued = false; P.buf = 0; return false; }
     const S = SWING[kind]; P.atk = { kind, t: 0, ph: 0, hit: new Set(), S, smeared: false, charge: 0 };
     const lk = G.lockTarget && G.lockTarget(), lkOk = lk && Math.hypot(lk.x - P.x, lk.z - P.z) < 8;
     const aimYaw = lkOk ? Math.atan2(lk.x - P.x, lk.z - P.z) : P.moveIn ? P.mvYaw : Math.atan2(P.ax - P.x, P.az - P.z); let best = null, score = 1e9;
@@ -143,13 +153,18 @@ export function createPlayer(G) {
       if (d - t.r > S.range || (S.arc < 6 && Math.abs(angDiff(Math.atan2(dx, dz), P.yaw)) > S.arc / 2 + Math.atan2(t.r, Math.max(d, 0.1)))) continue;
       A.hit.add(t.ref);
       const kin = G.skills && G.skills.spells.kindled;   // Kindle Blood: the blade burns and bites harder
-      t.hit(kin ? Math.round(S.dmg * 1.3) : S.dmg, dx || fx, dz || fz, S.knock, { melee: true, heavy: A.kind === 'heavy', finisher: A.kind === 3, el: kin ? 0 : undefined });
+      const crit = P.critT > 0 || A.crit;   // a hit right after a perfect dodge (or a riposte) is a critical
+      const el = P.catchT > 0 ? P.catchEl : kin ? 0 : undefined;   // a caught element rides the blade
+      const dmg = Math.round(S.dmg * (kin ? 1.3 : 1) * (crit ? (A.crit || CRIT.afterDodge) : 1));
+      t.hit(dmg, dx || fx, dz || fz, S.knock, { melee: true, heavy: A.kind === 'heavy', finisher: A.kind === 3, el, crit, swing: A.kind });
+      if (crit) { G.num(t.x, (t.y || 0) + 2.4, t.z, 'CRITICAL', true, '#fff0c0'); G.hitstop(0.1); }
       landed++;
       particles.burst(t.x - dx / (d || 1) * t.r, P.y + 1.1, t.z - dz / (d || 1) * t.r, 10, ['#fff', '#ffe2b8'], { s1: 6, size: 0.07, l1: 0.3 });
     }
     const def = G.enemies ? G.enemies.deflect(P.x, P.z, P.yaw, S.range + 0.4, S.arc + 0.5) : 0;
     if (landed) {
       if (G.skills) G.skills.onMeleeHit(landed);   // landed hits shave the skill cooldowns
+      P.critT = 0;
       if (G.chargeLoop()) P.charges = Math.min(MAX_CHARGES, P.charges + 1);
       G.hitstop(A.kind === 'heavy' ? 0.09 : A.kind === 3 ? 0.07 : 0.045); G.shake(A.kind === 'heavy' ? 0.45 : A.kind === 3 ? 0.3 : 0.16); sfx('hit', A.kind === 3 || A.kind === 'heavy');
     }
@@ -191,7 +206,7 @@ export function createPlayer(G) {
       A.charge = Math.min(1, A.charge + dt / 0.55); A.ph = Math.min(0.999, A.charge);   // stays in the wind-up until released P.yaw += angDiff(Math.atan2(P.ax - P.x, P.az - P.z), P.yaw) * (1 - Math.exp(-12 * dt));
       if (A.charge >= 1 && !A.full) { A.full = true; sfx('perfect'); particles.burst(P.x, P.y + 1.2, P.z, 10, ['#ffd27a', '#ff8a3d'], { s1: 2, up: 1, size: 0.07 }); particles.puff(P.x, P.y, P.z, 10, '#9a8a70', { s: 2.2 }); }
       chargeFx(dt, A);
-      if (!inp.attackHeld) { if (A.charge >= 0.45) { A.charging = false; A.t = 0; A.ph = 1; } else { P.atk = null; startSwing(1); } }
+      if (!inp.attackHeld) { if (A.charge >= 0.45) { if (spend(P.stam, STAM.heavy)) { A.charging = false; A.t = 0; A.ph = 1; } else { denyStam(); P.atk = null; } } else { P.atk = null; startSwing(1); } }
       return;
     }
     A.t += dt; const [w, s, r] = A.S.t;
@@ -211,7 +226,7 @@ export function createPlayer(G) {
     // combo chain as soon as the strike ends (cancel recovery) if queued
     // (the finisher and the heavy keep a short held impact beat first, then a press starts the combo again)
     const endsCombo = A.kind === 3 || A.kind === 'heavy';
-    if (P.queued && A.ph >= (endsCombo ? 2.3 : 2.15)) startSwing(endsCombo ? 1 : A.kind + 1);
+    if (P.queued && A.ph >= (endsCombo ? 2.3 : 2.15)) { if (!startSwing(endsCombo ? 1 : A.kind + 1) && A.t >= w + s + r) P.atk = null; }
     else if (A.t >= w + s + r) P.atk = null;
     else if (P.moveIn && A.ph >= 2.4) P.atk = null;   // moving cuts the late recovery: walk out of a swing instead of standing locked in it
   }
@@ -269,20 +284,68 @@ export function createPlayer(G) {
   function updCracks(dt) { for (const c of cracks) { if (c.t <= 0) continue; c.t -= dt; c.m.material.opacity = Math.min(1, c.t / 0.8); if (c.t <= 0) c.m.visible = false; } }
 
   /* ---------- damage taken ---------- */
+  // Every blow resolves through logic/combat.js: what the attack is (strike / sweep / thrust / slam / peril) against what
+  // the Knight is doing (dashing, airborne, guarding, and how freshly the guard went up). Returns true when the blow is
+  // spent (it hit, was guarded or deflected), so the attacker doesn't land it again; false when it was dodged or jumped.
+  // kind: an attack { kind, dmg, el, src } or the old strings ('ground' = low, can be jumped).
+  const tipW = new THREE.Vector3();
   G.hurtPlayer = (dmg, fx, fz, kind) => {
-    if (P.inv > 0 || P.ghost || G.god() || P.hp <= 0) return false;
-    if (kind === 'ground' && P.h > 0.7) return false;   // jumped over it
-    const sk = G.skills ? G.skills.onHurt(dmg, fx, fz, kind) : null;
-    if (sk === 'block') return false;   // Iron Vow caught it
-    if (sk === 'armor') {   // mid-skill: take the damage without flinching
-      P.hp = Math.max(0, P.hp - Math.round(dmg * 0.7)); P.inv = 0.35; knight.flash(); G.shake(0.25); sfx('hit');
-      particles.burst(P.x, P.y + 1.1, P.z, 10, ['#ff5a4a', '#ffd0c0'], { s1: 4, size: 0.07 });
-      if (P.hp <= 0) { G.skills.cancel(); G.onDeath && G.onDeath(); }
-      return true;
+    const atk = kind && typeof kind === 'object' ? { dmg, ...kind } : { kind: kind === 'ground' ? 'sweep' : 'strike', dmg };
+    if (P.ghost || G.god() || P.hp <= 0) return false;
+    const dashing = P.dashAge <= DASH_IFRAMES;
+    if (!dashing && P.inv > 0) return false;   // just hit, plunging, getting up
+    if (!dashing) {
+      const sk = G.skills ? G.skills.onHurt(atk.dmg, fx, fz, atk.kind) : null;
+      if (sk === 'block') return true;   // Iron Vow / Rime Ward caught it
+      if (sk === 'armor') {   // mid-skill: take the damage without flinching
+        P.hp = Math.max(0, P.hp - Math.round(atk.dmg * 0.7)); P.inv = 0.35; knight.flash(); G.shake(0.25); sfx('hit');
+        particles.burst(P.x, P.y + 1.1, P.z, 10, ['#ff5a4a', '#ffd0c0'], { s1: 4, size: 0.07 });
+        if (P.hp <= 0) { G.skills.cancel(); G.onDeath && G.onDeath(); }
+        return true;
+      }
     }
-    P.hp = Math.max(0, P.hp - dmg); P.inv = 0.6; P.hurtT = 0.4; knight.flash();
-    const dx = P.x - fx, dz = P.z - fz, l = Math.hypot(dx, dz) || 1; P.vx += dx / l * 9; P.vz += dz / l * 9; P.atk = null; P.drawing = false; P.draw = 0;
-    G.hitstop(0.07); G.shake(0.5); sfx('hit', true);
+    const toA = Math.atan2(fx - P.x, fz - P.z), front = Math.abs(angDiff(toA, P.yaw)) < 1.75;
+    const dashToward = dashing && P.dashDir && (P.dashDir[0] * Math.sin(toA) + P.dashDir[1] * Math.cos(toA)) > 0.5;
+    const r = resolveHit(atk, { dashing, dashAge: P.dashAge, dashToward, airH: P.h, guarding: P.guarding, guardAge: P.guardS.age, win: deflectWindow(P.guardS), stamina: P.stam.v, front });
+    const awayX = P.x - fx, awayZ = P.z - fz, al = Math.hypot(awayX, awayZ) || 1;
+    G.lastDefence = r.out;
+    switch (r.out) {
+      case 'perfectDodge': case 'pierce':
+        if (!P.pdDone) {   // once per dash: a beat of slow time, the dash's stamina back, and the next blow is a critical
+          P.pdDone = true; refund(P.stam, STAM.dash); P.critT = r.out === 'pierce' ? CRIT.pierceT : CRIT.afterDodgeT; knight.afterimage();
+          G.slowmo && G.slowmo(0.3, 0.35); sfx('perfect'); G.num(P.x, P.y + 2.5, P.z, r.out === 'pierce' ? 'PIERCE' : 'PERFECT', true, '#cfe8ff');
+          if (r.out === 'pierce' && G.onPierce) G.onPierce(atk, fx, fz);
+        }
+        return false;
+      case 'dodged': return false;
+      case 'jumped': P.vaultT = 0.7; if (G.onJumped) G.onJumped(atk, fx, fz); return false;
+      case 'deflect': {
+        refund(P.stam, -r.stam); P.inv = 0.12; P.deflectT = 0.2;
+        if (knight.bladeTip) knight.bladeTip.getWorldPosition(tipW); else tipW.set(P.x + Math.sin(P.yaw) * 0.6, P.y + 1.3, P.z + Math.cos(P.yaw) * 0.6);
+        particles.burst(tipW.x, tipW.y, tipW.z, 16, ['#ffffff', '#ffe9a8', '#ffc870'], { s1: 7, size: 0.06, l1: 0.25 });
+        G.hitstop(0.09); G.shake(0.22); sfx('clink'); sfx('perfect'); G.num(P.x, P.y + 2.4, P.z, 'DEFLECT', true, '#fff4d0');
+        if (r.catch != null) { P.catchEl = r.catch; P.catchT = 6; G.num(P.x, P.y + 2.9, P.z, 'caught ' + ELEM[r.catch].name, false, ELEM[r.catch].col); }
+        if (G.onDeflect) G.onDeflect(atk, fx, fz);
+        return true;
+      }
+      case 'guard':
+        spend(P.stam, r.stam); P.inv = 0.15; P.vx += awayX / al * 4; P.vz += awayZ / al * 4; sfx('clink'); G.shake(0.12);
+        if (knight.bladeTip) { knight.bladeTip.getWorldPosition(tipW); particles.burst(tipW.x, tipW.y, tipW.z, 6, ['#ffe9a8', '#ffffff'], { s1: 3, size: 0.05, l1: 0.2 }); }
+        if (r.dmg > 0) { P.hp = Math.max(0, P.hp - r.dmg); knight.flash(); if (P.hp <= 0) { G.onDeath && G.onDeath(); } }
+        return true;
+      case 'guardBreak':
+        P.stam.v = 0; P.stam.winded = STAM.windT; P.guarding = false; guardRelease(P.guardS); P.stunT = 0.8; P.inv = 0.35;
+        P.hp = Math.max(0, P.hp - r.dmg); knight.flash(); P.vx += awayX / al * 6; P.vz += awayZ / al * 6; G.hitstop(0.08); G.shake(0.4); sfx('thunk'); sfx('hit');
+        G.num(P.x, P.y + 2.4, P.z, 'GUARD BROKEN', true, '#ff8a6a'); if (P.hp <= 0) { G.onDeath && G.onDeath(); }
+        return true;
+    }
+    // hit or knockdown
+    const down = r.out === 'knockdown';
+    P.hp = Math.max(0, P.hp - r.dmg); P.inv = down ? 0.5 : 0.35; P.hurtT = 0.4; knight.flash();
+    if (down) { P.knockT = 1.0; P.guarding = false; P.atk = null; P.squash = 0.2; G.num(P.x, P.y + 2.4, P.z, 'DOWN', false, '#ffb0a0'); }
+    if (P.drinkT > FLASK.drink - 0.55) P.drinkT = 0;   // hit before the draught took: wasted
+    P.vx += awayX / al * (down ? 12 : 9); P.vz += awayZ / al * (down ? 12 : 9); P.atk = null; P.drawing = false; P.draw = 0;
+    G.hitstop(0.07); G.shake(down ? 0.6 : 0.5); sfx('hit', true);
     particles.burst(P.x, P.y + 1.1, P.z, 16, ['#ff5a4a', '#ffd0c0'], { s1: 5, size: 0.08 });
     if (P.hp <= 0) { G.onDeath && G.onDeath(); }
     return true;
@@ -304,6 +367,35 @@ export function createPlayer(G) {
   function update(dt, inp) {
     if (P.hp <= 0) { knight.update({ dt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: false, roll: 0 }); archery.update(dt); return; }
     if (inp.elem != null && inp.elem !== P.elem) { P.elem = inp.elem; sfx('ui'); G.num(P.x, P.y + 2.6, P.z, ELEM[P.elem].name, false, ELEM[P.elem].col); }
+    P.dashAge += dt; P.critT = Math.max(0, P.critT - dt); P.catchT = Math.max(0, P.catchT - dt); P.stamDeny = Math.max(0, P.stamDeny - dt); P.vaultT = Math.max(0, (P.vaultT || 0) - dt); P.deflectT = Math.max(0, (P.deflectT || 0) - dt);
+    tickGuard(P.guardS, dt); tickStamina(P.stam, dt, P.guarding, G.staminaK ? G.staminaK() : 1);
+    // knocked down / guard broken: no control (from a knockdown, a dash after a moment = a get-up roll)
+    if (P.knockT > 0 || P.stunT > 0) {
+      const roll = P.knockT > 0 && inp.dash && P.knockT < 0.75;
+      P.knockT = Math.max(0, P.knockT - dt); P.stunT = Math.max(0, P.stunT - dt); P.hurtT = Math.max(P.hurtT, 0.3);
+      inp = { ...inp, mx: 0, mz: 0, attackPress: false, attackHeld: false, jump: false, drawHeld: false, fire: false, skill: null, guard: false, guardPress: false, flask: false, sprint: false, dash: roll };
+      if (roll) { P.knockT = 0; P.freeDash = true; }
+    }
+    // flask: a slow draught (walk slowly; a hit before it takes wastes it)
+    if (inp.flask && P.drinkT <= 0) {
+      if (P.flasks > 0 && !P.atk && !P.skill && !P.air && P.dashT <= 0 && !P.plunge) { P.flasks--; P.drinkT = FLASK.drink; P.drank = false; P.guarding = false; sfx('ui'); }
+      else if (P.flasks <= 0) { sfx('thunk'); G.num(P.x, P.y + 2.4, P.z, 'no flasks', false, '#bfb3a0'); }
+    }
+    if (P.drinkT > 0) {
+      P.drinkT = Math.max(0, P.drinkT - dt);
+      if (!P.drank && P.drinkT <= FLASK.drink - 0.55) { P.drank = true; const h = Math.min(FLASK.heal, P.max - P.hp); P.hp += h; G.num(P.x, P.y + 2.4, P.z, '+' + Math.round(h), false, '#9cf0a8'); sfx('perfect');
+        particles.burst(P.x, P.y + 1, P.z, 14, ['#9cf0a8', '#fff4c0'], { up: 2, s1: 1.5, size: 0.07, l1: 0.6 }); }
+      if (Math.random() < dt * 20) particles.add.spawn({ x: P.x + (Math.random() - 0.5) * 0.8, y: P.y + 0.3 + Math.random(), z: P.z + (Math.random() - 0.5) * 0.8, vy: 1.2, drag: 1, life: 0.5, size: 0.05, col: new THREE.Color('#bff5c0') });
+      inp = { ...inp, attackPress: false, attackHeld: false, dash: false, jump: false, drawHeld: false, fire: false, skill: null, guard: false, guardPress: false, sprint: false };
+    }
+    // guard: hold to guard (blocks frontal strikes for stamina); pressing it just before a blow lands = a deflect
+    if (inp.guardPress) guardPress(P.guardS);
+    const canGuard = !P.air && P.dashT <= 0 && !P.drawing && !P.skill && !P.plunge && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging) && P.drinkT <= 0;
+    if (inp.guard && canGuard) {
+      if (P.atk) P.atk = null;   // guard cuts a wind-up, a charging spin or recovery
+      if (!P.guarding && knight.sheathed) knight.setSheathed(false, false);
+      P.guarding = true; P.combatT = 0;
+    } else if (P.guarding) { P.guarding = false; guardRelease(P.guardS); }
     P.dashCd = Math.max(0, P.dashCd - dt); P.relT = Math.max(0, P.relT - dt); P.inv = Math.max(0, P.inv - dt); P.fireCd = Math.max(0, P.fireCd - dt); P.faceHoldT = Math.max(0, (P.faceHoldT || 0) - dt); P.hurtT = Math.max(0, P.hurtT - dt);
     updPlunge(dt); updCracks(dt);
     if (inp.aim) { P.ax = inp.aim.x; P.az = inp.aim.z; }
@@ -316,8 +408,11 @@ export function createPlayer(G) {
     // how long the stick has been held, and the facing from before (a step dash keeps that facing, not the half-turn)
     if (Math.hypot(inp.mx, inp.mz) > 0.1) P.moveT = (P.moveT || 0) + dt; else { P.moveT = 0; if (P.dashT <= 0) P.restYaw = P.yaw; }
     // dash: a short burst with i-frames. Cancels attack recovery and the bow draw, not the strike itself.
+    if (inp.dash && !P.freeDash && P.dashCd <= 0 && P.dashT <= 0 && !canAct(P.stam)) { denyStam(); inp = { ...inp, dash: false }; }
     if (inp.dash && P.dashCd <= 0 && P.dashT <= 0 && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging) && !(P.air && P.airDash) && !(P.atk && P.atk.kind === 'plunge') && !(P.plunge && P.plunge.t < 0.1)) {
       P.plunge = null;   // a dash cancels the plunge's landing lag
+      if (P.freeDash) P.freeDash = false; else spend(P.stam, STAM.dash);   // (a get-up roll is free)
+      P.dashAge = 0; P.pdDone = false; P.guarding = false;
       if (P.skill) G.skills.cancel();   // (only allowed in a skill's recovery)
       if (P.air) { P.airDash = true; P.vy = 0; }
       let dx = inp.mx, dz = inp.mz; if (Math.hypot(dx, dz) < 0.1) { dx = Math.sin(P.yaw); dz = Math.cos(P.yaw); }
@@ -387,8 +482,9 @@ export function createPlayer(G) {
     const attacking = P.atk && (P.atk.ph < 2 || P.atk.charging);
     const plg = P.plunge ? (P.plunge.ph === 'rise' ? 0.1 : P.plunge.ph === 'fall' ? 0.3 : P.plunge.t < 0.24 ? 0 : 0.45) : 1;
     // sprint: hold Shift / B / the Dash button (a tap still dashes) while moving freely on the ground
-    P.sprinting = !!inp.sprint && Math.hypot(inp.mx, inp.mz) > 0.5 && !attacking && !P.drawing && !P.plunge && P.dashT <= 0 && !P.air && !inp.walk && !P.skill;
-    const sp = SPEED * plg * (P.sprinting ? SPRINT_K : 1) * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1);
+    P.sprinting = !!inp.sprint && Math.hypot(inp.mx, inp.mz) > 0.5 && !attacking && !P.drawing && !P.plunge && P.dashT <= 0 && !P.air && !inp.walk && !P.skill && !P.guarding && canAct(P.stam);
+    if (P.sprinting) spend(P.stam, STAM.sprint * dt);
+    const sp = SPEED * plg * (P.sprinting ? SPRINT_K : 1) * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1) * (P.guarding ? 0.45 : 1) * (P.drinkT > 0 ? FLASK.slow : 1) * (P.knockT > 0 || P.stunT > 0 ? 0 : 1);
     const surf = !P.air && !P.ghost && G.chemSurface ? G.chemSurface(P.x, P.z) : null;   // the material underfoot
     let tvx = inp.mx * sp * (surf ? surf.slow : 1), tvz = inp.mz * sp * (surf ? surf.slow : 1);
     if (P.skill) { const k = 1 - Math.exp(-(P.skill.damp || 25) * dt); P.vx += (P.skill.vx - P.vx) * k; P.vz += (P.skill.vz - P.vz) * k; }   // the skill drives the body
@@ -425,7 +521,9 @@ export function createPlayer(G) {
     else {
       // jump: buffered press + coyote time so it never feels like it ate the input
       P.jumpBuf = inp.jump ? 0.12 : Math.max(0, P.jumpBuf - dt); P.coyote = P.air ? Math.max(0, P.coyote - dt) : 0.1;
+      if (P.jumpBuf > 0 && P.coyote > 0 && !(P.atk && P.atk.ph < 2 && P.atk.kind !== 'air') && P.dashT <= 0 && !canAct(P.stam)) { P.jumpBuf = 0; denyStam(); }
       if (P.jumpBuf > 0 && P.coyote > 0 && !(P.atk && P.atk.ph < 2 && P.atk.kind !== 'air') && P.dashT <= 0) {
+        spend(P.stam, STAM.jump); P.guarding = false;
         P.jumpBuf = 0; P.coyote = 0; P.air = true; P.vy = 9.2; P.airDash = false; P.airSlash = 0; P.hover = 0; P.squash = -0.06; P.atk = null;
         P.airT = 0; P.jumped = true; P.jumpRun = clamp(spd / SPEED, 0, 1.5);   // for the jump animation: standing vs running take-off
         sfx('dash'); particles.puff(P.x, gy, P.z, 6, '#8a8478', { s: 0.9 });
@@ -451,7 +549,7 @@ export function createPlayer(G) {
     P.h = Math.max(0, P.y - gy); if (P.air) P.airT = (P.airT || 0) + dt; P.landT = Math.max(0, (P.landT || 0) - dt);
     const lk = G.lockTarget && G.lockTarget();
     if (lk && !P.atk && P.dashT <= 0 && !P.drawing) P.yaw += angDiff(Math.atan2(lk.x - P.x, lk.z - P.z), P.yaw) * (1 - Math.exp(-14 * dt));   // locked: face the target, strafe
-    else if (spd > 0.4 && !P.drawing && !P.atk && P.dashT <= 0 && !(P.faceHoldT > 0)) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
+    else if (spd > 0.4 && !P.drawing && !P.atk && P.dashT <= 0 && !(P.faceHoldT > 0) && !P.guarding) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-12 * dt));
     if (P.drawing || P.relT > 0) P.yaw += angDiff(P.drawing ? want : P.aimYaw, P.yaw) * (1 - Math.exp(-(P.autoRel ? 20 : 10) * dt));
     P.move = P.atk && !P.atk.charging && !P.atk.upper ? 0 : clamp(spd / SPEED, 0, 1.4);   // charging a heavy still walks (crouched shuffle)   // knight reads speed for stride length
     if (P.move > 0.5 && Math.random() < dt * 6 && !P.ghost) particles.puff(P.x, P.y, P.z, 1, '#8a8478', { s: 0.4 });
@@ -460,7 +558,8 @@ export function createPlayer(G) {
     knight.root.position.set(P.x, P.y, P.z);
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, throwK: P.throwT > 0 ? 1 - P.throwT / 0.32 : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail, upper: P.atk.upper } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: ((G.lockTarget && G.lockTarget()) || (P.atk && P.atk.upper)) && spd > 0.4 && (!P.atk || P.atk.upper) ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
+      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail, upper: P.atk.upper }
+        : P.guarding || P.deflectT > 0 ? { kind: 'skill', pose: PS.guard, ph: P.deflectT > 0 ? 1 + (1 - P.deflectT / 0.2) : Math.min(2, P.guardS.age < 0.08 ? 1 + P.guardS.age / 0.08 : 2), charge: 0, upper: true, glow: P.deflectT > 0 ? 1 : 0 } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.catchT > 0 ? ELEM[P.catchEl].col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: ((G.lockTarget && G.lockTarget()) || (P.atk && P.atk.upper) || P.guarding) && spd > 0.4 && (!P.atk || P.atk.upper) ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const tppAim = !!P.aimPt, lobbing = P.drawing && !tppAim && Math.abs(P.elev || 0) > 0.03;
     const pm = G.pathMode ? G.pathMode() : 'faint', PATH = { clear: { a: 0.85, landA: 1 }, faint: { a: 0.28, landA: 0.35 } }[pm];   // third person: the flight path, as clear / faint / off

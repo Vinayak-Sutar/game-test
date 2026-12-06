@@ -47,7 +47,8 @@ export function createTools(G) {
   const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), shellMat); shell.visible = false; scene.add(shell);
   const hurt0 = G.hurtPlayer;
   G.hurtPlayer = (dmg, fx, fz, kind) => {
-    if (P.ward > 0 && kind !== 'ground') { wardTake(); return false; }
+    const k = kind && typeof kind === 'object' ? kind.kind : kind;
+    if (P.ward > 0 && k !== 'ground' && k !== 'sweep' && k !== 'peril') { wardTake(); return true; }   // (true: the blow is spent on the shell)
     return hurt0(dmg, fx, fz, kind);
   };
   function wardTake() {

@@ -62,6 +62,7 @@ const PS = {
 };
 
 // shape: how the touch aim indicator draws it (circle at `at` metres ahead / lane / cone); range: auto-aim reach
+export { PS };
 export const SKILLS = {
   quake: { name: 'Earthsplitter', cd: 9, desc: 'Leap and drive the blade into the ground: a shockwave, and a ring of stone bursts out of the earth.', shape: { kind: 'circle', r: 7, at: 1.5 }, range: 4 },
   wave: { name: 'Crescent Rend', cd: 5, desc: 'A wide cut that throws a crescent of force forward. It pierces everything in its path.', shape: { kind: 'lane', len: 17, w: 4.4 }, range: 14 },
@@ -550,6 +551,7 @@ export function createSkills(G, { P, targets }) {
     if (K && !(spell && K.t >= K.cancel)) return false;   // a spell can cut the recovery of whatever ran before it (weave spells into skills)
     if (P.hp <= 0 || P.dashT > 0 || P.plunge || P.zip || P.ghost) return false;
     if (spell && !ess.can(A.cost)) { G.skillDenied && G.skillDenied(slot, 'ess'); return false; }
+    if (!spell && G.stam && !G.stam.can()) { G.stam.deny(); return false; }   // sword and bow skills cost stamina (spells cost Essence)
     if (K) end();
     if (!spell && !A.bow && knight.sheathed) knight.setSheathed(false, false);
     let yaw = pickYaw(inp, id); const el = spell ? (A.el ?? P.elem) : P.elem;
@@ -557,6 +559,7 @@ export function createSkills(G, { P, targets }) {
     if (spell) { [K.tx, K.tz] = pickPoint(inp, id, yaw); if (K.tx !== P.x || K.tz !== P.z) K.yaw = yaw = Math.atan2(K.tx - P.x, K.tz - P.z); ess.spend(A.cost); if (A.el != null) P.elem = A.el; }   // casting attunes the element
     P.yaw = yaw; P.atk = null; P.drawing = false; P.draw = 0; P.autoRel = false; P.queued = false; P.buf = 0; P.bowBuf = 0; P.combatT = 0; P.skill = K;
     K.upper = !!RUN[id].upper; K.bow = !!RUN[id].bow;
+    if (!spell && G.stam) G.stam.spend('skill');
     cd[id] = A.cd * (G.skillCdK ? G.skillCdK() : 1);
     if (RUN[id].start) RUN[id].start(K);
     G.skillCast && G.skillCast(slot);

@@ -154,7 +154,7 @@ function applyBow() { Object.assign(BOW, { tap: S.bowTap, full: S.bowFull, perfe
 applyBow(); G.chargeLoop = () => S.chargeLoop === true; G.god = () => !!S.god;
 let slowT = 0, slowK = 1; G.slowmo = (t, k) => { slowT = Math.max(slowT, t); slowK = Math.min(slowK, k); };
 G.denyCharges = () => { const c = $('#charges'); c.classList.remove('deny'); void c.offsetWidth; c.classList.add('deny'); };
-G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; }, 1600); };
+G.onDeath = () => { G.slowmo(1.2, 0.3); toast('The Knight falls', 'rising at camp'); setTimeout(() => { G.bosses.end(); const c = ZONES.find(z => z.id === 'camp'); player.teleport(c.x, c.z + 2); P.hp = P.max; P.charges = 4; P.inv = 1; P.knockT = P.stunT = P.drinkT = 0; G.refillFlasks(); G.stam.refill(); }, 1600); };
 function spawnWave(kind) {
   const pen = ZONES.find(z => z.id === 'pens'), inPen = pen && Math.hypot(P.x - pen.x, P.z - pen.z) < pen.r - 1;
   const awayYaw = inPen ? Math.atan2(pen.x - P.x, pen.z - P.z) + (Math.hypot(P.x - pen.x, P.z - pen.z) < 2 ? P.yaw : 0) : P.yaw;
@@ -308,7 +308,7 @@ function setView(m, quiet) {
   if (!VIEWS[m]) m = 'iso';
   if (m === 'third') { TP.yaw = P.yaw + Math.PI; TP.pitch = 0.12; }
   S.camMode = m; viewMode = m; ST.save(); dev.sync && dev.sync();
-  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? (input.touch ? 'drag the right side to look · hold Bow to draw, drag it to aim' : 'mouse to look · right click: hold to draw, release to shoot · Q to lock on') : input.touch ? 'View button for third person' : 'V for third person');
+  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? (input.touch ? 'drag the right side to look · hold Bow to draw, drag it to aim' : 'mouse to look · right click: hold to draw, release to shoot · T to lock on · Q guard') : input.touch ? 'View button for third person' : 'V for third person');
 }
 function updCamera(dt) {
   if (viewMode !== (S.camMode || 'iso')) setView(S.camMode || 'iso', viewMode === null);
@@ -437,7 +437,7 @@ G.toast = (a, b) => toast(a, b);
 function toast(name, sub) { const t = $('#toast'); t.querySelector('b').textContent = name; t.querySelector('span').textContent = sub || ''; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); }
 function zoneCheck() { const z = ZONES.find(zn => Math.hypot(P.x - zn.x, P.z - zn.z) < zn.r); const id = z ? z.id : null; if (id !== curZone) { curZone = id; if (z) toast(z.name, z.desc); } }
 
-const hpFill = $('#hpFill'), essFill = $('#essFill');
+const hpFill = $('#hpFill'), essFill = $('#essFill'), stFill = $('#stFill'), stBar = $('#stBar'), flaskEl = $('#flaskB');
 function buildHud() {
   $('#elems').innerHTML = ELEM.map((e, i) => `<button class="el" data-i="${i}" style="--c:${e.col}" aria-label="${e.name}"><i></i><kbd>${i + 1}</kbd></button>`).join('');
   // touch: only the current element shows; tap it for a fan of the four, tap one to attune (or tap away to close)
@@ -455,6 +455,11 @@ function updHud() {
   hpFill.style.transform = `scaleX(${P.hp / P.max})`;
   if (S.skillNoCd) G.skills.ess.fill();   // practice mode: free spells
   { const e = G.skills.ess.frac; if (Math.abs(e - (updHud.e ?? -1)) > 0.002) { updHud.e = e; essFill.style.transform = `scaleX(${e})`; } }
+  { const s = P.stam.v / P.stam.max; if (Math.abs(s - (updHud.s ?? -1)) > 0.002) { updHud.s = s; stFill.style.transform = `scaleX(${s})`; }
+    const w = P.stam.winded > 0 || P.stamDeny > 0; if (w !== updHud.w) { updHud.w = w; stBar.classList.toggle('low', w); } }
+  if (P.flasks !== updHud.f) { updHud.f = P.flasks; [...flaskEl.querySelectorAll('i')].forEach((p, i) => p.classList.toggle('on', i < P.flasks)); flaskEl.classList.toggle('empty', P.flasks <= 0); }
+  // resting at camp (out of combat) refills the flasks
+  if (curZone === 'camp' && P.flasks < 3 && (P.combatT || 0) > 3) { G.refillFlasks(); toast('Flasks refilled', 'rest at camp'); }
   $('#charges').hidden = S.chargeLoop !== true;
   const ch = S.chargeLoop === true ? P.charges : 4; if (ch !== updHud.c) { updHud.c = ch; [...$('#charges').children].forEach((p, i) => p.classList.toggle('on', i < ch)); }
   if (P.elem !== lastElem) { lastElem = P.elem; [...$('#elems').children].forEach((b, i) => b.classList.toggle('on', i === P.elem)); }
@@ -582,6 +587,11 @@ function readIntent() {
   const atkNow = (!input.touch && !bowLmb && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
   out.attackPress = (atkNow && !readIntent.prevAtk) || !!input.atkTap; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
+  // guard: Q (PC) · RB (gamepad, when the bow isn't drawn) · the touch Guard button. Flask: 5 · D-pad left · touch flask
+  const rbBow = !!(gp && gpDown(5) && (gDraw || P.drawing));
+  const guardNow = (!input.touch && input.down('q')) || !!input.guardHeld || !!(gp && gpDown(5) && !rbBow && !padSkill && !padSpell);
+  out.guard = guardNow; out.guardPress = (guardNow && !readIntent.prevGuard) || !!input.guardTap; readIntent.prevGuard = guardNow;
+  out.flask = input.hit('5') || !!input.flaskPress || gpHit(14);
   const zPage = !input.touch && input.down('z');
   ['r', 'f', 'c', 'x'].forEach((k, i) => { if (input.hit(k)) { out.skill = i + (zPage ? 4 : 0); out.skillSrc = 'kb'; skHold = { key: k }; } });
   if (gp) [2, 3, 1, 0].forEach((b, i) => { const on = (padSkill || padSpell) && !!(gp.buttons[b] && gp.buttons[b].pressed); if (on && !skPrev[i]) { out.skill = i + (padSpell ? 4 : 0); out.skillSrc = 'pad'; skHold = { btn: b }; if (padSpell) lbUsed = true; } skPrev[i] = on; });
@@ -607,7 +617,7 @@ function readIntent() {
   // is the button that started the running cast still held? (charged and channelled spells)
   out.skillHeld = !!(skHold && (skHold.key ? input.down(skHold.key) : skHold.btn != null ? gpDown(skHold.btn) : false));
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
-  if (gp) { const step = (gpHit(15) ? 1 : 0) - (gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
+  if (gp && gpHit(15)) out.elem = (P.elem + 1) % 4;   // D-pad right cycles the element (left is the flask)
   // tools: PC hold Tab + flick (tap Tab = previous), E = use · gamepad hold D-pad up + right stick (tap = previous), Y = use
   if (!input.touch) {
     if (input.hit('tab') && !flick.active) { flick.start(); toolSrc = 'kb'; toolO = [input.mouse.x, input.mouse.y]; }
@@ -619,7 +629,7 @@ function readIntent() {
     if (toolSrc === 'pad') { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.hypot(sx, sy) > 0.35) flick.set(sx * 90, sy * 90);
       if (!gpDown(12)) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
   }
-  const padActive = gp && (gAim || gDraw || gpDown(5)), tpp = viewMode === 'third';
+  const rbAim = !!(gp && gpDown(5) && (gDraw || P.drawing)), padActive = gp && (gAim || gDraw || rbAim), tpp = viewMode === 'third';
   if (tpp) {
     const touchBow = input.touch && !padActive; crossAim(out, touchBow ? 0.16 : 0.1);
     if (touchBow) { out.drawHeld = input.aimStick.on; if (input.aimPress && !input.aimStick.on) out.fire = true; }   // Bow button: hold = draw, tap = quick shot
@@ -640,9 +650,9 @@ function readIntent() {
     }
     if (input.aimTap) { out.aim = autoAim(); out.fire = true; }
     if (!out.aim) { let best = null, bd = G.aimAssistOn() ? 6 : 0; for (const e of G.enemies.list) if (!e.dead) { const dd = Math.hypot(e.x - P.x, e.z - P.z); if (dd < bd) { bd = dd; best = e; } } out.aim = best ? { x: best.x, z: best.z } : { x: P.x + Math.sin(P.yaw) * 3, z: P.z + Math.cos(P.yaw) * 3 }; }
-  } else if (gp && (gAim || gDraw || gpDown(5))) {
+  } else if (gp && (gAim || gDraw || rbAim)) {
     readIntent.padAim = true; out.drawHeld = gDraw; out.aimHold = true;
-    if (gpDown(5)) {   // RB held: the right stick sets the trajectory (up = raise the bow); direction stays where it was
+    if (rbAim) {   // RB held while drawing: the right stick sets the trajectory (up = raise the bow); direction stays where it was
       const up = -(gp.axes[3] || 0); out.elev = clamp(elevFromStick(up), ELEV_MIN, ELEV_MAX);
       if (!readIntent.gAimV) readIntent.gAimV = [Math.sin(P.aimYaw), Math.cos(P.aimYaw)];
       out.aim = { x: P.x + readIntent.gAimV[0] * 10, z: P.z + readIntent.gAimV[1] * 10 };
@@ -672,7 +682,7 @@ function readIntent() {
     if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }
   if (input.hit('v')) { setView(viewMode === 'third' ? 'iso' : 'third'); if (viewMode === 'third' && !input.touch) input.lockPointer(true); }
-  if (input.hit('q') || input.mouse.mClick || gpHit(11) || input.lockPress) {
+  if (input.hit('t') || input.mouse.mClick || gpHit(11) || input.lockPress) {   // lock on: T / middle click / R3 / touch Lock (Q is guard)
     if (LOCK.ref) { LOCK.ref = null; sfx('ui'); } else if (acquireLock()) sfx('ui'); else if (viewMode === 'third') TP.yaw = P.yaw + Math.PI;   // nothing to lock: recentre
   }
   validateLock();
