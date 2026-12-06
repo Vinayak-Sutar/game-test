@@ -24,6 +24,7 @@ import { createPlayer } from './actors/player.js';
 import { BOW, BOW_DEFAULTS } from './actors/archery.js';
 import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
 import { createVFX } from './actors/vfx.js';
+import { createTells } from './actors/tells.js';
 import { createSkills, ABILITIES } from './actors/skills.js';
 import { createSkillBar } from './ui/skillbar.js';
 import { createWheel } from './ui/wheel.js';
@@ -124,7 +125,7 @@ const player = createPlayer(Object.assign(G, {
   trail: () => {},
 }));
 const P = player.P;
-G.camera = camera; G.fx = createFX(scene, particles); G.vfx = createVFX(scene, particles, camera, world); G.tele = createTelegraphs(scene); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
+G.camera = camera; G.fx = createFX(scene, particles); G.vfx = createVFX(scene, particles, camera, world); G.tele = createTelegraphs(scene); G.tele.clear = () => S.warnings === 'clear'; G.warnMode = () => S.warnings || 'subtle'; G.tells = createTells(G); G.chargeRing = createChargeRing(scene); G.enemies = createEnemies(G); G.bosses = createBosses(G);
 G.player = player; G.chemWorld = createChemWorld(G, CHEM_LAYOUT);
 G.elemental = createElemental(G);
 G.tools = createTools(G);
@@ -543,11 +544,12 @@ setSound(S.sound); $('#bSound').textContent = 'Sound: ' + (S.sound ? 'on' : 'off
 const PATH_NAMES = { clear: 'clear', faint: 'faint', off: 'hidden' };
 function syncCtrl() {
   for (const r of document.querySelectorAll('#ctrlBox input[type=range]')) { const v = S[r.dataset.k] ?? DEFAULTS[r.dataset.k]; r.value = v; r.nextElementSibling.textContent = (+v).toFixed(2).replace(/0$/, '') + '×'; }
-  $('#bAssist').textContent = 'Aim assist: ' + (S.aimAssist !== false ? 'on' : 'off'); $('#bPath').textContent = 'Arrow path: ' + PATH_NAMES[S.pathMode || 'faint'];
+  $('#bAssist').textContent = 'Aim assist: ' + (S.aimAssist !== false ? 'on' : 'off'); $('#bPath').textContent = 'Arrow path: ' + PATH_NAMES[S.pathMode || 'faint']; $('#bWarn').textContent = 'Warnings: ' + (S.warnings === 'clear' ? 'clear' : 'subtle');
 }
 for (const r of document.querySelectorAll('#ctrlBox input[type=range]')) r.addEventListener('input', () => { S[r.dataset.k] = +r.value; ST.save(); syncCtrl(); dev.sync(); });
 $('#bCtrl').addEventListener('click', () => { $('#ctrlBox').hidden = !$('#ctrlBox').hidden; syncCtrl(); if (!$('#ctrlBox').hidden) $('#ctrlBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
 $('#bAssist').addEventListener('click', () => { S.aimAssist = S.aimAssist === false; ST.save(); syncCtrl(); dev.sync(); });
+$('#bWarn').addEventListener('click', () => { S.warnings = S.warnings === 'clear' ? 'subtle' : 'clear'; ST.save(); syncCtrl(); });   // subtle: attacks show on the foe (glints, dust, flares); clear: ground markers as well
 $('#bPath').addEventListener('click', () => { const o = ['clear', 'faint', 'off']; S.pathMode = o[(o.indexOf(S.pathMode || 'faint') + 1) % 3]; ST.save(); syncCtrl(); dev.sync(); });
 syncCtrl();
 for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu'), $('#spawnMenu')]) el.addEventListener('pointerdown', e => { if (e.target.closest('button,select,input,label,.pin,canvas')) e.stopPropagation(); });
@@ -764,7 +766,7 @@ function frame(now) {
   if (state === 'play') { const intent = readIntent(); if (G.armouryOpen) calmIntent(intent); if ($('#map').hidden) player.update(dt, intent); G.tools.update(dt); zoneCheck(); updHud(); }
   else { knight.update({ dt: rdt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: true }); }
   flick.update(rdt); toolRing.render({ touchAiming: useSrc === 'touch' && G.tools.armed && G.tools.armed.aiming, equipped: G.tools.equipped, cdFrac: G.tools.cdFrac, center: input.pointerLocked() || !toolO ? [W / 2, H / 2] : toolO, W, H });
-  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.puzzles.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.vfx.update(dt); G.tele.update(dt);
+  G.enemies.update(dt, P, !!S.passive || state !== 'play'); G.bosses.update(state === 'play' ? dt : 0, P); if (state === 'play') { G.chemWorld.update(dt); G.puzzles.update(dt); G.elemental.update(dt, P); } G.fx.update(dt); G.vfx.update(dt); G.tele.update(dt); G.tells.update(dt);
   applyDark();
   for (const d of G.dummies) { d.wobV += (-d.wob * 60 - d.wobV * 6) * rdt; d.wob += d.wobV * rdt; const dir = d.wobDir || 0; if (!d.target) d.body.rotation.set(Math.cos(dir) * d.wob * 0.25, 0, -Math.sin(dir) * d.wob * 0.25); }
   FOLIAGE_U.uTime.value = T; FOLIAGE_U.uPlayer.value.set(P.x, P.y, P.z);

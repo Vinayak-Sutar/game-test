@@ -68,22 +68,27 @@ export function createFX(scene, particles) {
 
 // Ground telegraph: a flat sector/circle that fills up, red-orange, for enemy wind-ups.
 export function createTelegraphs(scene) {
-  const mat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFill: { value: 0 }, uArc: { value: 6.3 }, uCol: { value: new THREE.Color('#ff5a3a') } },
+  const mat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFill: { value: 0 }, uArc: { value: 6.3 }, uFaint: { value: 0 }, uCol: { value: new THREE.Color('#ff5a3a') } },
     vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uFill, uArc; uniform vec3 uCol; varying vec2 vP;
+    fragmentShader: `uniform float uFill, uArc, uFaint; uniform vec3 uCol; varying vec2 vP;
       void main(){ float r = length(vP); float a = abs(atan(vP.x, vP.y)); if (r > 1.0 || a > uArc * 0.5) discard;
         float ring = smoothstep(0.9, 1.0, r) + smoothstep(uFill - 0.04, uFill, r) * (1.0 - smoothstep(uFill, uFill + 0.01, r)) * 0.0;
         float fill = r < uFill ? 0.32 : 0.08; float edge = smoothstep(0.86, 0.98, r);
+        if (uFaint > 0.5) { float e2 = smoothstep(0.9, 0.97, r) * (1.0 - smoothstep(0.985, 1.0, r)); gl_FragColor = vec4(uCol, e2 * 0.5); return; }   // faint: a thin outline, no timer
         gl_FragColor = vec4(uCol, fill + edge * 0.7); }` });
   const geo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), list = [];
   const laneGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
   return {
     add(x, y, z, yaw, radius, arc, dur, col = '#ff5a3a') { const m = new THREE.Mesh(geo, mat()); m.position.set(x, y + 0.06, z); m.rotation.y = yaw; m.scale.setScalar(radius); m.material.uniforms.uArc.value = arc; m.material.uniforms.uCol.value.set(col); m.renderOrder = 3; scene.add(m); const t = { m, t: 0, dur }; list.push(t); return t; },
+    // Where something lands that you can't see coming (lobs, eruptions, burrowing): a faint thin outline with no timer,
+    // unless Warnings is set to 'clear' (then the old filling marker).
+    mark(x, y, z, yaw, radius, arc, dur, col) { const t = this.add(x, y, z, yaw, radius, arc, dur, col); if (!(this.clear && this.clear())) t.m.material.uniforms.uFaint.value = 1; return t; },
+    markLane(x, y, z, yaw, len, width, dur, col) { const t = this.lane(x, y, z, yaw, len, width, dur, col); if (!(this.clear && this.clear())) t.m.material.uniforms.uFaint.value = 1; return t; },
     // A straight lane from (x,z) along yaw: length × width. Fills from the start toward the end.
     lane(x, y, z, yaw, len, width, dur, col = '#ff5a3a') {
-      const m = new THREE.Mesh(laneGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFill: { value: 0 }, uCol: { value: new THREE.Color(col) } },
+      const m = new THREE.Mesh(laneGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uFill: { value: 0 }, uFaint: { value: 0 }, uCol: { value: new THREE.Color(col) } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'uniform float uFill; uniform vec3 uCol; varying vec2 vUv; void main(){ float edge = smoothstep(0.38, 0.5, abs(vUv.x - 0.5)); float a = (vUv.y < uFill ? 0.32 : 0.08) + edge * 0.6; gl_FragColor = vec4(uCol, a); }' }));
+        fragmentShader: 'uniform float uFill, uFaint; uniform vec3 uCol; varying vec2 vUv; void main(){ float edge = smoothstep(0.38, 0.5, abs(vUv.x - 0.5)); float a = uFaint > 0.5 ? smoothstep(0.43, 0.48, abs(vUv.x - 0.5)) * 0.45 : (vUv.y < uFill ? 0.32 : 0.08) + edge * 0.6; gl_FragColor = vec4(uCol, a); }' }));
       m.position.set(x, y + 0.07, z); m.rotation.y = yaw; m.scale.set(width, 1, len); m.renderOrder = 3; scene.add(m);
       const t = { m, t: 0, dur }; list.push(t); return t;
     },

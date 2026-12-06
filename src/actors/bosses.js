@@ -269,11 +269,19 @@ export function createBosses(G) {
   }
 
   /* attacks */
-  function orb(x, y, z, a, sp, col, dmg = 12, r = 0) { G.enemies.makeOrb(x, y, z, Math.sin(a) * sp, Math.cos(a) * sp, col, { dmg, r, life: 5 }); }
-  function radial(b, n, off, sp, col, dmg, y) { for (let k = 0; k < n; k++) orb(b.x, y ?? b.y + 1.2, b.z, (k + off) / n * Math.PI * 2 + b.sa, sp, col, dmg); sfx('twang', 0.2); }
+  // Bosses hit ~25% harder than before, but every attack is one of the five kinds (logic/combat.js) with its tell (actors/tells.js) and its counter.
+  const BK = 1.25;
+  const hurt = (dmg, x, z, a) => G.hurtPlayer(Math.round(dmg * BK), x, z, a);
+  const A = (b, kind, o = {}) => ({ kind, src: b, ...o });
+  // where a boss's tell shows: f ahead of it, u above its feet, following it as it turns
+  const bpt = (b, f, u) => () => { const a = b.dir ?? b.yaw; return [b.x + Math.sin(a) * f, b.y + (b.hy || 0) + u, b.z + Math.cos(a) * f]; };
+  const warn = (b, kind, dur, o = {}) => G.tells.warn(b, kind, dur, o);
+  const reaim = (b, ...lane) => { if (b.tele && b.tele.decal) { b.tele.decal.kill = true; const d = G.tele.lane(...lane); b.tele.decal = d; b.tele.m = d.m; } };
+  function orb(x, y, z, a, sp, col, dmg = 12, r = 0, o = {}) { const q = G.enemies.makeOrb(x, y, z, Math.sin(a) * sp, Math.cos(a) * sp, col, { dmg: Math.round(dmg * BK), r, life: 5, ...o }); q.src = B; return q; }
+  function radial(b, n, off, sp, col, dmg, y, o) { for (let k = 0; k < n; k++) orb(b.x, y ?? b.y + 1.2, b.z, (k + off) / n * Math.PI * 2 + b.sa, sp, col, dmg, 0, o); sfx('twang', 0.2); }
   function lob(b, tx, tz, delay) {
     const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35, 0), poolMat()); scene.add(m);
-    const tele = G.tele.add(tx, groundY(tx, tz), tz, 0, 1.4, 6.3, 1.0 + delay, '#ff7a2a');
+    const tele = G.tele.mark(tx, groundY(tx, tz), tz, 0, 1.4, 6.3, 1.0 + delay, '#ff7a2a');
     lobs.push({ m, x0: b.x, z0: b.z, y0: b.y + 3, x1: tx, z1: tz, t: -delay, dur: 1.0, tele });
   }
   function pool(x, z, r, t = 7) { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 9).rotateX(-Math.PI / 2), poolMat()); m.position.set(x, groundY(x, z) + 0.05, z); m.renderOrder = 2; scene.add(m); pools.push({ m, x, z, r, t, cooled: false, tick: 0 }); }
@@ -284,29 +292,30 @@ export function createBosses(G) {
     if (b.st !== 'charge' && b.st !== 'dazed' && b.st !== 'intro') b.yaw += clamp(angDiff(toP, b.yaw), -2.4 * dt, 2.4 * dt);
     let mv = 0, legK = 0;
     switch (b.st) {
-      case 'walk': mv = b.phase === 2 ? 2.2 : 1.7; legK = 1; if ((b.t -= dt) <= 0) { b.cnt++; if (b.cnt % 3 === 0 && d < 5) { b.st = 'stompw'; b.t = 0.8; b.tele = G.tele.add(b.x, b.y, b.z, 0, 3.2, 6.3, 0.8); } else { b.st = 'wind'; b.t = 0.9; } } break;
+      case 'walk': mv = b.phase === 2 ? 2.2 : 1.7; legK = 1; if ((b.t -= dt) <= 0) { b.cnt++; if (b.cnt % 3 === 0 && d < 5) { b.st = 'stompw'; b.t = 0.8; b.tele = warn(b, 'slam', 0.8, { size: 2, decal: ['add', b.x, b.y, b.z, 0, 3.2, 6.3, 0.8] }); } else { b.st = 'wind'; b.t = 0.9; b.dir = toP; b.tele = warn(b, 'thrust', 0.9, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, 0.9] }); } } break;
       case 'wind':
-        if (b.t > 0.35) { b.dir = toP; b.yaw = toP; if (b.tele) b.tele.kill = true; b.tele = G.tele.lane(b.x, b.y, b.z, b.dir, 16, 2.6, b.t); }
+        if (!b.tele) { b.dir = toP; b.tele = warn(b, 'thrust', b.t, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, b.t] }); }   // (a chained charge)
+        if (b.t > 0.35) { b.dir = toP; b.yaw = toP; reaim(b, b.x, b.y, b.z, b.dir, 16, 2.6, b.t); }
         if (Math.random() < 0.4) particles.puff(b.x - Math.sin(b.yaw) * 1.5, b.y, b.z - Math.cos(b.yaw) * 1.5, 1, '#8a8478', { s: 0.8 });
         if ((b.t -= dt) <= 0) { b.st = 'charge'; b.t = 1.1; b.hitP = false; b.tele = null; sfx('dash'); } break;
       case 'charge': {
         const sp = b.phase === 2 ? 14 : 12, nx = b.x + Math.sin(b.dir) * sp * dt, nz = b.z + Math.cos(b.dir) * sp * dt; legK = 2.5;
         if (Math.random() < 0.8) particles.puff(b.x, b.y, b.z, 1, '#8a8478', { s: 1.2 });
-        if (!b.hitP && d < b.r + 0.6 && G.hurtPlayer(22, b.x, b.z, 'ground')) b.hitP = true;
+        if (!b.hitP && d < b.r + 0.6 && hurt(22, b.x, b.z, A(b, 'thrust'))) b.hitP = true;
         // pillar ahead? crash into it: pillar shatters, boss is dazed
         const hx = b.x + Math.sin(b.dir) * (b.r + 0.3), hz = b.z + Math.cos(b.dir) * (b.r + 0.3);
         const pil = G.arenaPillars.find(p => !p.broken && Math.hypot(p.col.x - hx, p.col.z - hz) < p.col.r + 0.4);
         if (pil) { breakPillar(pil); daze(b, 2.6); G.shake(0.6); G.hitstop(0.1); G.slowmo(0.8, 0.3); sfx('hit', true); G.num(b.x, b.y + 4.6, b.z, 'CRASH!', true, '#ffd36b'); break; }
         if (Math.hypot(nx - AC.x, nz - AC.z) > LEASH || (b.t -= dt) <= 0) {
-          if (b.phase === 2 && !b.chain) { b.chain = true; b.st = 'wind'; b.t = 0.55; } else { b.chain = false; b.st = 'walk'; b.t = 1.5; particles.puff(b.x, b.y, b.z, 10, '#8a8478', { s: 2 }); }
+          if (b.phase === 2 && !b.chain) { b.chain = true; b.st = 'wind'; b.t = 0.55; b.tele = null; } else { b.chain = false; b.st = 'walk'; b.t = 1.5; particles.puff(b.x, b.y, b.z, 10, '#8a8478', { s: 2 }); }
         } else { b.x = nx; b.z = nz; }
         break;
       }
-      case 'stompw': if ((b.t -= dt) <= 0) { b.tele = null; G.shake(0.55); sfx('hit', true); if (d < 3.2) G.hurtPlayer(14, b.x, b.z, 'ground'); b.sa = Math.random() * 6.3; radial(b, b.phase === 2 ? 12 : 9, 0, 5, '#c8b8a0', 10, b.y + 0.6); particles.puff(b.x, b.y, b.z, 16, '#8a8478', { s: 3 }); b.st = 'walk'; b.t = 1.6; } break;
+      case 'stompw': if ((b.t -= dt) <= 0) { b.tele = null; G.shake(0.55); sfx('hit', true); if (d < 3.2) hurt(14, b.x, b.z, A(b, 'slam')); b.sa = Math.random() * 6.3; radial(b, b.phase === 2 ? 12 : 9, 0, 5, '#c8b8a0', 10, b.y + 0.6); particles.puff(b.x, b.y, b.z, 16, '#8a8478', { s: 3 }); b.st = 'walk'; b.t = 1.6; } break;
       case 'dazed': legK = 0; if (Math.random() < dt * 8) particles.add.spawn({ x: b.x + Math.sin(performance.now() * 0.006) * 0.9, y: b.y + 3.6, z: b.z + Math.cos(performance.now() * 0.006) * 0.9, life: 0.5, size: 0.14, col: new THREE.Color('#ffd36b') }); if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 1; } break;
     }
     if (mv) { b.x += Math.sin(b.yaw) * mv * dt; b.z += Math.cos(b.yaw) * mv * dt; }
-    if (b.st === 'walk' && d < b.r + 0.5) G.hurtPlayer(10, b.x, b.z, 'ground');
+    if (b.st === 'walk' && d < b.r + 0.5) hurt(10, b.x, b.z, A(b, 'touch'));
     // pose
     const tt = performance.now() * 0.001 * (legK ? 6 * legK : 0);
     M.legs.forEach((L, i) => { L.rotation.x = legK ? Math.sin(tt + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.5 : 0; });
@@ -330,17 +339,17 @@ export function createBosses(G) {
     let arm = 0;
     switch (b.st) {
       case 'walk': if (d > 2.4) { b.x += Math.sin(b.yaw) * 1.3 * slw * dt; b.z += Math.cos(b.yaw) * 1.3 * slw * dt; }
-        if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 0) { b.st = 'erupt'; b.t = 1.0; b.tele = G.tele.add(b.x, b.y, b.z, 0, 5, 6.3, 1.0, '#ff7a2a'); } else if (d < 4) { b.st = 'slamw'; b.t = cool ? 1.3 : 0.95; b.tele = G.tele.add(b.x + Math.sin(b.yaw) * 1.6, b.y, b.z + Math.cos(b.yaw) * 1.6, 0, 3, 6.3, b.t); } else { b.st = 'lobw'; b.t = 0.6; } } break;
+        if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 0) { b.st = 'erupt'; b.t = 1.0; b.tele = warn(b, 'slam', 1.0, { el: 0, size: 2.4, pt: bpt(b, 0, 2.2), decal: ['add', b.x, b.y, b.z, 0, 5, 6.3, 1.0, '#ff7a2a'] }); } else if (d < 4) { b.st = 'slamw'; b.t = cool ? 1.3 : 0.95; b.tele = warn(b, 'slam', b.t, { el: cool ? null : 0, size: 2, pt: bpt(b, 0.8, 4.2), decal: ['add', b.x + Math.sin(b.yaw) * 1.6, b.y, b.z + Math.cos(b.yaw) * 1.6, 0, 3, 6.3, b.t] }); } else { b.st = 'lobw'; b.t = 0.6; warn(b, 'strike', 0.6, { el: 0, size: 1.6, pt: bpt(b, 0.6, 3.6) }); } } break;
       case 'slamw': arm = 1 - b.t / (cool ? 1.3 : 0.95); if ((b.t -= dt) <= 0) {
         b.tele = null; const sx = b.x + Math.sin(b.yaw) * 1.6, sz = b.z + Math.cos(b.yaw) * 1.6; G.shake(0.6); sfx('hit', true); particles.puff(sx, groundY(sx, sz), sz, 18, '#5a4a40', { s: 3 });
-        if (Math.hypot(P.x - sx, P.z - sz) < 3) G.hurtPlayer(18, sx, sz, 'ground');
+        if (Math.hypot(P.x - sx, P.z - sz) < 3) hurt(18, sx, sz, A(b, 'slam', { el: cool ? null : 0 }));
         if (!cool) for (let k = 0; k < 3; k++) { const a = b.yaw + (k - 1) * 0.9; pool(sx + Math.sin(a) * 2, sz + Math.cos(a) * 2, 1.2); }
         b.st = 'rest'; b.t = 0.9; } break;
       case 'lobw': arm = 0.5; if ((b.t -= dt) <= 0) { for (let k = 0; k < 3; k++) { const lead = 0.7, px = P.x + P.vx * lead + (k ? (Math.random() - 0.5) * 4 : 0), pz = P.z + P.vz * lead + (k ? (Math.random() - 0.5) * 4 : 0); lob(b, px, pz, k * 0.15); } sfx('whoosh'); b.st = 'walk'; b.t = 1.8; } break;
-      case 'erupt': if (Math.random() < 0.5) G.shake(0.04); if ((b.t -= dt) <= 0) { b.tele = null; b.sa = Math.random() * 6.3; radial(b, 16, 0, 5, '#ff8a3d', 11, b.y + 1); setTimeout(() => { if (B === b && !b.dead) { b.sa += 0.2; radial(b, 16, 0.5, 4, '#ff8a3d', 11, b.y + 1); } }, 350); G.shake(0.4); b.st = 'walk'; b.t = 1.6; } break;
+      case 'erupt': if (Math.random() < 0.5) G.shake(0.04); if ((b.t -= dt) <= 0) { b.tele = null; b.sa = Math.random() * 6.3; radial(b, 16, 0, 5, '#ff8a3d', 11, b.y + 1, { el: 0 }); setTimeout(() => { if (B === b && !b.dead) { b.sa += 0.2; radial(b, 16, 0.5, 4, '#ff8a3d', 11, b.y + 1, { el: 0 }); } }, 350); G.shake(0.4); b.st = 'walk'; b.t = 1.6; } break;
       case 'rest': if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 1.4; } break;
     }
-    if (d < b.r + 0.5 && !cool) G.hurtPlayer(8, b.x, b.z);   // heat aura
+    if (d < b.r + 0.5 && !cool) hurt(8, b.x, b.z, A(b, 'touch', { el: 0 }));   // heat aura
     M.arms.forEach(A => { A.rotation.x = -arm * 2.6 + (b.st === 'rest' ? 0.6 : Math.sin(performance.now() * 0.003) * 0.1); });
     M.body.position.y = b.st === 'walk' ? Math.abs(Math.sin(performance.now() * 0.004)) * 0.1 : 0;
     const c = cool ? new THREE.Color('#5aa0c8') : new THREE.Color('#ff7a2a'); M.magma.emissive.copy(c); M.magma.emissiveIntensity = cool ? 1.2 : 3.5 + Math.sin(performance.now() * 0.005) * 0.6; M.core.emissive.copy(cool ? new THREE.Color('#8fd8ff') : new THREE.Color('#ffb04a')); M.core.emissiveIntensity = cool ? 9 + Math.sin(performance.now() * 0.012) * 4 + 8 * (b.weakFlash || 0) : 6;
@@ -358,15 +367,15 @@ export function createBosses(G) {
       case 'idle': { let mx = 0, mz = 0; if (d < 5) { mx = -dx / d; mz = -dz / d; } else if (d > 8) { mx = dx / d; mz = dz / d; } mx += dz / d * 0.7; mz -= dx / d * 0.7; const sp = 2 + 0.5 * b.phase; b.x += mx * sp * dt; b.z += mz * sp * dt;
         if ((b.t -= dt) <= 0) next(b, P); break; }
       case 'volley': if (!b.f1 && b.t < 0.5) { b.f1 = true; radial(b, b.phase === 3 ? 16 : 12, 0, 5, '#c95b7c', 12, b.y + b.hy - 0.4); } if (!b.f2 && b.t < 0.15) { b.f2 = true; radial(b, b.phase === 3 ? 16 : 12, 0.5, 4, '#c95b7c', 12, b.y + b.hy - 0.4); } if ((b.t -= dt) <= 0) { b.st = 'idle'; b.t = idleT; } break;
-      case 'divew': wantH = 3.2; if (b.t > 0.3) { b.dir = toP; if (b.tele) b.tele.kill = true; b.tele = G.tele.lane(b.x, b.y, b.z, b.dir, 14, 2.4, b.t, '#c95b7c'); } if ((b.t -= dt) <= 0) { b.st = 'dive'; b.t = 0.8; b.hitP = false; b.tele = null; sfx('dash'); } break;
+      case 'divew': wantH = 3.2; if (b.t > 0.3) { b.dir = toP; reaim(b, b.x, b.y, b.z, b.dir, 14, 2.4, b.t, '#c95b7c'); } if ((b.t -= dt) <= 0) { b.st = 'dive'; b.t = 0.8; b.hitP = false; b.tele = null; sfx('dash'); } break;
       case 'dive': wantH = 0.9; b.x += Math.sin(b.dir) * 13 * dt; b.z += Math.cos(b.dir) * 13 * dt; b.yaw = b.dir;
-        if (!b.hitP && d < b.r + 0.5) { b.hitP = true; G.hurtPlayer(20, b.x, b.z); }
+        if (!b.hitP && d < b.r + 0.5) b.hitP = !!hurt(20, b.x, b.z, A(b, 'thrust'));
         if (Math.random() < 0.7) particles.add.spawn({ x: b.x, y: b.y + b.hy, z: b.z, life: 0.5, size: 0.25, col: new THREE.Color('#c97b8e'), a: 0.6, drag: 3 });
         if (Math.hypot(b.x - AC.x, b.z - AC.z) > LEASH || (b.t -= dt) <= 0) { b.st = 'rest'; b.t = 1.1; G.shake(0.3); particles.puff(b.x, b.y, b.z, 14, '#8a8478', { s: 2.5 }); } break;
       case 'rest': wantH = 0.7; if ((b.t -= dt) <= 0) { b.st = 'idle'; b.t = idleT; } break;
       case 'spiral': b.sa += dt * 2.6; if ((b.sT -= dt) <= 0) { b.sT = b.phase === 3 ? 0.08 : 0.1; for (let k = 0; k < 2; k++) orb(b.x, b.y + b.hy - 0.3, b.z, b.sa + k * Math.PI, 4.5, '#c95b7c', 10); } if ((b.t -= dt) <= 0) { b.st = 'idle'; b.t = idleT; } break;
       case 'linesw': if ((b.t -= dt) <= 0) { b.st = 'lines'; b.t = 0.4; G.shake(0.3); sfx('dash'); for (const L of lines) { L.on = true; for (let s = 0; s < 10; s++) { const u = s / 9; particles.burst(L.x + Math.sin(L.a) * L.len * u, groundY(L.x, L.z) + 0.2, L.z + Math.cos(L.a) * L.len * u, 2, ['#c95b7c', '#f3e2c7'], { up: 4, s1: 1, size: 0.1 }); } } } break;
-      case 'lines': for (const L of lines) if (L.on && !L.hit) { const ex = Math.sin(L.a), ez = Math.cos(L.a), rx = P.x - L.x, rz = P.z - L.z, along = rx * ex + rz * ez, perp = Math.abs(rx * ez - rz * ex); if (along > 0 && along < L.len && perp < 0.55 && G.hurtPlayer(16, P.x - ez, P.z + ex, 'ground')) L.hit = true; }
+      case 'lines': for (const L of lines) if (L.on && !L.hit) { const ex = Math.sin(L.a), ez = Math.cos(L.a), rx = P.x - L.x, rz = P.z - L.z, along = rx * ex + rz * ez, perp = Math.abs(rx * ez - rz * ex); if (along > 0 && along < L.len && perp < 0.55 && hurt(16, P.x - ez, P.z + ex, A(b, 'sweep'))) L.hit = true; }
         if ((b.t -= dt) <= 0) { lines.length = 0; b.st = 'idle'; b.t = idleT; } break;
       case 'summon': if ((b.t -= dt) <= 0) { const alive = G.enemies.list.filter(e => e.summoned && !e.dead).length; for (let k = 0; k < Math.min(3, 4 - alive); k++) { const a = k / 3 * 6.28; const e = G.enemies.spawn('mite', b.x + Math.cos(a) * 2, b.z + Math.sin(a) * 2); e.summoned = true; } b.st = 'idle'; b.t = idleT; } break;
     }
@@ -382,9 +391,9 @@ export function createBosses(G) {
     const L = b.phase === 1 ? ['volley', 'dive', 'volley', 'dive'] : b.phase === 2 ? ['spiral', 'lines', 'dive', 'summon', 'volley', 'lines'] : ['lines', 'dive', 'spiral', 'volley', 'dive', 'lines'];
     const a = L[b.atkI++ % L.length];
     if (a === 'volley') { b.st = 'volley'; b.t = 0.95; b.f1 = b.f2 = false; b.sa = Math.random() * 6.3; }
-    else if (a === 'dive') { b.st = 'divew'; b.t = 0.9; }
+    else if (a === 'dive') { b.st = 'divew'; b.t = 0.9; b.dir = Math.atan2(P.x - b.x, P.z - b.z); b.tele = warn(b, 'thrust', 0.9, { size: 2, pt: bpt(b, 0.6, b.hy), decal: ['lane', b.x, b.y, b.z, b.dir, 14, 2.4, 0.9, '#c95b7c'] }); }
     else if (a === 'spiral') { b.st = 'spiral'; b.t = 2.4; b.sa = Math.random() * 6.3; b.sT = 0; }
-    else if (a === 'lines') { b.st = 'linesw'; b.t = 1.0; lines.length = 0; const n = b.phase === 3 ? 4 : 3; for (let k = 0; k < n; k++) { const a2 = k ? Math.random() * Math.PI * 2 : Math.atan2(P.x - b.x, P.z - b.z) + Math.PI / 2, len = 12, cx = P.x + (k ? (Math.random() - 0.5) * 4 : 0), cz = P.z + (k ? (Math.random() - 0.5) * 4 : 0), sx = cx - Math.sin(a2) * len / 2, sz = cz - Math.cos(a2) * len / 2; lines.push({ x: sx, z: sz, a: a2, len, tele: G.tele.lane(sx, groundY(sx, sz), sz, a2, len, 1.1, 1.0, '#c95b7c') }); } }
+    else if (a === 'lines') { b.st = 'linesw'; b.t = 1.0; lines.length = 0; const n = b.phase === 3 ? 4 : 3; for (let k = 0; k < n; k++) { const a2 = k ? Math.random() * Math.PI * 2 : Math.atan2(P.x - b.x, P.z - b.z) + Math.PI / 2, len = 12, cx = P.x + (k ? (Math.random() - 0.5) * 4 : 0), cz = P.z + (k ? (Math.random() - 0.5) * 4 : 0), sx = cx - Math.sin(a2) * len / 2, sz = cz - Math.cos(a2) * len / 2; lines.push({ x: sx, z: sz, a: a2, len, tele: G.tele.markLane(sx, groundY(sx, sz), sz, a2, len, 1.1, 1.0, '#c95b7c') }); } sfx('sweepT'); }   // shadow lines that slash along the ground: jump them
     else if (a === 'summon') { b.st = 'summon'; b.t = 0.7; }
   }
 
@@ -400,9 +409,9 @@ export function createBosses(G) {
     const L = b.phase === 2 ? ['roots', 'burrow', 'volley', 'seed', 'roots', 'sweep', 'burrow', 'volley'] : ['roots', 'volley', 'sweep', 'roots', 'volley'];
     let n = L[b.atkI++ % L.length]; if (n === 'sweep' && d > 6) n = 'roots'; if (d < 4.5 && n !== 'burrow' && n !== 'seed' && Math.random() < 0.5) n = 'sweep';
     if (n === 'roots') { b.st = 'rootsw'; b.t = 1.0; lines.length = 0; const toP = Math.atan2(P.x - b.x, P.z - b.z), spread = b.phase === 2 ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.32, 0, 0.32];
-      for (const o of spread) { const a = toP + o, len = 15; lines.push({ x: b.x + Math.sin(a) * 1.4, z: b.z + Math.cos(a) * 1.4, a, len, tele: G.tele.lane(b.x + Math.sin(a) * 1.4, b.y, b.z + Math.cos(a) * 1.4, a, len, 1.5, 1.0, '#b6d86a') }); } sfx('roots'); }
-    else if (n === 'volley') { b.st = 'volleyw'; b.t = 0.8; b.f1 = false; b.sa = Math.random() * 6.3; }
-    else if (n === 'sweep') { b.st = 'sweepw'; b.t = 1.0; b.tele = G.tele.add(b.x, b.y, b.z, 0, 5.4, 6.3, 1.0, '#b6d86a'); sfx('draw'); }
+      for (const o of spread) { const a = toP + o, len = 15; lines.push({ x: b.x + Math.sin(a) * 1.4, z: b.z + Math.cos(a) * 1.4, a, len, tele: G.tele.markLane(b.x + Math.sin(a) * 1.4, b.y, b.z + Math.cos(a) * 1.4, a, len, 1.5, 1.0, '#b6d86a') }); } sfx('roots'); b.tele = warn(b, 'sweep', 1.0, { size: 2.4 }); }
+    else if (n === 'volley') { b.st = 'volleyw'; b.t = 0.8; b.f1 = false; b.sa = Math.random() * 6.3; warn(b, 'strike', 0.42, { el: 2, size: 2, pt: bpt(b, 0, 2.4) }); }
+    else if (n === 'sweep') { b.st = 'sweepw'; b.t = 1.0; b.tele = warn(b, 'sweep', 1.0, { size: 2.6, decal: ['add', b.x, b.y, b.z, 0, 5.4, 6.3, 1.0, '#b6d86a'] }); }
     else if (n === 'seed') { b.st = 'seed'; b.t = 0.8; }
     else { b.st = 'sink'; b.t = 0; sfx('rumble'); }
   }
@@ -419,24 +428,24 @@ export function createBosses(G) {
       case 'rootsw': arm = 0.7; if ((b.t -= dt) <= 0) {
         let hitP = false;
         for (const L of lines) { const ex = Math.sin(L.a), ez = Math.cos(L.a); for (let k = 0; k < 11; k++) spike(L.x + ex * k * 1.4 + (Math.random() - 0.5) * 0.4, L.z + ez * k * 1.4 + (Math.random() - 0.5) * 0.4, k * 0.035);
-          const rx = P.x - L.x, rz = P.z - L.z, along = rx * ex + rz * ez, perp = Math.abs(rx * ez - rz * ex); if (!hitP && !P.air && along > -0.5 && along < L.len && perp < 0.85) hitP = !!G.hurtPlayer(18, P.x - ez, P.z + ex, 'ground'); }
+          const rx = P.x - L.x, rz = P.z - L.z, along = rx * ex + rz * ez, perp = Math.abs(rx * ez - rz * ex); if (!hitP && along > -0.5 && along < L.len && perp < 0.85) hitP = !!hurt(18, P.x - ez, P.z + ex, A(b, 'sweep')); }
         lines.length = 0; G.shake(0.4); sfx('hit', true); b.st = 'walk'; b.t = burning ? 1.0 : 1.3; } break;
-      case 'volleyw': arm = 0.5; if (!b.f1 && b.t < 0.4) { b.f1 = true; radial(b, 14, 0, 5, '#b6d86a', 11, b.y + 2.4); } if ((b.t -= dt) <= 0) { b.sa += 0.22; radial(b, 14, 0.5, 4.2, '#b6d86a', 11, b.y + 2.4); b.st = 'walk'; b.t = 1.4; } break;
+      case 'volleyw': arm = 0.5; if (!b.f1 && b.t < 0.4) { b.f1 = true; radial(b, 14, 0, 5, '#b6d86a', 11, b.y + 2.4, { el: 2 }); } if ((b.t -= dt) <= 0) { b.sa += 0.22; radial(b, 14, 0.5, 4.2, '#b6d86a', 11, b.y + 2.4, { el: 2 }); b.st = 'walk'; b.t = 1.4; } break;
       case 'sweepw': arm = -(1 - b.t); if ((b.t -= dt) <= 0) { b.tele = null; G.shake(0.45); sfx('vine'); b.spin = 0;
         for (let k = 0; k < 24; k++) { const a = k / 24 * 6.28; particles.burst(b.x + Math.sin(a) * 4.6, b.y + 0.5, b.z + Math.cos(a) * 4.6, 1, ['#5a7a3a', '#b6d86a'], { s1: 3, up: 2, size: 0.09 }); }
-        if (d < 5.4 && !P.air) G.hurtPlayer(20, b.x, b.z, 'ground'); b.st = 'sweep'; b.t = 0.5; } break;
+        if (d < 5.4) hurt(20, b.x, b.z, A(b, 'sweep')); b.st = 'sweep'; b.t = 0.5; } break;
       case 'sweep': b.spin = (b.spin || 0) + dt * 14; arm = 1.4; if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 1.2; } break;
       case 'seed': arm = 0.9; if ((b.t -= dt) <= 0) { const alive = G.enemies.list.filter(e => e.summoned && !e.dead).length; for (let k = 0; k < Math.min(2, 3 - alive); k++) { const a = b.yaw + (k ? 1.3 : -1.3), e = G.enemies.spawn('puff', b.x + Math.sin(a) * 3, b.z + Math.cos(a) * 3); e.summoned = true; } sfx('poof'); b.st = 'walk'; b.t = 1.2; } break;
       case 'sink': b.hy = Math.max(-4.6, b.hy - dt * 7); if (Math.random() < 0.6) particles.puff(b.x + (Math.random() - 0.5) * 3, b.y, b.z + (Math.random() - 0.5) * 3, 1, '#6a5a44', { s: 2 }); if (b.hy <= -4.6) { b.st = 'under'; b.t = 1.6; } break;
       case 'under': { const sp = Math.min(7, d * 4); if (d > 0.3) { b.x += dx / d * sp * dt; b.z += dz / d * sp * dt; } if (Math.random() < 0.8) particles.puff(b.x, b.y, b.z, 1, '#6a5a44', { s: 1.4 }); if (Math.random() < 0.3) G.shake(0.05);
-        if ((b.t -= dt) <= 0) { b.st = 'emergew'; b.t = 0.9; b.tele = G.tele.add(b.x, groundY(b.x, b.z), b.z, 0, 3.2, 6.3, 0.9, '#b6d86a'); sfx('rumble'); } break; }
+        if ((b.t -= dt) <= 0) { b.st = 'emergew'; b.t = 0.9; b.tele = G.tele.mark(b.x, groundY(b.x, b.z), b.z, 0, 3.2, 6.3, 0.9, '#b6d86a'); warn(b, 'slam', 0.9, { size: 2.4, pt: bpt(b, 0, 4.6) }); sfx('rumble'); } break; }
       case 'emergew': if (Math.random() < 0.5) particles.puff(b.x + (Math.random() - 0.5) * 3, b.y, b.z + (Math.random() - 0.5) * 3, 1, '#6a5a44', { s: 2 }); if ((b.t -= dt) <= 0) {
-        b.tele = null; b.st = 'emerge'; b.t = 0.35; G.shake(0.7); sfx('boom'); if (d < 3.2) G.hurtPlayer(24, b.x, b.z, 'ground');
+        b.tele = null; b.st = 'emerge'; b.t = 0.35; G.shake(0.7); sfx('boom'); if (d < 3.2) hurt(24, b.x, b.z, A(b, 'slam'));
         particles.burst(b.x, b.y + 0.5, b.z, 30, ['#6a5a44', '#4a3a2c', '#3e5a34'], { s1: 8, up: 6, g: 14, size: 0.14, l1: 1 }); } break;
       case 'emerge': b.hy = Math.min(0, b.hy + dt * 16); if (b.hy >= 0 && (b.t -= dt) <= 0) { b.st = 'tired'; b.t = 1.6; } break;
       case 'tired': arm = -0.5; if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 0.8; } break;
     }
-    if (!under && b.hy > -0.5 && !burning && d < b.r + 0.6) G.hurtPlayer(8, b.x, b.z);   // thorns
+    if (!under && b.hy > -0.5 && !burning && d < b.r + 0.6) hurt(8, b.x, b.z, A(b, 'touch'));   // thorns
     if (burning) { b.burnTick = (b.burnTick || 0) - dt; if (b.burnTick <= 0) { b.burnTick = 0.5; b.hp -= 3; check(b); }
       if (Math.random() < dt * 30) particles.add.spawn({ x: b.x + (Math.random() - 0.5) * 2.6, y: b.y + b.hy + 0.6 + Math.random() * 3, z: b.z + (Math.random() - 0.5) * 2.4, vy: 1.6 + Math.random(), g: -0.4, drag: 0.6, life: 0.7, size: 0.16, col: new THREE.Color(Math.random() < 0.5 ? '#ff7a2a' : '#ffb04a') }); }
     M.arms.forEach((A, i) => { const s = i ? 1 : -1; A.rotation.x = damp(A.rotation.x, -arm * 1.6 + Math.sin(performance.now() * 0.002 + i) * 0.12, 8, dt); A.rotation.z = damp(A.rotation.z, b.st === 'sweep' ? -s * 1.4 : s * 0.15, 8, dt); });
@@ -454,14 +463,14 @@ export function createBosses(G) {
   function duelParry(b) {
     G.hitstop(0.06); G.shake(0.2); sfx('clink'); const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
     particles.burst(b.x + fx * 1.1, b.y + 1.9, b.z + fz * 1.1, 14, ['#ffffff', '#7fe6ff', '#ffe2b8'], { s1: 7, size: 0.06, l1: 0.3 });
-    if (b.tele) b.tele.kill = true; const a = LP ? Math.atan2(LP.x - b.x, LP.z - b.z) : b.yaw; b.st = 'riposte'; b.t = 0.28; b.dir = a; b.tele = G.tele.lane(b.x, b.y, b.z, a, 3.2, 2.2, 0.28, '#7fe6ff');
+    if (b.tele) b.tele.kill = true; const a = LP ? Math.atan2(LP.x - b.x, LP.z - b.z) : b.yaw; b.st = 'riposte'; b.t = 0.28; b.dir = a; b.tele = warn(b, 'strike', 0.28, { feint: !!b.isDecoy, size: 1.2, pt: bpt(b, 1.0, 2.0), decal: ['lane', b.x, b.y, b.z, a, 3.2, 2.2, 0.28, '#7fe6ff'] });
   }
-  function comboStep(a, P, t) { a.st = 'cw'; a.t = a.t0 = t; a.dir = Math.atan2(P.x - a.x, P.z - a.z); a.yaw = a.dir; if (a.tele) a.tele.kill = true; a.tele = G.tele.lane(a.x, a.y, a.z, a.dir, 3.4, 2.2, t, '#7fe6ff'); }
+  function comboStep(a, P, t) { a.st = 'cw'; a.t = a.t0 = t; a.dir = Math.atan2(P.x - a.x, P.z - a.z); a.yaw = a.dir; if (a.tele) a.tele.kill = true; a.tele = warn(a, 'strike', t, { feint: !!a.isDecoy, size: 1.2, pt: bpt(a, 1.0, 2.3), decal: ['lane', a.x, a.y, a.z, a.dir, 3.4, 2.2, t, '#7fe6ff'] }); }
   function duelNext(a, P, d) {
     const L = B.phase === 2 ? ['combo', 'leap', 'thrust', 'wave', 'combo', 'leap'] : ['combo', 'wave', 'thrust', 'combo'];
     let n = L[a.atkI++ % L.length]; if (n === 'combo' && d > 7) n = 'thrust'; if (n === 'thrust' && d < 3) n = 'combo';
     if (n === 'combo') { a.ci = 0; a.st = 'close'; a.t = 0.7; }
-    else if (n === 'thrust') { a.st = 'thrustw'; a.t = 0.75; sfx('draw'); }
+    else if (n === 'thrust') { a.st = 'thrustw'; a.t = 0.75; if (a.tele) a.tele.kill = true; a.tele = null; }
     else if (n === 'wave') { a.st = 'wavew'; a.t = 0.6; }
     else { a.st = 'leapw'; a.t = 0.35; }
   }
@@ -475,20 +484,21 @@ export function createBosses(G) {
       case 'close': a.yaw = toP; walk = 9; if (d > 2.4) { a.x += dx / d * 9 * dt; a.z += dz / d * 9 * dt; } if ((a.t -= dt) <= 0 || d < 2.6) comboStep(a, P, 0.45); break;
       case 'cw': pose = 'wind'; k = 1 - a.t / a.t0; if (a.tele) a.tele.m.position.set(a.x, a.y + 0.06, a.z); if ((a.t -= dt) <= 0) { a.st = 'cs'; a.t = 0.2; a.hitP = false; a.tele = null; sfx('whoosh'); } break;
       case 'cs': pose = 'slash'; k = 1 - a.t / 0.2; a.x += Math.sin(a.dir) * 7 * dt; a.z += Math.cos(a.dir) * 7 * dt;
-        if (!a.hitP && d < 3 && Math.abs(angDiff(toP, a.dir)) < 1.0 && G.hurtPlayer(Math.round(14 * K), a.x, a.z)) a.hitP = true;
+        if (!a.hitP && d < 3 && Math.abs(angDiff(toP, a.dir)) < 1.0 && hurt(Math.round(14 * K), a.x, a.z, A(a, 'strike'))) a.hitP = true;
         if ((a.t -= dt) <= 0) { if (++a.ci < (B.phase === 2 ? 4 : 3)) comboStep(a, P, 0.3); else { a.st = 'open'; a.t = 1.3; } } break;
       case 'riposte': pose = 'wind'; k = 1 - a.t / 0.28; a.yaw = a.dir; if ((a.t -= dt) <= 0) { a.st = 'cs'; a.t = 0.2; a.hitP = false; a.ci = 9; a.tele = null; sfx('whoosh'); } break;
-      case 'thrustw': pose = 'thrustw'; if (a.t > 0.3) { a.dir = toP; a.yaw = toP; if (a.tele) a.tele.kill = true; a.tele = G.tele.lane(a.x, a.y, a.z, a.dir, 12, 1.3, a.t, '#7fe6ff'); }
+      case 'thrustw': pose = 'thrustw'; if (!a.tele) a.tele = warn(a, 'thrust', a.t, { feint: decoy, size: 1.2, pt: bpt(a, 1.4, 1.7), decal: ['lane', a.x, a.y, a.z, toP, 12, 1.3, a.t, '#7fe6ff'] });
+        if (a.t > 0.3) { a.dir = toP; a.yaw = toP; reaim(a, a.x, a.y, a.z, a.dir, 12, 1.3, a.t, '#7fe6ff'); }
         if ((a.t -= dt) <= 0) { a.st = 'thrust'; a.t = 0.45; a.hitP = false; a.tele = null; sfx('dash'); } break;
       case 'thrust': pose = 'thrust'; a.yaw = a.dir; a.x += Math.sin(a.dir) * 24 * dt; a.z += Math.cos(a.dir) * 24 * dt;
         if (Math.random() < 0.8) particles.add.spawn({ x: a.x, y: a.y + 1.6, z: a.z, life: 0.3, size: 0.3, col: new THREE.Color('#7fe6ff'), a: 0.4, drag: 4 });
-        if (!a.hitP && d < 1.7 && G.hurtPlayer(Math.round(20 * K), a.x, a.z)) a.hitP = true;
+        if (!a.hitP && d < 1.7 && hurt(Math.round(20 * K), a.x, a.z, A(a, 'thrust'))) a.hitP = true;
         if ((a.t -= dt) <= 0) { a.st = 'open'; a.t = 1.0; } break;
       case 'wavew': pose = 'raise'; k = 1 - a.t / 0.6; a.yaw += clamp(angDiff(toP, a.yaw), -6 * dt, 6 * dt);
         if ((a.t -= dt) <= 0) { for (let i = -2; i <= 2; i++) orb(a.x + Math.sin(a.yaw) * 1.2, a.y + 1.6, a.z + Math.cos(a.yaw) * 1.2, a.yaw + i * 0.2, 6, '#7fe6ff', Math.round(12 * K)); sfx('twang', 0.3); a.st = 'walk'; a.t = 1.2; } break;
-      case 'leapw': pose = 'crouch'; if ((a.t -= dt) <= 0) { a.st = 'leap'; a.t = 0; a.lx0 = a.x; a.lz0 = a.z; a.lx1 = P.x; a.lz1 = P.z; a.tele = G.tele.add(P.x, groundY(P.x, P.z), P.z, 0, 2.8, 6.3, 0.9, '#7fe6ff'); sfx('whoosh'); } break;
+      case 'leapw': pose = 'crouch'; if ((a.t -= dt) <= 0) { a.st = 'leap'; a.t = 0; a.lx0 = a.x; a.lz0 = a.z; a.lx1 = P.x; a.lz1 = P.z; a.tele = G.tele.mark(P.x, groundY(P.x, P.z), P.z, 0, 2.8, 6.3, 0.9, '#7fe6ff'); warn(a, 'slam', 0.9, { feint: decoy, size: 1.4, pt: bpt(a, 0.5, 2.8) }); sfx('whoosh'); } break;
       case 'leap': { pose = 'leap'; a.t += dt; const u = Math.min(1, a.t / 0.9); a.x = lerp(a.lx0, a.lx1, u); a.z = lerp(a.lz0, a.lz1, u); a.hy = Math.sin(u * Math.PI) * 5; if (Math.hypot(a.lx1 - a.lx0, a.lz1 - a.lz0) > 0.1) a.yaw = Math.atan2(a.lx1 - a.lx0, a.lz1 - a.lz0);
-        if (u >= 1) { a.hy = 0; a.tele = null; G.shake(0.5); sfx('hit', true); particles.puff(a.x, a.y, a.z, 16, '#8a8478', { s: 3 }); if (d < 2.8) G.hurtPlayer(Math.round(22 * K), a.x, a.z, 'ground');
+        if (u >= 1) { a.hy = 0; a.tele = null; G.shake(0.5); sfx('hit', true); particles.puff(a.x, a.y, a.z, 16, '#8a8478', { s: 3 }); if (d < 2.8) hurt(Math.round(22 * K), a.x, a.z, A(a, 'slam'));
           const sa = Math.random() * 6.3; for (let i = 0; i < 10; i++) orb(a.x, a.y + 0.6, a.z, sa + i / 10 * Math.PI * 2, 6, '#7fe6ff', 10); a.st = 'open'; a.t = 1.1; } break; }
       case 'open': pose = 'open'; if ((a.t -= dt) <= 0) { a.st = 'walk'; a.t = 0.6 + Math.random() * 0.6; } break;
       case 'stagger': pose = 'stagger'; if ((a.t -= dt) <= 0) { a.st = 'walk'; a.t = 0.5; } break;
@@ -510,7 +520,7 @@ export function createBosses(G) {
   function spawnDecoy(b, P) {
     const M = duelistModel(); scene.add(M.g);
     let x = P.x - (b.x - P.x), z = P.z - (b.z - P.z); const r = Math.hypot(x - AC.x, z - AC.z); if (r > LEASH - 1) { x = AC.x + (x - AC.x) / r * (LEASH - 1); z = AC.z + (z - AC.z) / r * (LEASH - 1); }
-    b.decoy = { M, x, z, y: groundY(x, z), yaw: Math.atan2(P.x - x, P.z - z), st: 'walk', t: 1.4, hy: 0, side: -b.side, atkI: 2, ci: 0 };
+    b.decoy = { M, x, z, y: groundY(x, z), yaw: Math.atan2(P.x - x, P.z - z), st: 'walk', t: 1.4, hy: 0, side: -b.side, atkI: 2, ci: 0, isDecoy: true };
     for (const o of [b, b.decoy]) particles.burst(o.x, o.y + 1.5, o.z, 24, ['#2a2630', '#7fe6ff', '#e6e0d4'], { s1: 5, up: 2, size: 0.1, l1: 0.8 });
     G.num(b.x, b.y + 4.4, b.z, 'SPLIT!', true, '#7fe6ff'); sfx('poof'); G.shake(0.3);
   }
@@ -543,11 +553,11 @@ export function createBosses(G) {
     // lobbed magma
     for (let i = lobs.length - 1; i >= 0; i--) { const l = lobs[i]; l.t += dt; if (l.t < 0) { l.m.visible = false; continue; } l.m.visible = true; const u = Math.min(1, l.t / l.dur);
       const x = lerp(l.x0, l.x1, u), z = lerp(l.z0, l.z1, u), y = lerp(l.y0, groundY(l.x1, l.z1), u) + Math.sin(u * Math.PI) * 5; l.m.position.set(x, y, z); l.m.rotation.x += dt * 6;
-      if (u >= 1) { scene.remove(l.m); lobs.splice(i, 1); particles.burst(x, y, z, 14, ['#ff7a2a', '#ffb04a', '#3a2a22'], { s1: 5, size: 0.1 }); if (Math.hypot(P.x - x, P.z - z) < 1.4) G.hurtPlayer(16, x, z); pool(x, z, 1.1); } }
+      if (u >= 1) { scene.remove(l.m); lobs.splice(i, 1); particles.burst(x, y, z, 14, ['#ff7a2a', '#ffb04a', '#3a2a22'], { s1: 5, size: 0.1 }); if (Math.hypot(P.x - x, P.z - z) < 1.4) hurt(16, x, z, A(B, 'strike', { el: 0, proj: true })); pool(x, z, 1.1); } }
     // lava pools: hurt unless crusted over by frost
     for (let i = pools.length - 1; i >= 0; i--) { const p = pools[i]; p.t -= dt; p.tick -= dt; if (p.t <= 0) { scene.remove(p.m); pools.splice(i, 1); continue; }
       p.m.material.opacity = Math.min(0.95, p.t); if (!p.cooled) p.m.material.emissiveIntensity = 1.8 + Math.sin(performance.now() * 0.004 + p.x) * 0.6; if (!p.cooled && Math.random() < dt * 3) particles.add.spawn({ x: p.x + (Math.random() - 0.5) * p.r, y: p.m.position.y, z: p.z + (Math.random() - 0.5) * p.r, vy: 1, life: 0.6, size: 0.07, col: new THREE.Color('#ffb04a') });
-      if (!p.cooled && p.tick <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < p.r && P.dashT <= 0) { p.tick = 0.5; G.hurtPlayer(7, p.x, p.z, 'ground'); } }
+      if (!p.cooled && p.tick <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < p.r && P.dashT <= 0) { p.tick = 0.5; hurt(7, p.x, p.z, { kind: 'dot', el: 0 }); } }
     if (!B) return;
     const b = B, M = b.M;
     if (b.dead) { b.deathT -= dt; M.g.scale.setScalar(Math.max(0.01, b.deathT / 2.6)); M.g.rotation.y += dt * 2; if (b.deathT <= 0) { scene.remove(M.g); B = null; bar().hidden = true; } return; }

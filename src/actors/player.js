@@ -290,10 +290,10 @@ export function createPlayer(G) {
   // kind: an attack { kind, dmg, el, src } or the old strings ('ground' = low, can be jumped).
   const tipW = new THREE.Vector3();
   G.hurtPlayer = (dmg, fx, fz, kind) => {
-    const atk = kind && typeof kind === 'object' ? { dmg, ...kind } : { kind: kind === 'ground' ? 'sweep' : 'strike', dmg };
+    const atk = kind && typeof kind === 'object' ? { ...kind, dmg: kind.dmg || dmg } : { kind: kind === 'ground' ? 'sweep' : 'strike', dmg };
     if (P.ghost || G.god() || P.hp <= 0) return false;
     const dashing = P.dashAge <= DASH_IFRAMES;
-    if (!dashing && P.inv > 0) return false;   // just hit, plunging, getting up
+    if (!dashing && P.inv > 0) { G.lastDefence = 'inv'; return true; }   // just hit, plunging, getting up: the blow is spent (one hit per swing)
     if (!dashing) {
       const sk = G.skills ? G.skills.onHurt(atk.dmg, fx, fz, atk.kind) : null;
       if (sk === 'block') return true;   // Iron Vow / Rime Ward caught it

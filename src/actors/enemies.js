@@ -207,11 +207,16 @@ export function createEnemies(G) {
   /* ---------------- shared helpers ---------------- */
   const turn = (e, a, rate, dt) => { e.yaw += angDiff(a, e.yaw) * (1 - Math.exp(-rate * dt)); };
   const killTele = e => { if (e.tele) { e.tele.kill = true; e.tele = null; } };
+  // attack tells (actors/tells.js) and attack descriptors (logic/combat.js): kind = strike | sweep | thrust | slam | peril
+  const warn = (e, kind, dur, o = {}) => G.tells.warn(e, kind, dur, o);
+  const A = (e, kind, dmg, o = {}) => ({ kind, dmg, src: e, ...o });
+  // re-aim a lane marker (only drawn in 'clear' warnings mode) as the foe tracks you during a wind-up
+  const reaim = (e, ...lane) => { if (e.tele && e.tele.decal) { e.tele.decal.kill = true; const d = G.tele.lane(...lane); e.tele.decal = d; e.tele.m = d.m; } };
   const facing = (e, dx, dz) => { const l = Math.hypot(dx, dz) || 1; return (dx / l) * Math.sin(e.yaw) + (dz / l) * Math.cos(e.yaw); };   // hit direction · facing: < 0 = struck from the front
   const isArrow = meta => meta && meta.power != null;
   const note = (e, txt, col = '#d8cfc0') => { if (now() - (e.noteT || 0) < 450) return; e.noteT = now(); G.num(e.x, e.y + e.ty + e.h + 0.5, e.z, txt, false, col); };
   function goHome(e, c, sp = 1.2) { const hx = e.home[0] - e.x, hz = e.home[1] - e.z; if (Math.hypot(hx, hz) > 1.5) { turn(e, Math.atan2(hx, hz), 4, c.dt); c.mvx += Math.sin(e.yaw) * sp; c.mvz += Math.cos(e.yaw) * sp; } }
-  function shoot(e, a, sp, col, o = {}) { const y = e.y + (e.fly || 1.0); return makeOrb(e.x + Math.sin(a) * e.r, y, e.z + Math.cos(a) * e.r, Math.sin(a) * sp, Math.cos(a) * sp, col, o); }
+  function shoot(e, a, sp, col, o = {}) { const y = e.y + (e.fly || 1.0); const orb = makeOrb(e.x + Math.sin(a) * e.r, y, e.z + Math.cos(a) * e.r, Math.sin(a) * sp, Math.cos(a) * sp, col, o); orb.src = e; return orb; }
   // ground hazards: burning patches (hurt the player, light grass) and mud
   const hzGeo = new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2);
   let FIRE_TEX = null;
@@ -230,7 +235,7 @@ export function createEnemies(G) {
   // an arcing lob (Cinderling fireballs): telegraphed landing ring, then onLand(x, z)
   function lob(e, tx, tz, col, onLand, dur = 0.9) {
     const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2, 0), glowM(col, 5)); scene.add(m);
-    const tele = G.tele.add(tx, world.heightAt(tx, tz), tz, 0, 1.4, 6.3, dur, col);
+    const tele = G.tele.mark(tx, world.heightAt(tx, tz), tz, 0, 1.4, 6.3, dur, col);   // where it lands: a faint outline
     lobs.push({ m, x0: e.x, z0: e.z, y0: e.y + 1.5, x1: tx, z1: tz, t: 0, dur, tele, onLand });
   }
 
@@ -349,7 +354,7 @@ export function createEnemies(G) {
   function burstPuff(e) {
     if (e.burst) return; e.burst = true; const x = e.x, z = e.z, burning = e.es.burn > 0;
     G.elemental.areaElement(x, z, 2, 2.6);
-    if (Math.hypot(curP.x - x, curP.z - z) < 2.6) G.hurtPlayer(burning ? 22 : 12, x, z);
+    if (Math.hypot(curP.x - x, curP.z - z) < 2.6) G.hurtPlayer(burning ? 22 : 12, x, z, A(e, 'peril', 0, { el: 2 }));   // a burst cloud: only a dodge gets out of it
     const bb = G.bosses && G.bosses.active, bossFire = bb && !bb.dead && bb.burnT > 0 && Math.hypot(bb.x - x, bb.z - z) < bb.r + 2.5;
     if (burning || bossFire) G.elemental.areaElement(x, z, 0, 1.2);   // fire in the cloud (or a burning Warden beside it): Toxic Blast
     G.num(x, e.y + 1.8, z, 'SPORES', false, '#b6f26b'); sfx('poof'); G.shake(0.25);
@@ -389,17 +394,19 @@ export function createEnemies(G) {
     ashling(e, c) {
       const { dt, dist, toP, aggro } = c, M = e.M;
       if (e.st === 'idle' || e.st === 'chase') {
-        if (aggro) { e.st = 'chase'; turn(e, toP, 8, dt); if (dist > 2.3) { c.mvx += Math.sin(e.yaw) * 2.8; c.mvz += Math.cos(e.yaw) * 2.8; } else if (e.cd <= 0) { e.st = 'windup'; e.t = 0.55; e.dir = toP; e.yaw = toP; e.tele = G.tele.add(e.x, e.y, e.z, e.dir, 3.2, 1.3, 0.55); sfx('draw'); } }
+        if (aggro) { e.st = 'chase'; turn(e, toP, 8, dt); if (dist > 2.3) { c.mvx += Math.sin(e.yaw) * 2.8; c.mvz += Math.cos(e.yaw) * 2.8; } else if (e.cd <= 0) { e.st = 'windup'; e.ak = (e.n = (e.n || 0) + 1) > 1 && Math.random() < 0.3 ? 'slam' : 'strike'; e.t = e.t0 = e.ak === 'slam' ? rnd(0.85, 1.15) : 0.55; e.dir = toP; e.yaw = toP; e.tele = warn(e, e.ak, e.t, { decal: ['add', e.x, e.y, e.z, e.dir, e.ak === 'slam' ? 2.4 : 3.2, e.ak === 'slam' ? 2.2 : 1.3, e.t] }); sfx('draw'); } }
         else { e.st = 'idle'; goHome(e, c); }
-      } else if (e.st === 'windup') { if (e.tele) e.tele.m.position.set(e.x, e.y + 0.06, e.z); if (e.t <= 0) { e.st = 'lunge'; e.t = 0.2; e.hitDone = false; e.tele = null; sfx('whoosh'); } }
+      } else if (e.st === 'windup') { if (e.tele) e.tele.m.position.set(e.x, e.y + 0.06, e.z); if (e.t <= 0) { e.st = 'lunge'; e.t = e.ak === 'slam' ? 0.16 : 0.2; e.hitDone = false; e.thud = false; e.tele = null; sfx('whoosh'); } }
       else if (e.st === 'lunge') {
-        c.mvx += Math.sin(e.dir) * 10; c.mvz += Math.cos(e.dir) * 10;
-        if (!e.hitDone && dist < 1.5 && Math.abs(angDiff(toP, e.dir)) < 1.1) { e.hitDone = true; G.hurtPlayer(20, e.x, e.z, 'ground'); }
-        if (e.t <= 0) { e.st = 'recover'; e.t = 0.75; e.cd = 1.2 + Math.random() * 0.6; }
+        const ls = e.ak === 'slam' ? 5 : 10; c.mvx += Math.sin(e.dir) * ls; c.mvz += Math.cos(e.dir) * ls;
+        if (!e.hitDone && dist < (e.ak === 'slam' ? 2.1 : 1.5) && Math.abs(angDiff(toP, e.dir)) < (e.ak === 'slam' ? 1.3 : 1.1)) { e.hitDone = !!G.hurtPlayer(e.ak === 'slam' ? 26 : 20, e.x, e.z, A(e, e.ak, 0)); }
+        if (e.ak === 'slam' && !e.thud) { e.thud = true; const ix = e.x + Math.sin(e.dir) * 1.2, iz = e.z + Math.cos(e.dir) * 1.2; particles.puff(ix, world.heightAt(ix, iz), iz, 10, '#8a8478', { s: 1.8 }); G.shake(0.2); sfx('thunk'); }
+        if (e.t <= 0) { e.st = 'recover'; e.t = e.ak === 'slam' ? 1.1 : 0.75; e.cd = 1.2 + Math.random() * 0.6; }
       } else if (e.t <= 0) e.st = 'chase';
-      const wind = e.st === 'windup' ? 1 - e.t / 0.55 : 0, lunge = e.st === 'lunge' ? 1 : 0;
-      M.arm.rotation.x = e.st === 'windup' ? -2.4 * wind : lunge ? 1.0 : e.st === 'recover' ? 0.6 : Math.sin(now() * 0.004 + e.bob) * 0.15;
-      M.body.rotation.x = lunge * 0.45 - wind * 0.2 + (e.st === 'stagger' ? -0.3 : 0);
+      // the slam: both arm and body go high and HOLD there (the delay is the tell); the strike is a quick draw-back
+      const wind = e.st === 'windup' ? (e.ak === 'slam' ? Math.min(1, (1 - e.t / e.t0) * 2.5) : 1 - e.t / 0.55) : 0, lunge = e.st === 'lunge' ? 1 : 0;
+      M.arm.rotation.x = e.st === 'windup' ? -(e.ak === 'slam' ? 3.0 : 2.4) * wind : lunge ? (e.ak === 'slam' ? 1.5 : 1.0) : e.st === 'recover' ? 0.6 : Math.sin(now() * 0.004 + e.bob) * 0.15;
+      M.body.rotation.x = lunge * (e.ak === 'slam' ? 0.7 : 0.45) - wind * (e.ak === 'slam' ? 0.45 : 0.2) + (e.st === 'stagger' ? -0.3 : 0);
       M.eye.emissiveIntensity = 4 + wind * 16;
       M.body.position.y = e.st === 'chase' ? Math.abs(Math.sin(now() * 0.012 + e.bob)) * 0.06 : 0;
     },
@@ -409,8 +416,8 @@ export function createEnemies(G) {
         turn(e, toP, 6, dt);
         const want = dist < 6 ? -1 : dist > 9 ? 1 : 0, side = Math.sin(now() * 0.0007 + e.home[0]) > 0 ? 1 : -1;
         if (e.st !== 'charge') { c.mvx += Math.sin(toP) * want * 2.4 + Math.cos(toP) * side * 1.2; c.mvz += Math.cos(toP) * want * 2.4 - Math.sin(toP) * side * 1.2; }
-        if (e.st !== 'charge' && e.st !== 'stagger' && e.cd <= 0) { e.st = 'charge'; e.t = 0.6; }
-        if (e.st === 'charge' && e.t <= 0) { e.st = 'chase'; e.cd = 2.2 + Math.random(); shoot(e, toP, 7, '#7fe6c8', { dmg: 15 }); sfx('twang', 0.2); }
+        if (e.st !== 'charge' && e.st !== 'stagger' && e.cd <= 0) { e.st = 'charge'; e.t = 0.6; e.tele = warn(e, 'strike', 0.6); }
+        if (e.st === 'charge' && e.t <= 0) { e.st = 'chase'; e.cd = 2.2 + Math.random(); shoot(e, toP, 7, '#7fe6c8', { dmg: 15 }); sfx('twang', 0.2); e.tele = null; }
         if (e.st === 'stagger' && e.t <= 0) e.st = 'chase';
       }
       const ch = e.st === 'charge' ? 1 - e.t / 0.6 : 0;
@@ -425,15 +432,15 @@ export function createEnemies(G) {
       if (e.st === 'idle' || e.st === 'chase') {
         if (aggro && c.act) { e.st = 'chase'; turn(e, toP, 6, dt); legK = 1;
           const sp = dist > 9 ? 2.6 : dist < 3.5 ? -1.6 : 0.6; c.mvx += Math.sin(e.yaw) * sp; c.mvz += Math.cos(e.yaw) * sp;
-          if (e.cd <= 0 && dist < 13) { e.st = 'windup'; e.t = 0.8; e.dir = toP; sfx('draw'); } }
+          if (e.cd <= 0 && dist < 13) { e.st = 'windup'; e.t = 0.8; e.dir = toP; e.tele = warn(e, 'thrust', 0.8, { decal: ['lane', e.x, e.y, e.z, toP, 13, 1.5, 0.8] }); } }
         else { e.st = 'idle'; goHome(e, c); legK = 0.6; }
       } else if (e.st === 'windup') {
-        if (e.t > 0.3) { e.dir = toP; e.yaw = toP; killTele(e); e.tele = G.tele.lane(e.x, e.y, e.z, e.dir, 13, 1.5, e.t); }
+        if (e.t > 0.3) { e.dir = toP; e.yaw = toP; reaim(e, e.x, e.y, e.z, e.dir, 13, 1.5, e.t); }
         if (Math.random() < 0.5) particles.puff(e.x - Math.sin(e.yaw) * 0.6, e.y, e.z - Math.cos(e.yaw) * 0.6, 1, '#8a8478', { s: 0.6 });
         legK = 2.5; if (e.t <= 0) { e.st = 'charge'; e.t = 0.9; e.hitDone = false; e.tele = null; sfx('dash'); }
       } else if (e.st === 'charge') {
         legK = 3; e.yaw = e.dir; if (Math.random() < 0.7) particles.puff(e.x, e.y, e.z, 1, '#8a8478', { s: 0.9 });
-        if (!e.hitDone && dist < e.r + 0.8) { e.hitDone = true; G.hurtPlayer(18, e.x, e.z); }
+        if (!e.hitDone && dist < e.r + 0.8) e.hitDone = !!G.hurtPlayer(18, e.x, e.z, A(e, 'thrust', 0));
         if (e.t < 0.85 && ram(e, e.dir, 15, dt)) { e.st = 'crash'; e.t = 2.2; G.shake(0.35); G.hitstop(0.05); sfx('thunk'); G.num(e.x, e.y + 1.6, e.z, 'CRASH!', true, '#ffd36b'); particles.burst(e.x + Math.sin(e.dir) * 0.8, e.y + 0.6, e.z + Math.cos(e.dir) * 0.8, 14, ['#cbbf9e', '#8a8478'], { s1: 5, up: 2, size: 0.08 }); }
         else if (e.t <= 0) { e.st = 'recover'; e.t = 0.8; e.cd = 2 + Math.random(); particles.puff(e.x, e.y, e.z, 6, '#8a8478', { s: 1.4 }); }
       } else if (e.t <= 0) { e.st = 'chase'; if (e.cd < 1) e.cd = 1.2; }
@@ -451,15 +458,15 @@ export function createEnemies(G) {
         if (e.st === 'stagger') { wantH = 2.0; if (e.t <= 0) e.st = 'chase'; }
         else if (aggro && c.act) { e.st = 'chase'; e.ang = (e.ang ?? Math.atan2(e.x - P.x, e.z - P.z)) + dt * 0.9;
           const tx = P.x + Math.sin(e.ang) * 5, tz = P.z + Math.cos(e.ang) * 5, hx = tx - e.x, hz = tz - e.z, hd = Math.hypot(hx, hz) || 1; c.mvx += hx / hd * Math.min(4, hd * 2); c.mvz += hz / hd * Math.min(4, hd * 2);
-          turn(e, toP, 5, dt); if (e.cd <= 0 && dist < 11) { e.st = 'windup'; e.t = 0.75; e.dir = toP; sfx('draw'); } }
+          turn(e, toP, 5, dt); if (e.cd <= 0 && dist < 11) { e.st = 'windup'; e.t = 0.75; e.dir = toP; e.tele = warn(e, 'thrust', 0.75, { decal: ['lane', e.x, e.y, e.z, toP, Math.min(14, dist + 4), 1.2, 0.75, '#c9a6ff'] }); } }
         else { e.st = 'idle'; goHome(e, c, 1.6); wantH = 2.4; }
       } else if (e.st === 'windup') {
-        wantH = 3.3; flap = 26; if (e.t > 0.25) { e.dir = toP; e.yaw = toP; killTele(e); e.tele = G.tele.lane(e.x, e.y, e.z, e.dir, Math.min(14, dist + 4), 1.2, e.t, '#c9a6ff'); }
+        wantH = 3.3; flap = 26; if (e.t > 0.25) { e.dir = toP; e.yaw = toP; reaim(e, e.x, e.y, e.z, e.dir, Math.min(14, dist + 4), 1.2, e.t, '#c9a6ff'); }
         if (e.t <= 0) { e.st = 'dive'; e.t = Math.min(1.1, (dist + 4) / 12); e.hitDone = false; e.tele = null; sfx('dash'); }
       } else if (e.st === 'dive') {
         wantH = 0.8; flap = 4; e.yaw = e.dir; c.mvx += Math.sin(e.dir) * 12; c.mvz += Math.cos(e.dir) * 12;
         if (Math.random() < 0.6) particles.add.spawn({ x: e.x, y: e.y + e.fly, z: e.z, life: 0.4, size: 0.14, col: new THREE.Color('#c9a6ff'), a: 0.6, drag: 3 });
-        if (!e.hitDone && dist < 1.2 && Math.abs(P.y + 1 - (e.y + e.fly)) < 1.5) { e.hitDone = true; G.hurtPlayer(14, e.x, e.z); }
+        if (!e.hitDone && dist < 1.2 && Math.abs(P.y + 1 - (e.y + e.fly)) < 1.5) e.hitDone = !!G.hurtPlayer(14, e.x, e.z, A(e, 'thrust', 0));
         if (e.t <= 0) { e.st = 'rest'; e.t = 1.4; particles.puff(e.x, e.y, e.z, 6, '#8a8478', { s: 1 }); }
       } else if (e.st === 'rest') { wantH = 0.35; flap = 2; if (e.t <= 0) { e.st = 'chase'; e.cd = 2.4 + Math.random(); } }
       if (!c.act) wantH = e.es.frozen > 0 ? 0.3 : 1.2;
@@ -479,14 +486,14 @@ export function createEnemies(G) {
         if (e.t <= 0) { e.st = 'chase'; e.cd = Math.max(e.cd, 0.7); e.blinkCd = 4; }
       } else if (e.st === 'cast') {
         const k = 1 - e.t / 0.8; M.eye.emissiveIntensity = 3 + k * 8; M.orbit.rotation.y += dt * (4 + k * 18);
-        if (e.t <= 0) { for (const o of [-0.28, 0, 0.28]) shoot(e, toP + o, 6.5, '#9fd8ff', { dmg: 10 }); sfx('twang', 0.25); e.st = 'chase'; e.cd = lit ? 3.4 : 2.4 + Math.random(); }
+        if (e.t <= 0) { for (const o of [-0.28, 0, 0.28]) shoot(e, toP + o, 6.5, '#9fd8ff', { dmg: 10, el: 3 }); sfx('twang', 0.25); e.tele = null; e.st = 'chase'; e.cd = lit ? 3.4 : 2.4 + Math.random(); }
       } else if (aggro && c.act) {
         e.st = e.st === 'stagger' && e.t > 0 ? 'stagger' : 'chase'; turn(e, toP, 6, dt);
         const side = Math.sin(now() * 0.0009 + e.home[1]) > 0 ? 1 : -1; c.mvx += Math.cos(toP) * side * 1.3 + Math.sin(toP) * (dist > 10 ? 1.5 : 0); c.mvz += -Math.sin(toP) * side * 1.3 + Math.cos(toP) * (dist > 10 ? 1.5 : 0);
         e.blinkCd = (e.blinkCd || 0) - dt;
         if (dist < 4.5 && e.blinkCd <= 0 && !lit) { e.st = 'blink'; e.t = 0.4; e.jumped = false; }
         else if (lit && dist < 4.5) note(e, 'pinned by light', '#ffe27a');
-        else if (e.cd <= 0 && e.st === 'chase') { e.st = 'cast'; e.t = 0.8; sfx('draw'); }
+        else if (e.cd <= 0 && e.st === 'chase') { e.st = 'cast'; e.t = 0.8; e.tele = warn(e, 'strike', 0.8, { el: 3 }); }
       } else if (!aggro) goHome(e, c);
       if (e.st !== 'blink') M.g.scale.setScalar(1);
       if (e.st !== 'cast') { M.orbit.rotation.y += dt * 2.5; M.eye.emissiveIntensity = (lit ? 5 : 3) + Math.sin(now() * 0.006) * 0.6; }
@@ -499,14 +506,14 @@ export function createEnemies(G) {
       if (e.st === 'flip') { e.flipT -= dt; if (e.flipT <= 0) { e.st = 'recover'; e.t = 0.6; particles.puff(e.x, e.y, e.z, 8, '#8a8478', { s: 1.2 }); } }
       else if (e.st === 'rear') { if (e.t <= 0) { e.st = 'recover'; e.t = 0.4; } }
       else if (e.st === 'spinw') { spin = 1 - e.t / 0.8; if (e.t <= 0) { e.st = 'spin'; e.t = 0.8; e.hitDone = false; sfx('whoosh'); } }
-      else if (e.st === 'spin') { spin = 3; c.mvx += Math.sin(toP) * 2.2; c.mvz += Math.cos(toP) * 2.2; if (!e.hitDone && dist < 2.4) { e.hitDone = true; G.hurtPlayer(16, e.x, e.z); } if (e.t <= 0) { e.st = 'recover'; e.t = 1.1; e.cd = 2 + Math.random(); } }
+      else if (e.st === 'spin') { spin = 3; c.mvx += Math.sin(toP) * 2.2; c.mvz += Math.cos(toP) * 2.2; if (!e.hitDone && dist < 2.4) e.hitDone = !!G.hurtPlayer(16, e.x, e.z, A(e, 'sweep', 0)); if (e.t <= 0) { e.st = 'recover'; e.t = 1.1; e.cd = 2 + Math.random(); } }
       else if (e.st === 'windup') { legK = 2; if (e.t > 0.3) { e.dir = toP; e.yaw = toP; } if (e.t <= 0) { e.st = 'lunge'; e.t = 0.6; e.hitDone = false; e.tele = null; sfx('dash'); } }
-      else if (e.st === 'lunge') { legK = 3; c.mvx += Math.sin(e.dir) * 9; c.mvz += Math.cos(e.dir) * 9; if (!e.hitDone && dist < e.r + 0.8) { e.hitDone = true; G.hurtPlayer(18, e.x, e.z); } if (e.t <= 0) { e.st = 'recover'; e.t = 0.9; e.cd = 2.2 + Math.random(); } }
+      else if (e.st === 'lunge') { legK = 3; c.mvx += Math.sin(e.dir) * 9; c.mvz += Math.cos(e.dir) * 9; if (!e.hitDone && dist < e.r + 0.8) e.hitDone = !!G.hurtPlayer(18, e.x, e.z, A(e, 'thrust', 0)); if (e.t <= 0) { e.st = 'recover'; e.t = 0.9; e.cd = 2.2 + Math.random(); } }
       else if (e.st === 'idle' || e.st === 'chase') {
         if (aggro && c.act) { e.st = 'chase'; turn(e, toP, 3, dt); legK = 1;
           if (dist > 2.2) { c.mvx += Math.sin(e.yaw) * 1.5; c.mvz += Math.cos(e.yaw) * 1.5; }
-          if (e.cd <= 0 && dist < 2.8) { e.st = 'spinw'; e.t = 0.8; e.tele = G.tele.add(e.x, e.y, e.z, 0, 2.4, 6.3, 0.8); }
-          else if (e.cd <= 0 && dist > 5 && dist < 11) { e.st = 'windup'; e.t = 0.7; e.tele = G.tele.lane(e.x, e.y, e.z, toP, 7, 1.6, 0.7); sfx('draw'); } }
+          if (e.cd <= 0 && dist < 2.8) { e.st = 'spinw'; e.t = 0.8; e.tele = warn(e, 'sweep', 0.8, { decal: ['add', e.x, e.y, e.z, 0, 2.4, 6.3, 0.8] }); }
+          else if (e.cd <= 0 && dist > 5 && dist < 11) { e.st = 'windup'; e.t = 0.7; e.tele = warn(e, 'thrust', 0.7, { decal: ['lane', e.x, e.y, e.z, toP, 7, 1.6, 0.7] }); } }
         else { e.st = 'idle'; goHome(e, c, 1); legK = 0.5; }
       } else if (e.t <= 0) e.st = 'chase';
       if (e.tele && (e.st === 'spinw')) e.tele.m.position.set(e.x, e.y + 0.06, e.z);
@@ -522,7 +529,7 @@ export function createEnemies(G) {
       const { dt, dist, toP, aggro } = c, M = e.M; let sw = 0;
       if (e.st === 'swell') { sw = 1 - e.t / 0.9; if (e.tele) e.tele.m.position.set(e.x, e.y + 0.06, e.z); if (e.t <= 0) { e.tele = null; e.hp = 0; die(e); return; } }
       else if (aggro && c.act) { e.st = e.st === 'stagger' && e.t > 0 ? 'stagger' : 'chase'; turn(e, toP, 6, dt); if (dist > 1.6) { c.mvx += Math.sin(e.yaw) * 2.1; c.mvz += Math.cos(e.yaw) * 2.1; }
-        if (dist < 2.2 && e.st === 'chase') { e.st = 'swell'; e.t = 0.9; e.tele = G.tele.add(e.x, e.y, e.z, 0, 2.6, 6.3, 0.9, '#9be36b'); sfx('draw'); } }
+        if (dist < 2.2 && e.st === 'chase') { e.st = 'swell'; e.t = 0.9; e.tele = warn(e, 'peril', 0.9, { el: 2, decal: ['add', e.x, e.y, e.z, 0, 2.6, 6.3, 0.9, '#9be36b'] }); } }
       else if (!aggro) { e.st = 'idle'; goHome(e, c, 0.9); }
       const hop = e.st === 'chase' ? Math.abs(Math.sin(now() * 0.011 + e.bob)) : 0;
       M.body.position.y = hop * 0.14; M.cap.scale.setScalar(1 + sw * 0.6 + Math.sin(now() * 0.03) * sw * 0.08);
@@ -532,13 +539,13 @@ export function createEnemies(G) {
     cinder(e, c) {
       const { dt, dist, toP, aggro, P } = c, M = e.M; let arm = 0; e.es.burn = 0;
       if (e.st === 'throw') { arm = 1 - e.t / 0.6; turn(e, toP, 10, dt);
-        if (e.t <= 0) { const tx = P.x + P.vx * 0.6, tz = P.z + P.vz * 0.6; lob(e, tx, tz, '#ff8a3a', (x, z) => { hazard(x, z, 1.3, 3.5); if (Math.hypot(curP.x - x, curP.z - z) < 1.4) G.hurtPlayer(14, x, z); particles.burst(x, world.heightAt(x, z) + 0.3, z, 14, ['#ff7a2a', '#ffb04a', '#3a2a22'], { s1: 5, size: 0.1 }); sfx('boom'); }); sfx('whoosh'); e.st = 'chase'; e.cd = 2.6 + Math.random(); } }
+        if (e.t <= 0) { const tx = P.x + P.vx * 0.6, tz = P.z + P.vz * 0.6; lob(e, tx, tz, '#ff8a3a', (x, z) => { hazard(x, z, 1.3, 3.5); if (Math.hypot(curP.x - x, curP.z - z) < 1.4) G.hurtPlayer(14, x, z, A(e, 'strike', 0, { el: 0, proj: true })); particles.burst(x, world.heightAt(x, z) + 0.3, z, 14, ['#ff7a2a', '#ffb04a', '#3a2a22'], { s1: 5, size: 0.1 }); sfx('boom'); }); sfx('whoosh'); e.st = 'chase'; e.cd = 2.6 + Math.random(); e.tele = null; } }
       else if (aggro && c.act) {
         e.st = e.st === 'stagger' && e.t > 0 ? 'stagger' : 'chase'; turn(e, toP, 7, dt);
         const want = dist < 5 ? -1 : dist > 9 ? 1 : 0, side = Math.sin(now() * 0.0011 + e.home[0]) > 0 ? 1 : -1;
         c.mvx += Math.sin(toP) * want * 3.2 + Math.cos(toP) * side * 1.4; c.mvz += Math.cos(toP) * want * 3.2 - Math.sin(toP) * side * 1.4;
         e.emT = (e.emT || 0) - dt; if (e.emT <= 0 && want) { e.emT = 1.3; hazard(e.x, e.z, 0.7, 2.5); }
-        if (e.cd <= 0 && dist < 13 && e.st === 'chase') { e.st = 'throw'; e.t = 0.6; }
+        if (e.cd <= 0 && dist < 13 && e.st === 'chase') { e.st = 'throw'; e.t = 0.6; e.tele = warn(e, 'strike', 0.6, { el: 0 }); }
       } else if (!aggro) { e.st = 'idle'; goHome(e, c); }
       M.arms[1].rotation.x = -arm * 2.6; M.arms[0].rotation.x = Math.sin(now() * 0.01 + e.bob) * 0.3;
       M.flame.scale.set(1 + arm * 0.6, 1 + Math.sin(now() * 0.03) * 0.15 + arm, 1 + arm * 0.6); M.flameMat.emissiveIntensity = e.es.chill > 0 || e.es.frozen > 0 ? 1 : 5 + arm * 6;
@@ -558,18 +565,18 @@ export function createEnemies(G) {
         if (G.bosses) for (const t of G.bosses.targets()) if (!e.bowled.has(t.ref) && Math.hypot(t.x - e.x, t.z - e.z) < t.r + e.r + 0.3) { e.bowled.add(t.ref); t.hit(50, Math.sin(e.dir), Math.cos(e.dir), 4, { reaction: 'bowl' }); G.num(t.x, (t.y || e.y) + 3, t.z, 'STRIKE!', true, '#bfeaff'); }
         if (Math.random() < 0.6) particles.add.spawn({ x: e.x, y: e.y + 0.2, z: e.z, life: 0.4, size: 0.12, col: new THREE.Color('#dff6ff'), a: 0.7, drag: 3 });
         if (crashed || e.t <= 0) shatterBall(e);
-      } else if (e.st === 'curl') { rolling = true; M.roll = (M.roll || 0) + dt * (1 - e.t / 0.7) * 14; if (e.t > 0.3) { e.dir = toP; e.yaw = toP; killTele(e); e.tele = G.tele.lane(e.x, e.y, e.z, e.dir, 10, 1.3, e.t, '#ff8a3a'); } if (e.t <= 0) { e.st = 'roll'; e.t = 2.4; e.tele = null; e.trail = 0; e.hitT2 = 0; sfx('rumble'); } }
+      } else if (e.st === 'curl') { rolling = true; M.roll = (M.roll || 0) + dt * (1 - e.t / 0.7) * 14; if (e.t > 0.3) { e.dir = toP; e.yaw = toP; reaim(e, e.x, e.y, e.z, e.dir, 10, 1.3, e.t, '#ff8a3a'); } if (e.t <= 0) { e.st = 'roll'; e.t = 2.4; e.tele = null; e.trail = 0; e.hitT2 = 0; sfx('rumble'); } }
       else if (e.st === 'roll') {
         rolling = true; M.roll = (M.roll || 0) + dt * 16;
         e.dir += Math.max(-1.3 * dt, Math.min(1.3 * dt, angDiff(toP, e.dir))); e.yaw = e.dir;
         if (ram(e, e.dir, 10, dt)) { e.dir += Math.PI + rnd(-0.5, 0.5); G.shake(0.15); sfx('thunk'); particles.burst(e.x, e.y + 0.5, e.z, 8, ['#ff8a3a', '#5a3a2a'], { s1: 4, size: 0.07 }); }
         e.trail -= dt; if (e.trail <= 0) { e.trail = 0.12; hazard(e.x, e.z, 0.65, 3); }
-        e.hitT2 -= dt; if (e.hitT2 <= 0 && dist < e.r + 0.7) { e.hitT2 = 0.6; G.hurtPlayer(16, e.x, e.z); }
+        e.hitT2 -= dt; if (e.hitT2 <= 0 && dist < e.r + 0.7 && G.hurtPlayer(16, e.x, e.z, A(e, 'sweep', 0, { el: 0 }))) e.hitT2 = 0.6;
         if (e.t <= 0) { e.st = 'dizzy'; e.t = 1.3; e.cd = 2.5 + Math.random(); }
       } else if (e.st === 'dizzy') { if (Math.random() < dt * 6) particles.add.spawn({ x: e.x + Math.sin(now() * 0.01) * 0.4, y: e.y + 1.2, z: e.z + Math.cos(now() * 0.01) * 0.4, life: 0.4, size: 0.08, col: new THREE.Color('#ffd36b') }); if (e.t <= 0) e.st = 'chase'; }
       else if (aggro && c.act) { e.st = e.st === 'stagger' && e.t > 0 ? 'stagger' : 'chase'; turn(e, toP, 5, dt); legK = 1;
         const sp = dist > 9 ? 2.2 : dist < 4 ? -1.2 : 0.5; c.mvx += Math.sin(e.yaw) * sp; c.mvz += Math.cos(e.yaw) * sp;
-        if (e.cd <= 0 && dist < 12 && e.st === 'chase') { e.st = 'curl'; e.t = 0.7; e.dir = toP; } }
+        if (e.cd <= 0 && dist < 12 && e.st === 'chase') { e.st = 'curl'; e.t = 0.7; e.dir = toP; e.tele = warn(e, 'sweep', 0.7, { decal: ['lane', e.x, e.y, e.z, toP, 10, 1.3, 0.7, '#ff8a3a'] }); } }
       else if (!aggro) { e.st = 'idle'; goHome(e, c); legK = 0.5; }
       M.legs.forEach((L, i) => { L.visible = !rolling; L.rotation.x = legK ? Math.sin(now() * 0.012 * legK + i * 1.6) * 0.5 : 0; });
       M.ball.rotation.x = rolling ? M.roll || 0 : 0; M.ball.position.y = rolling ? 0.5 : 0.6;
@@ -579,13 +586,13 @@ export function createEnemies(G) {
     mirror(e, c) {
       const { dt, dist, toP, aggro } = c, M = e.M, lit = e.es.lit > 0; let legK = 0, glow = 0;
       if (e.st === 'flip') { e.flipT -= dt; if (e.flipT <= 0) { e.st = 'recover'; e.t = 0.6; } }
-      else if (e.st === 'charge') { glow = 1 - e.t / 1.0; if (e.t > 0.35) { e.dir = toP; e.yaw = e.yaw + Math.max(-2 * dt, Math.min(2 * dt, angDiff(toP, e.yaw))); e.dir = e.yaw; killTele(e); e.tele = G.tele.lane(e.x, e.y, e.z, e.dir, 14, lit ? 1.6 : 0.9, e.t, '#fff2b0'); }
+      else if (e.st === 'charge') { glow = 1 - e.t / 1.0; if (e.t > 0.35) { e.dir = toP; e.yaw = e.yaw + Math.max(-2 * dt, Math.min(2 * dt, angDiff(toP, e.yaw))); e.dir = e.yaw; reaim(e, e.x, e.y, e.z, e.dir, 14, lit ? 1.6 : 0.9, e.t, '#fff2b0'); }
         if (e.t <= 0) { e.st = 'beam'; e.t = lit ? 0.5 : 0.3; e.shots = lit ? 7 : 4; e.shotT = 0; e.tele = null; } }
-      else if (e.st === 'beam') { glow = 1; e.shotT -= dt; if (e.shotT <= 0 && e.shots > 0) { e.shotT = 0.07; e.shots--; shoot(e, e.dir + rnd(-0.03, 0.03), 16, '#fff2b0', { dmg: lit ? 11 : 9, r: lit ? 0.08 : 0 }); sfx('twang', 0.15); } if (e.shots <= 0 && e.t <= 0) { e.st = 'recover'; e.t = 1.1; e.cd = 3 + Math.random(); } }
+      else if (e.st === 'beam') { glow = 1; e.shotT -= dt; if (e.shotT <= 0 && e.shots > 0) { e.shotT = 0.07; e.shots--; shoot(e, e.dir + rnd(-0.03, 0.03), 16, '#fff2b0', { dmg: lit ? 11 : 9, r: lit ? 0.08 : 0, el: 3, kind: 'thrust' }); sfx('twang', 0.15); } if (e.shots <= 0 && e.t <= 0) { e.st = 'recover'; e.t = 1.1; e.cd = 3 + Math.random(); } }
       else if ((e.st === 'recover' || e.st === 'stagger') && e.t > 0) { /* recovering */ }
       else if (aggro && c.act) { e.st = 'chase'; e.yaw += Math.max(-2.2 * dt, Math.min(2.2 * dt, angDiff(toP, e.yaw))); legK = 1;
         const sp = dist > 9 ? 1.9 : dist < 5 ? -1.4 : 0; c.mvx += Math.sin(toP) * sp; c.mvz += Math.cos(toP) * sp;
-        if (e.cd <= 0 && dist < 14 && e.st === 'chase') { e.st = 'charge'; e.t = 1.0; sfx('sun'); } }
+        if (e.cd <= 0 && dist < 14 && e.st === 'chase') { e.st = 'charge'; e.t = 1.0; sfx('sun'); e.tele = warn(e, 'thrust', 1.0, { el: 3, decal: ['lane', e.x, e.y, e.z, toP, 14, lit ? 1.6 : 0.9, 1.0, '#fff2b0'] }); } }
       else if (!aggro) { e.st = 'idle'; goHome(e, c); legK = 0.5; }
       M.mirror.emissiveIntensity = glow * (lit ? 3 : 1.8) + (lit ? 0.6 : 0);
       const flipK = e.st === 'flip' ? 1 : 0; M.body.rotation.z = damp(M.body.rotation.z, flipK * Math.PI, 10, dt); M.body.position.y = flipK * 1.0;
@@ -600,7 +607,7 @@ export function createEnemies(G) {
       else if (e.st === 'under') {
         if (aggro) { const d = Math.hypot(P.x - pool.x, P.z - pool.z) || 1, rr = Math.min(pool.r - 0.6, d), tx = pool.x + (P.x - pool.x) / d * rr, tz = pool.z + (P.z - pool.z) / d * rr, hx = tx - e.x, hz = tz - e.z, hd = Math.hypot(hx, hz);
           if (hd > 0.1) { const s = Math.min(2.5, hd * 3) * dt / hd; e.x += hx * s; e.z += hz * s; } turn(e, toP, 6, dt);
-          if (e.t <= 0 && c.act && dist < 13) { e.st = 'rise'; e.t = 0.45; particles.burst(e.x, e.y + 0.2, e.z, 10, ['#4a3a2a', '#6a5a44'], { s1: 3, up: 3, size: 0.08 }); sfx('poof'); } }
+          if (e.t <= 0 && c.act && dist < 13) { e.st = 'rise'; e.t = 0.45; e.tele = warn(e, 'strike', 0.8); particles.burst(e.x, e.y + 0.2, e.z, 10, ['#4a3a2a', '#6a5a44'], { s1: 3, up: 3, size: 0.08 }); sfx('poof'); } }
         if (Math.random() < dt * 3) particles.add.spawn({ x: e.x + rnd(-0.3, 0.3), y: e.y + 0.05, z: e.z + rnd(-0.3, 0.3), vy: 0.5, life: 0.4, size: 0.08, col: new THREE.Color('#6a5a44') });
       } else if (e.st === 'rise') { want = 1; turn(e, toP, 10, dt); if (e.t <= 0) { e.st = 'spit'; e.t = 0.7; e.spat = false; } }
       else if (e.st === 'spit') { want = 1; turn(e, toP, 10, dt); if (!e.spat && e.t < 0.35) { e.spat = true; for (const o of [-0.12, 0.12]) shoot(e, toP + o, 8.5, '#8a6a3a', { dmg: 10 }); sfx('twang', 0.2); } if (e.t <= 0) { e.st = 'linger'; e.t = 0.9; } }
@@ -657,7 +664,7 @@ export function createEnemies(G) {
     for (let i = hazards.length - 1; i >= 0; i--) { const h = hazards[i]; h.t -= dt; h.tick -= dt;
       const k = Math.min(1, h.t / 0.6, (h.t0 - h.t) / 0.15 + 0.2); h.m.material.opacity = k; h.m.material.color.setScalar(1.6 + Math.sin(now() * 0.012 + h.x * 3) * 0.35);
       if (h.kind === 'fire' && Math.random() < dt * 4 * h.r) particles.add.spawn({ x: h.x + rnd(-h.r, h.r) * 0.7, y: h.m.position.y + 0.1, z: h.z + rnd(-h.r, h.r) * 0.7, vy: 1.2, g: -0.4, life: 0.5, size: 0.1, col: new THREE.Color(Math.random() < 0.5 ? '#ff7a2a' : '#ffb04a') });
-      if (h.kind === 'fire' && h.tick <= 0 && !P.air && Math.hypot(P.x - h.x, P.z - h.z) < h.r) { h.tick = 0.5; G.hurtPlayer(5, h.x, h.z, 'ground'); }
+      if (h.kind === 'fire' && h.tick <= 0 && !P.air && Math.hypot(P.x - h.x, P.z - h.z) < h.r) { h.tick = 0.5; G.hurtPlayer(5, h.x, h.z, { kind: 'dot', el: 0 }); }
       if (h.kind === 'fire') for (const e of list) if (!e.dead && e.type !== 'cinder' && !e.fly && e.st !== 'roll' && (e.x - h.x) ** 2 + (e.z - h.z) ** 2 < h.r * h.r && e.es.burn < 0.3 && e.es.frozen <= 0 && e.type !== 'hog') e.es.burn = 2;
       if (h.t <= 0) { scene.remove(h.m); hazards.splice(i, 1); } }
     // lobs
@@ -670,7 +677,11 @@ export function createEnemies(G) {
       const o = orbs[i]; o.life -= dt; o.x += o.vx * dt; o.z += o.vz * dt; o.m.position.set(o.x, o.y + Math.sin(o.life * 10) * 0.04, o.z); o.m.rotation.y += dt * 6;
       if (Math.random() < 0.5) particles.add.spawn({ x: o.x, y: o.y, z: o.z, life: 0.3, size: 0.12, col: new THREE.Color(o.owner === 'enemy' ? o.col : '#ffd27a'), a: 0.7, drag: 4 });
       let pop = o.life <= 0 || o.y < world.heightAt(o.x, o.z) + 0.2 || G.colliders.some(c => !c.dummy && (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < c.r * c.r);
-      if (!pop && o.owner === 'enemy' && Math.hypot(P.x - o.x, P.z - o.z) < 0.6 + (o.r || 0) && Math.abs(P.y + 1.1 - o.y) < 1.2 + (o.r || 0)) { G.hurtPlayer(o.dmg || 15, o.x - o.vx, o.z - o.vz); pop = true; }
+      if (!pop && o.owner === 'enemy' && Math.hypot(P.x - o.x, P.z - o.z) < 0.6 + (o.r || 0) && Math.abs(P.y + 1.1 - o.y) < 1.2 + (o.r || 0)) {
+        const spent = G.hurtPlayer(o.dmg || 15, o.x - o.vx, o.z - o.vz, { kind: o.kind || 'strike', el: o.el, src: o.src, proj: true });
+        if (G.lastDefence === 'deflect') { const s = o.src && !o.src.dead ? o.src : null, a = s ? Math.atan2(s.x - o.x, s.z - o.z) : Math.atan2(-o.vx, -o.vz), sp = Math.hypot(o.vx, o.vz) * 1.8;   // sent back where it came from
+          o.vx = Math.sin(a) * sp; o.vz = Math.cos(a) * sp; o.owner = 'player'; o.life = 3; o.m.material = orbMatP; }
+        else if (spent) pop = true; }
       if (!pop && o.owner === 'player' && G.bosses && G.bosses.orbHit(o)) pop = true;
       if (!pop && o.owner === 'player') for (const e of list) if (!e.dead && Math.hypot(e.x - o.x, e.z - o.z) < e.r + 0.4) { hit(e, 30, o.vx, o.vz, 7, { orb: true }); pop = true; break; }
       if (pop) { particles.burst(o.x, o.y, o.z, 12, o.owner === 'enemy' ? [o.col, '#ffffff'] : ['#ffd27a', '#fff4d0'], { s1: 4, size: 0.08 }); scene.remove(o.m); orbs.splice(i, 1); }
@@ -688,7 +699,7 @@ export function createEnemies(G) {
   function makeOrb(x, y, z, vx, vz, col = '#7fe6c8', o = {}) {
     if (!orbMats.has(col)) orbMats.set(col, glowM(col, 3));
     const m = new THREE.Mesh(orbGeo, orbMats.get(col)); m.position.set(x, y, z); if (o.r) m.scale.setScalar(1 + o.r * 3); scene.add(m);
-    orbs.push({ m, x, y, z, vx, vz, life: o.life || 4, owner: 'enemy', dmg: o.dmg || 12, r: o.r || 0, col }); return orbs[orbs.length - 1];
+    orbs.push({ m, x, y, z, vx, vz, life: o.life || 4, owner: 'enemy', dmg: o.dmg || 12, r: o.r || 0, col, el: o.el, kind: o.kind }); return orbs[orbs.length - 1];
   }
   // Frost arrows landing in a Mudling's pool trap it
   function arrowLand(x, z, el) { if (el !== 1) return; for (const e of list) if (!e.dead && e.pool && Math.hypot(e.pool.x - x, e.pool.z - z) < e.pool.r + 0.6) trap(e); }

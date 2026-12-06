@@ -51,6 +51,11 @@ const SFX = {
   clink: () => { tone(1800, 0.12, { type: 'triangle', vol: 0.1 }); tone(2600, 0.1, { vol: 0.05, delay: 0.01 }); noise(0.05, { f: 4000, ft: 'highpass', vol: 0.08 }); },
   shatter: () => { noise(0.4, { f: 4000, f2: 800, ft: 'highpass', vol: 0.22 }); tone(140, 0.3, { slide: 0.5, vol: 0.18 }); },
   buzz: () => { tone(220, 0.4, { type: 'sawtooth', slide: 1.3, vol: 0.05 }); noise(0.4, { f: 1200, ft: 'bandpass', q: 5, vol: 0.08 }); },
+  glint: () => { tone(2400, 0.09, { type: 'triangle', vol: 0.07 }); tone(3600, 0.07, { vol: 0.03, delay: 0.01 }); },   // attack tells (actors/tells.js)
+  ring: () => { tone(1500, 0.22, { type: 'triangle', slide: 1.25, vol: 0.07 }); noise(0.06, { f: 5200, ft: 'highpass', vol: 0.05 }); },
+  growl: () => { tone(70, 0.5, { type: 'sawtooth', slide: 0.8, vol: 0.09 }); noise(0.45, { f: 260, f2: 140, ft: 'bandpass', q: 3, vol: 0.18 }); },
+  sweepT: () => { noise(0.4, { f: 180, f2: 420, ft: 'bandpass', q: 2, vol: 0.16 }); tone(60, 0.3, { type: 'triangle', vol: 0.08 }); },
+  inhale: () => noise(0.55, { f: 300, f2: 1600, ft: 'bandpass', q: 2.5, vol: 0.08, att: 0.45 }),
   catch: () => { tone(880, 0.07, { vol: 0.08 }); tone(1320, 0.09, { vol: 0.06, delay: 0.05 }); },
 };
 const last = {};

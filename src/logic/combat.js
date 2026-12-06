@@ -9,7 +9,7 @@
 //   peril  — grab or unblockable. Tell: one red flare on the body. Only a dodge (or a jump, if it is low) avoids it.
 import { FIRE, FROST, SPORE, GLOW } from './elements.js';
 
-export const KINDS = ['strike', 'sweep', 'thrust', 'slam', 'peril'];
+export const KINDS = ['strike', 'sweep', 'thrust', 'slam', 'peril'];   // (+ 'touch' and 'dot': contact and hazard damage)
 
 // ---------------------------------------------------------------- stamina
 export const STAM = {
@@ -47,6 +47,8 @@ export const deflectWindow = g => Math.max(DEFLECT.min, DEFLECT.win - DEFLECT.st
 //   out: 'pierce' | 'perfectDodge' | 'dodged' | 'jumped' | 'deflect' | 'guard' | 'guardBreak' | 'knockdown' | 'hit'
 export function resolveHit(atk, d) {
   const k = atk.kind || 'strike', dmg = atk.dmg || 0;
+  // 'touch' (walking into a thorny or burning body) and 'dot' (standing in fire): no counters, a dash just avoids them
+  if (k === 'touch' || k === 'dot') return d.dashing ? { out: 'dodged', dmg: 0, stam: 0 } : { out: 'hit', dmg, stam: 0 };
   if (d.dashing) {
     if (k === 'thrust' && d.dashToward && d.dashAge <= DEFLECT.pierce) return { out: 'pierce', dmg: 0, stam: 0 };
     return { out: d.dashAge <= DEFLECT.perfectDodge ? 'perfectDodge' : 'dodged', dmg: 0, stam: 0 };
