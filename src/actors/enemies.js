@@ -18,6 +18,7 @@ import { damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
 import { newStatus, canAct, moveMul } from '../logic/elements.js';
 import { comboFor, fallDamage, COMBOS } from '../logic/spells.js';
+import { rimify } from './tells.js';
 import { createBalance, addBalance, tickBalance, flinches, hitBalance, backfires, CRIT, BAL, BREAK_T } from '../logic/combat.js';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
@@ -194,6 +195,7 @@ export function createEnemies(G) {
       st: 'idle', t: 0, vx: 0, vz: 0, flash: 0, home: [x, z], tele: null, dir: 0, dead: false, deathT: 0, cd: 1 + Math.random(), bob: Math.random() * 6.28, hitT: 0 };
     e.hp = e.max = Math.round(e.max * hpK());   // Dev panel: enemy HP ×
     e.bal = createBalance(T.size || 'small');
+    e.rim = rimify(M.mats);
     if (type === 'mud') initMud(e, o);
     M.g.position.set(x, e.y, z); scene.add(M.g); list.push(e);
     particles.puff(x, e.y, z, 10, '#6a6470'); return e;
@@ -743,6 +745,7 @@ export function createEnemies(G) {
       e.pop = Math.max(0, (e.pop || 0) - dt * 7); const p = e.pop; if (e.st !== 'blink') M.g.scale.set(1 + p * 0.2, 1 - p * 0.16, 1 + p * 0.2);   // hit squash
       // status tints: frozen ice-blue, chilled cool, burning orange, lit gold; frozen enemies get an ice shell
       const es = e.es, fr = es.frozen > 0 || e.st === 'trapped' ? 1 : 0, ch = es.chill / 3, bu = es.burn > 0 ? 0.5 + Math.sin(now() * 0.02) * 0.15 : 0, li = es.lit > 0 ? 0.35 : 0, ro = es.root > 0 ? 0.18 : 0, so = es.soak > 0 ? 0.12 : 0;
+      if (e.rim) { e.rim.k.value = e.tellK || 0; if (e.tellCol) e.rim.col.value.copy(e.tellCol); }   // an attack tell: the silhouette heats up (actors/tells.js)
       for (const mt of M.mats) mt.emissive.setRGB(e.flash + fr * 0.2 + bu * 0.6 + li + ro * 0.6, e.flash + fr * 0.4 + ch * 0.12 + bu * 0.2 + li * 0.85 + ro * 0.35 + so * 0.4, e.flash + fr * 0.6 + ch * 0.25 + li * 0.3 + ro * 0.1 + so);
       if (fr && !e.ice) { e.ice = new THREE.Mesh(new THREE.IcosahedronGeometry(e.T.iceR || 0.85, 0), new THREE.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: 0.55, roughness: 0.1, flatShading: true, emissive: '#3a7aa8', emissiveIntensity: 0.3 })); e.ice.scale.y = e.fly || e.type === 'hog' || e.type === 'shell' || e.type === 'bristle' || e.type === 'mirror' ? 1 : 1.35; M.g.add(e.ice); }
       if (e.ice) { e.ice.visible = !!fr; e.ice.position.y = e.fly ? M.body.position.y : e.type === 'mud' ? Math.max(0.3, 0.5 - 0.85 * (e.under || 0)) : (e.T.iceR || 0.85) * 1.05; }

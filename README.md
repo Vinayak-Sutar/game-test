@@ -24,15 +24,15 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **Hold LT + X / Y / B / A** = weapon skills 1–4 · **hold LB + X / Y / B / A** = spells 1–4 (while a trigger is held those buttons do nothing else; the diamond at the bottom right shows that page) · **hold LB + right stick** = the ability wheel (let go to cast; tap LB = the last wheel pick again)
 
 ## Combat: reading foes, stamina, counters
-Fights are meant to be methodical: watch the foe, not the floor. Every enemy and boss attack is one of five kinds, each with one tell on the body and one best answer (rules in `src/logic/combat.js`, tells in `src/actors/tells.js`):
+Fights are meant to be methodical: watch the foe, not the floor. Like Elden Ring, nothing pops up on screen: you read the wind-up pose, what the body and the ground around it do, and the sound; when a blow lands, a thin motion trail shows where it went. Every enemy and boss attack is one of five kinds, each with one tell on the body and one best answer (rules in `src/logic/combat.js`, tells in `src/actors/tells.js`):
 
 | Kind | Tell | Best answer | Also | Fails |
 |---|---|---|---|---|
-| **Strike** (swing, bite, spit) | a white glint ~0.2 s before it lands, a bright ping | **Deflect** (guard pressed just in time) | guard, dodge | — |
-| **Sweep** (low, wide) | dust kicked up at its feet, a low rumble | **Jump** it, then strike in the air for a **Vault Stomp** | dodge | guarding knocks you down |
-| **Thrust** (lunge, charge, dive) | a cold blue glint, a metallic ring | **Pierce Step**: dash *into* it | dodge sideways | guarding lets 30% through |
-| **Slam** (overhead, burst) | a long held pose, tremor dust, a deep breath | **Dodge** | — | a deflect only halves it |
-| **Peril** (grab, unblockable) | one red flare on the body, a growl | **Dodge** only | — | guard and deflect |
+| **Strike** (swing, bite, spit) | its outline heats ember-orange through the wind-up, peaking as it swings | **Deflect** (guard pressed just in time) | guard, dodge | — |
+| **Sweep** (low, wide) | dark dust kicked low and wide at its feet, a low rumble | **Jump** it, then strike in the air for a **Vault Stomp** | dodge | guarding knocks you down |
+| **Thrust** (lunge, charge, dive) | it draws back while the air is pulled in along its line | **Pierce Step**: dash *into* it | dodge sideways | guarding lets 30% through |
+| **Slam** (overhead, burst) | a long held pose; grit and pebbles float up off the ground around it, a deep breath | **Dodge** | — | a deflect only halves it |
+| **Peril** (grab, unblockable) | dark smoke boils off it and its outline throbs crimson, a growl | **Dodge** only | — | guard and deflect |
 
 - **Elemental charges**: an element gathering into a foe shows which element is coming. Hit the charge with the opposite element (Frost ↔ Ember, Glow ↔ Spore) and it **backfires**: the foe is Broken (and a boss takes 40).
 - **Stamina** (gold bar): dashing, sprinting, swinging, jumping, skills and guarded blows spend it; it refills after half a second of rest. You may act while any is left; at 0 you are **winded** for a second (no dash or sprint, a guarded blow breaks your guard). Spells use Essence, not stamina.

@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
+import { rimify } from './tells.js';
 import { createBalance, addBalance, tickBalance, hitBalance, backfires, CRIT, BREAK_T } from '../logic/combat.js';
 
 const AC = { x: 86, z: 32 }, LEASH = 14.5;
@@ -159,7 +160,7 @@ export function createBosses(G) {
     const D = DEF[kind], M = D.model(), y = groundY(AC.x, AC.z);
     B = { kind, D, M, x: AC.x, z: AC.z - 2, y, hy: D.rise ? -5 : 12, burnT: 0, decoy: null, decoyT: 0, side: 1, yaw: 0, hp: D.hp, max: D.hp, r: D.r, phase: 1, st: 'intro', t: 2.2, flash: 0, pop: 0, dead: false, deathT: 0,
       bal: createBalance('boss'), cnt: 0, cool: 0, coolT: 0, shell: true, shellT: 0, litT: 0, frostT: -9, atkI: 0, sa: 0, sT: 0, f1: false, f2: false, dir: 0, chain: false, hitP: false, wing: 0, landed: false, wkT: 0 };
-    M.g.position.set(B.x, y + B.hy, B.z); scene.add(M.g);
+    B.rim = rimify(M.mats); M.g.position.set(B.x, y + B.hy, B.z); scene.add(M.g);
     arenaReset(true);
     bar().hidden = false; bar().querySelector('b').textContent = D.name;
     bar().querySelector('.pips').style.background = kind === 'moth' ? 'linear-gradient(90deg,transparent calc(33.3% - 1px),#e9d9c0 0 calc(33.3% + 1px),transparent 0 calc(66.6% - 1px),#e9d9c0 0 calc(66.6% + 1px),transparent 0)' : 'linear-gradient(90deg,transparent calc(50% - 1px),#e9d9c0 0 calc(50% + 1px),transparent 0)';
@@ -631,6 +632,7 @@ export function createBosses(G) {
     M.g.position.set(b.x, b.y + (b.kind === 'moth' || b.D.hyMode || b.st === 'intro' ? b.hy : 0), b.z); M.g.rotation.y = b.yaw;
     const p = b.pop; M.g.scale.set(1 + p * 0.08, 1 - p * 0.06, 1 + p * 0.08);
     for (const m of M.mats) m.emissive.setRGB(b.flash * 0.8, b.flash * 0.8, b.flash * 0.8);
+    if (b.rim) { b.rim.k.value = b.tellK || 0; if (b.tellCol) b.rim.col.value.copy(b.tellCol); }   // tells: the silhouette heats up
     // HUD
     const el = bar(); el.querySelector('.fill').style.transform = `scaleX(${clamp(b.hp / b.max, 0, 1)})`; el.querySelector('em').textContent = b.st === 'broken' ? 'BROKEN — riposte!' : b.D.label(b);
     const bb = el.querySelector('.bbal'), bf = b.bal.broken > 0 ? 1 : b.bal.v / b.bal.max;   // the balance bar grows from the middle
