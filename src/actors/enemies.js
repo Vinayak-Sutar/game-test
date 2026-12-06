@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
 import { newStatus, canAct, moveMul } from '../logic/elements.js';
+import { comboFor, fallDamage, COMBOS } from '../logic/spells.js';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
 const glowM = (col, k = 4) => new THREE.MeshStandardMaterial({ color: '#000', emissive: col, emissiveIntensity: k });
@@ -285,6 +286,10 @@ export function createEnemies(G) {
     if (meta && meta.dot) { if (e.type === 'cinder' && e.es.burn > 0) { e.es.burn = 0; return; } e.hp -= dmg; e.flash = Math.max(e.flash, 0.35); G.num(e.x, e.y + e.ty + 1.6, e.z, dmg, false, e.es.burn > 0 ? '#ff9a4a' : '#9be36b'); if (e.hp <= 0) die(e); return; }   // burn/poison ticks: no stagger
     let k = 1; const fn = ON_HIT[e.type];
     if (fn) { k = fn(e, dmg, dx, dz, meta || {}); if (k == null) { e.flash = Math.max(e.flash, 0.5); return; } }
+    // spell combos: a hit meeting a status (hanging, rooted, soaked…) — see logic/spells.js
+    const cb = meta && e.es && !meta.reaction ? comboFor(e.es, { ...meta, arrow: isArrow(meta) }) : null;
+    if (cb) { k *= cb.mul; combo(e, cb, meta); }
+    if (isArrow(meta) && G.skills) G.skills.gainEss(4);   // landed arrows feed Essence
     dmg = Math.round(dmg * k); if (k < 0.6) knock *= 0.3; if (e.T.heavy) knock *= e.T.heavy;
     e.hp -= dmg; e.flash = 1; e.pop = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
     if (e.st === 'windup' && knock >= 6 && e.tele) { killTele(e); e.st = 'stagger'; e.t = 0.5; }   // heavy hits interrupt wind-ups
@@ -294,6 +299,35 @@ export function createEnemies(G) {
     particles.burst(e.x, e.y + e.ty + 0.8, e.z, 10, ['#ffffff', '#ffd9b0'], { s1: 5, size: 0.08 });
     if (e.hp > 0 && meta && G.elemental) G.elemental.onEnemyHit(e, meta);
     if (e.hp <= 0) die(e);
+  }
+  function combo(e, cb, meta) {
+    const y = e.y + (e.ty || 0) + (e.ly || 0);
+    if ((e.comboT || 0) < now()) { e.comboT = now() + 250; G.num(e.x, y + 2.5, e.z, cb.name, true, cb.col); G.hitstop(0.05); sfx('chime', 0.4); }
+    if (cb.id === 'skewer') e.es.susp += 1.5;   // pinned up there a while longer
+    if (cb.id === 'wildfire') {   // the roots catch: fire runs to every rooted foe near
+      e.es.burn = Math.max(e.es.burn, 3);
+      for (const o of list) if (o !== e && !o.dead && o.es && o.es.root > 0 && Math.hypot(o.x - e.x, o.z - e.z) < 6 && !(o.wildT > now())) {
+        o.wildT = now() + 600; o.es.burn = Math.max(o.es.burn, 3);
+        if (G.vfx) G.vfx.arc([e.x, e.y + 0.4, e.z], [o.x, o.y + 0.4, o.z], { col: '#ff9a4a', w: 0.06, dur: 0.3 });
+        particles.burst(o.x, o.y + 0.5, o.z, 10, ['#ffb15c', '#ff5a2a'], { s1: 4, up: 3, size: 0.08 });
+      }
+    }
+  }
+  // a foe dropped from the air lands: fall damage (Downfall slams harder), frozen ones shatter over everything near
+  function landFall(e, h) {
+    const slam = !!e.suspDrop; e.suspDrop = false; e.dropH = 0; if (h < 1) return;
+    const dmg = Math.round(fallDamage(h) * (slam ? 1.6 : 0.6));
+    particles.puff(e.x, e.y, e.z, slam ? 14 : 8, '#8a8478', { s: slam ? 2 : 1.3 }); sfx('slam', slam ? 2 : 0.6); G.shake(slam ? 0.4 : 0.2);
+    if (slam && G.vfx) G.vfx.ring(e.x, e.y + 0.1, e.z, { r: 2.6, dur: 0.35, col: '#c9a8ff', w: 0.1, hot: 2 });
+    if (e.es && e.es.frozen > 0) {   // SHATTERFALL
+      e.es.frozen = 0; const C = COMBOS.shatterfall; G.num(e.x, e.y + 2.4, e.z, C.name, true, C.col); sfx('shatter'); G.hitstop(0.07);
+      particles.burst(e.x, e.y + 0.6, e.z, 30, ['#ffffff', '#bfeaff', '#8fd8ff'], { s1: 7, up: 4, g: 14, size: 0.1 });
+      if (G.vfx) G.vfx.ring(e.x, e.y + 0.1, e.z, { r: 3.6, dur: 0.4, col: '#bfeaff', w: 0.1, hot: 3 });
+      for (const o of list) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.z - e.z) < 3.4) hit(o, 22, o.x - e.x, o.z - e.z, 6, { reaction: 'shatter' });
+      hit(e, dmg + 20, 0.01, 0, 0, { reaction: 'shatter' }); return;
+    }
+    if (dmg > 0) hit(e, dmg, 0.01, 0, slam ? 3 : 0, { reaction: 'fall' });
+    if (slam) for (const o of list) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.z - e.z) < 2.6) hit(o, Math.round(dmg * 0.4), o.x - e.x, o.z - e.z, 5, { reaction: 'fall' });
   }
   function die(e) {
     e.dead = true; e.deathT = 0.45; killTele(e);
@@ -599,15 +633,21 @@ export function createEnemies(G) {
       if (!c.moved) { const k = act ? mm : 0; move(e, e.x + (e.vx + c.mvx * k) * dt, e.z + (e.vz + c.mvz * k) * dt); }
       e.y = damp(e.y, e.yFix ?? world.heightAt(e.x, e.z), 20, dt);
       if (e.type !== 'mud') e.ty = e.fly ? e.fly - 0.5 : 0;
-      if (e.lvy || e.ly) {   // launched: fly up, fall back, thump down
+      if (e.es.susp > 0) {   // hanging in the air (Skyhold, Lodestar Well): rise to the hang height and bob, helpless
+        e.ly = damp(e.ly || 0, (e.es.suspH || 2.2) + Math.sin(now() * 0.004 + e.x) * 0.12, 6, dt); e.lvy = 0; e.hung = true; e.fallFrom = e.ly;
+        M.g.rotation.z = Math.sin(now() * 0.003 + e.z) * 0.25; if (Math.random() < dt * 6) particles.add.spawn({ x: e.x + rnd(-0.4, 0.4), y: e.y + e.ly - 0.1, z: e.z + rnd(-0.4, 0.4), vy: -0.6, life: 0.6, size: 0.08, col: new THREE.Color('#c9a8ff'), a: 0.6 });
+      } else if (e.lvy || e.ly) {   // launched: fly up, fall back, thump down
+        if (e.hung) { e.hung = false; M.g.rotation.z = 0; e.fallFrom = Math.max(e.fallFrom || 0, e.ly || 0); }
+        if (e.suspDrop) e.dropH = Math.max(e.dropH || 0, e.ly || 0);
         e.ly = (e.ly || 0) + (e.lvy || 0) * dt; e.lvy = (e.lvy || 0) - 24 * dt;
-        if (e.ly <= 0) { if (e.lvy < -5) { particles.puff(e.x, e.y, e.z, 6, '#8a8478', { s: 1.2 }); sfx('thunk'); } e.ly = 0; e.lvy = 0; } else if (e.st === 'stagger') e.t = Math.max(e.t, 0.12);
+        if (e.ly <= 0) { if (e.lvy < -5) { particles.puff(e.x, e.y, e.z, 6, '#8a8478', { s: 1.2 }); sfx('thunk'); } const fh = Math.max(e.fallFrom || 0, e.dropH || 0); e.ly = 0; e.lvy = 0; e.fallFrom = 0; if (fh > 0 || e.suspDrop) landFall(e, fh); } else if (e.st === 'stagger') e.t = Math.max(e.t, 0.12);
+        if (e.dead) continue;
       }
       M.g.position.set(e.x, e.y + (e.ly || 0), e.z); M.g.rotation.y = e.yaw;
       e.pop = Math.max(0, (e.pop || 0) - dt * 7); const p = e.pop; if (e.st !== 'blink') M.g.scale.set(1 + p * 0.2, 1 - p * 0.16, 1 + p * 0.2);   // hit squash
       // status tints: frozen ice-blue, chilled cool, burning orange, lit gold; frozen enemies get an ice shell
-      const es = e.es, fr = es.frozen > 0 || e.st === 'trapped' ? 1 : 0, ch = es.chill / 3, bu = es.burn > 0 ? 0.5 + Math.sin(now() * 0.02) * 0.15 : 0, li = es.lit > 0 ? 0.35 : 0;
-      for (const mt of M.mats) mt.emissive.setRGB(e.flash + fr * 0.2 + bu * 0.6 + li, e.flash + fr * 0.4 + ch * 0.12 + bu * 0.2 + li * 0.85, e.flash + fr * 0.6 + ch * 0.25 + li * 0.3);
+      const es = e.es, fr = es.frozen > 0 || e.st === 'trapped' ? 1 : 0, ch = es.chill / 3, bu = es.burn > 0 ? 0.5 + Math.sin(now() * 0.02) * 0.15 : 0, li = es.lit > 0 ? 0.35 : 0, ro = es.root > 0 ? 0.18 : 0, so = es.soak > 0 ? 0.12 : 0;
+      for (const mt of M.mats) mt.emissive.setRGB(e.flash + fr * 0.2 + bu * 0.6 + li + ro * 0.6, e.flash + fr * 0.4 + ch * 0.12 + bu * 0.2 + li * 0.85 + ro * 0.35 + so * 0.4, e.flash + fr * 0.6 + ch * 0.25 + li * 0.3 + ro * 0.1 + so);
       if (fr && !e.ice) { e.ice = new THREE.Mesh(new THREE.IcosahedronGeometry(e.T.iceR || 0.85, 0), new THREE.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: 0.55, roughness: 0.1, flatShading: true, emissive: '#3a7aa8', emissiveIntensity: 0.3 })); e.ice.scale.y = e.fly || e.type === 'hog' || e.type === 'shell' || e.type === 'bristle' || e.type === 'mirror' ? 1 : 1.35; M.g.add(e.ice); }
       if (e.ice) { e.ice.visible = !!fr; e.ice.position.y = e.fly ? M.body.position.y : e.type === 'mud' ? Math.max(0.3, 0.5 - 0.85 * (e.under || 0)) : (e.T.iceR || 0.85) * 1.05; }
     }

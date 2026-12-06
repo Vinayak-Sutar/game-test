@@ -324,6 +324,18 @@ export function createVFX(scene, particles, camera, world) {
       if (p >= 1) { for (const s of [...parts, ...forks]) { kill(s.m); s.geo.dispose(); } return false; } return true; } });
   }
 
+  // lightning between two points (Arc Chain): o: col, dur, w
+  function arc(a, b, o = {}) {
+    const N = 14, A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), col = new THREE.Color(o.col || '#fff2a0'), amp = Math.min(0.9, A.distanceTo(B) * 0.12);
+    const parts = [{ w: (o.w || 0.07), k: 9, a: 1 }, { w: (o.w || 0.07) * 5, k: 3, a: 0.18 }].map(s => { const geo = ribbonGeo(N); const m = new THREE.Mesh(geo, mk(BOLT_FS, VS_UV, U({ uCol: col, uA: s.a, uK: s.k }))); m.renderOrder = 8; m.frustumCulled = false; scene.add(m); return { m, geo, ...s }; });
+    let pts = null, flick = 0; const dur = o.dur || 0.3;
+    return add({ t: -(o.delay || 0), update(dt) { this.t += dt; if (this.t < 0) { for (const s of parts) s.m.visible = false; return true; } flick -= dt; const p = Math.min(1, this.t / dur);
+      if (flick <= 0) { flick = 0.04; pts = jag(A, B, N, amp); }
+      const on = (Math.sin(this.t * 80) > -0.3 ? 1 : 0.4) * (1 - p) ** 0.7;
+      for (const s of parts) { s.m.visible = true; setRibbon(s.geo, pts, s.w * (1 - p * 0.5)); s.m.material.uniforms.uA.value = s.a * on; }
+      if (p >= 1) { for (const s of parts) { kill(s.m); s.geo.dispose(); } return false; } return true; } });
+  }
+
   /* ---------- a blade cut hanging in the air: hairline, then a flash that thins away ---------- */
   const cM = new THREE.Matrix4(), cX = new THREE.Vector3(), cY = new THREE.Vector3(), cZ = new THREE.Vector3();
   // dir: unit [x, y, z]. o: len, col, delay (hairline time), dur, w, hot
@@ -365,5 +377,5 @@ export function createVFX(scene, particles, camera, world) {
     for (let i = live.length - 1; i >= 0; i--) if (!live[i].update(dt)) live.splice(i, 1);
     updStreaks(dt); updSpikes(dt); aimM.material.uniforms.uT.value += dt;
   }
-  return { ring, dustWall, dome, pillar, spikes, crack, scar, crescent, cyclone, bolt, cut, sigil, sparks, streak, aim, update, aimMesh: aimM, get count() { return live.length; } };
+  return { ring, dustWall, dome, pillar, spikes, crack, scar, crescent, cyclone, bolt, arc, cut, sigil, sparks, streak, aim, update, aimMesh: aimM, get count() { return live.length; } };
 }

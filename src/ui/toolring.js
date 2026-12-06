@@ -1,5 +1,5 @@
 // The real-time tool ring (selection maths in logic/tools.js) and the HUD tool slot.
-// Picking and using are separate. Pick: PC hold Tab and flick (tap Tab = previous tool) · gamepad hold LB + right stick (tap =
+// Picking and using are separate. Pick: PC hold Tab and flick (tap Tab = previous tool) · gamepad hold D-pad up + right stick (tap =
 // previous) · touch the small ring button (hold and drag; tap = previous). Use (actors/tools.js, Ashfall's grenade):
 // PC E · gamepad Y · touch the Use button — tap = throw at the nearest foe, hold = aim, let go = throw; touch: let go on
 // the ✕ to cancel. The game never pauses.

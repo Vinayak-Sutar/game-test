@@ -640,8 +640,8 @@ void main(){
       if (st.atk.spin != null) spin = st.atk.spin;   // skills drive the turn themselves
       if (st.atk.glow != null) glow = Math.max(glow, st.atk.glow);
       if (st.atk.trail != null) trailOn = st.atk.trail;
-      torso.rotation.y = Q.ty; torso.rotation.x = Q.tp; hips.position.y += Q.hy;
-      legs[1].hip.rotation.x = Q.lf; legs[1].knee.rotation.x = Q.lfk; legs[0].hip.rotation.x = Q.lb; legs[0].knee.rotation.x = Q.lbk;
+      torso.rotation.y = Q.ty; torso.rotation.x = Q.tp;
+      if (!st.atk.upper) { hips.position.y += Q.hy; legs[1].hip.rotation.x = Q.lf; legs[1].knee.rotation.x = Q.lfk; legs[0].hip.rotation.x = Q.lb; legs[0].knee.rotation.x = Q.lbk; }   // upper-body casts: the legs keep walking
       if (S.shZ && st.atk.kind === 'heavy' && st.atk.ph < 1) { legs[0].hip.rotation.z = S.shZ[0]; legs[1].hip.rotation.z = S.shZ[1]; for (const L2 of legs) L2.ankle.rotation.x = -(L2.hip.rotation.x + L2.knee.rotation.x) * 0.85; } else S.shZ = null;
       arms[0].sh.rotation.set(Q.ax, Q.ay, 0); arms[0].el.rotation.set(Q.ae, 0, 0); arms[1].sh.rotation.set(Q.ox, Q.oy, Q.oz); arms[1].el.rotation.set(-0.5, 0, 0);
       head.rotation.y = -Q.ty * 0.55;   // keep the eyes on the target while the body twists
@@ -1000,6 +1000,6 @@ void main(){
   const api = { bones: BONES, get fit() { return fit; }, setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
     setBaseScale: s => { baseScale = s; applyScale(); }, headPos: v => head.getWorldPosition(v), get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
-    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, resetCape: () => { initCape(); inert.reset(); }, arrowTip: tipM, bladeTip, mats };
+    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, handL: v => arms[1].el.localToWorld(v.set(0, -0.34, 0.02)), resetCape: () => { initCape(); inert.reset(); }, arrowTip: tipM, bladeTip, mats };
   return api;
 }

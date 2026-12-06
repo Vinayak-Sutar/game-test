@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import { mkPose, ELEM } from './knight.js';
 import { sfx } from '../core/audio.js';
 import { angDiff, lerp } from '../core/util.js';
+import { SPELLS, SPELL_ORDER, DEFAULT_SPELLS, SCHOOLS, createEssence } from '../logic/spells.js';
+import { normLoadout, assign } from '../logic/loadout.js';
+import { createSpellRuns } from './spells.js';
 
 const pz = mkPose, rnd = (a, b) => a + Math.random() * (b - a);
 // pose sets: coil (anticipation) → hit (strike end) → follow (overshoot). Keys as in knight.js POSES.
@@ -61,15 +64,22 @@ export const SKILLS = {
 };
 export const SKILL_ORDER = ['quake', 'wave', 'spin', 'fang', 'lunge', 'cuts', 'brand', 'vow'];
 export const DEFAULT_SLOTS = ['quake', 'wave', 'spin', 'lunge'];
-const LS = 'tg.skills';
+// every castable thing (skills + spells) with its type, for the loadout, the wheel and the Grimoire panel
+export const ABILITIES = {};
+for (const id of SKILL_ORDER) ABILITIES[id] = { ...SKILLS[id], type: 'skill' };
+for (const id of SPELL_ORDER) ABILITIES[id] = { ...SPELLS[id], type: 'spell' };
+export const LOADOUT_DEFAULTS = { skills: DEFAULT_SLOTS, spells: DEFAULT_SPELLS };
+const LS = 'tg.loadout', LS_OLD = 'tg.skills';
 const NOHIT = new Set(), NOS = { t: [0, 0, 0], range: 0, arc: 0, dmg: 0, knock: 0, a: [0, 0], roll: 0, step: 0 };
 
 export function createSkills(G, { P, targets }) {
   const { particles, world, knight } = G, V = G.vfx, FX = G.fx;
-  const cd = {}; for (const k of SKILL_ORDER) cd[k] = 0;
-  let slots = load(), K = null;
-  function load() { try { const s = JSON.parse(localStorage.getItem(LS)); if (Array.isArray(s) && s.length === 4 && s.every(x => SKILLS[x])) return s; } catch (_) {} return DEFAULT_SLOTS.slice(); }
-  function save() { try { localStorage.setItem(LS, JSON.stringify(slots)); } catch (_) {} }
+  const cd = {}; for (const k in ABILITIES) cd[k] = 0;
+  let lo = load(), K = null; const ess = createEssence();
+  function load() { let raw = null; try { raw = JSON.parse(localStorage.getItem(LS)) || JSON.parse(localStorage.getItem(LS_OLD)); } catch (_) {} return normLoadout(raw, ABILITIES, LOADOUT_DEFAULTS); }
+  function save() { try { localStorage.setItem(LS, JSON.stringify(lo)); } catch (_) {} }
+  // slot refs: 0–3 skill quick slots, 4–7 spell quick slots, 8–15 the wheel
+  const refId = r => (r < 4 ? lo.skills[r] : r < 8 ? lo.spells[r - 4] : lo.wheel[r - 8]);
 
   /* ---------- helpers ---------- */
   const gy = (x, z) => world.heightAt(x, z);
@@ -109,6 +119,8 @@ export function createSkills(G, { P, targets }) {
     return n;
   }
   const bigHit = n => { if (n) { sfx('hit', true); } return n; };
+  // spells share these helpers (actors/spells.js)
+  const SW = createSpellRuns({ G, P, V, FX, particles, world, knight, targets, ess, get K() { return K; }, anim, once: (k, t) => once(k, t), drive: (s, d) => drive(s, d), infuse, screen, bigHit });
 
   /* ---------- the skills ---------- */
   const RUN = {
@@ -336,6 +348,7 @@ export function createSkills(G, { P, targets }) {
       return K.t < END;
     } },
   };
+  Object.assign(RUN, SW.runs);
   // Iron Vow's answer: glide to the attacker, two crossing cuts, a heavy burst
   function counter(dt) {
     const C = K.counter; C.t += dt; const tg = C.ref;
@@ -359,7 +372,7 @@ export function createSkills(G, { P, targets }) {
   // direction: the lock-on target, else a touch drag, else the mouse/crosshair aim, else the stick, else facing,
   // pulled onto the nearest foe within reach near that direction (any direction for a plain tap while standing)
   function pickYaw(inp, id) {
-    const S = SKILLS[id], lk = G.lockTarget && G.lockTarget();
+    const S = ABILITIES[id], lk = G.lockTarget && G.lockTarget();
     if (lk && Math.hypot(lk.x - P.x, lk.z - P.z) < S.range + 6) return Math.atan2(lk.x - P.x, lk.z - P.z);
     let yaw, cone;
     if (inp.skillDir != null) { yaw = inp.skillDir; cone = 0.45; }
@@ -367,18 +380,35 @@ export function createSkills(G, { P, targets }) {
     else if (P.moveIn) { yaw = P.mvYaw; cone = 0.9; }
     else { yaw = P.yaw; cone = Math.PI; }
     let best = null, bs = 1e9;
-    for (const t of targets()) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d > S.range + 1.5 + t.r) continue; const off = Math.abs(angDiff(Math.atan2(dx, dz), yaw)); if (off > cone) continue; const sc = d + off * 3; if (sc < bs) { bs = sc; best = Math.atan2(dx, dz); } }
+    for (const t of targets()) { if (t.noTarget) continue; const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d > S.range + 1.5 + t.r) continue; const off = Math.abs(angDiff(Math.atan2(dx, dz), yaw)); if (off > cone) continue; const sc = d + off * 3; if (sc < bs) { bs = sc; best = Math.atan2(dx, dz); } }
     return best ?? yaw;
   }
+  // where a spell lands: the lock target, the cursor (PC), a foe near the aim, else straight ahead at the shape's distance
+  function pickPoint(inp, id, yaw) {
+    const A = ABILITIES[id], sh = A.shape, at = sh.kind === 'circle' ? sh.at : sh.kind === 'lane' ? Math.min(sh.len, A.range) * 0.8 : A.range * 0.7, R = Math.max(A.range, 0.01);
+    const lk = G.lockTarget && G.lockTarget(); if (lk && Math.hypot(lk.x - P.x, lk.z - P.z) < R + 2) return [lk.x, lk.z];
+    if (at <= 0) return [P.x, P.z];
+    if (inp.skillSrc === 'kb' && P.ax != null) { const dx = P.ax - P.x, dz = P.az - P.z, d = Math.hypot(dx, dz); if (d > 0.8) { const k = Math.min(1, R / d); return [P.x + dx * k, P.z + dz * k]; } }
+    let best = null, bs = 1e9;
+    for (const t of targets()) { if (t.noTarget) continue; const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d > R + 1.5) continue; const off = Math.abs(angDiff(Math.atan2(dx, dz), yaw)); if (off > 0.5) continue; const sc = d + off * 4; if (sc < bs) { bs = sc; best = t; } }
+    if (best) return [best.x, best.z];
+    return [P.x + Math.sin(yaw) * at, P.z + Math.cos(yaw) * at];
+  }
   function cast(slot, inp) {
-    const id = slots[slot]; if (!id) return false;
-    if (cd[id] > 0) { G.skillDenied && G.skillDenied(slot); return false; }
-    if (K || P.hp <= 0 || P.dashT > 0 || P.plunge || P.zip || P.ghost) return false;
-    if (knight.sheathed) knight.setSheathed(false, false);
-    const yaw = pickYaw(inp, id);
-    K = { id, slot, t: 0, yaw, el: P.elem, col: ELEM[P.elem].col, hit: new Map(), ev: new Set(), armor: false, cancel: Infinity, vx: 0, vz: 0, damp: 25, lift: 0 };
+    const id = refId(slot); if (!id || !ABILITIES[id]) return false;
+    const A = ABILITIES[id], spell = A.type === 'spell';
+    if (cd[id] > 0) { G.skillDenied && G.skillDenied(slot, 'cd'); return false; }
+    if (K && !(spell && K.t >= K.cancel)) return false;   // a spell can cut the recovery of whatever ran before it (weave spells into skills)
+    if (P.hp <= 0 || P.dashT > 0 || P.plunge || P.zip || P.ghost) return false;
+    if (spell && !ess.can(A.cost)) { G.skillDenied && G.skillDenied(slot, 'ess'); return false; }
+    if (K) end();
+    if (!spell && knight.sheathed) knight.setSheathed(false, false);
+    let yaw = pickYaw(inp, id); const el = spell ? (A.el ?? P.elem) : P.elem;
+    K = { id, slot, type: A.type, src: inp.skillSrc || 'kb', auto: inp.skillSrc === 'touch' || !!inp.skillAuto, held: true, t: 0, yaw, el, col: spell && A.el == null ? SCHOOLS[A.school].col : ELEM[el].col, hit: new Map(), ev: new Set(), armor: false, cancel: Infinity, vx: 0, vz: 0, damp: 25, lift: 0 };
+    if (spell) { [K.tx, K.tz] = pickPoint(inp, id, yaw); if (K.tx !== P.x || K.tz !== P.z) K.yaw = yaw = Math.atan2(K.tx - P.x, K.tz - P.z); ess.spend(A.cost); if (A.el != null) P.elem = A.el; }   // casting attunes the element
     P.yaw = yaw; P.atk = null; P.drawing = false; P.draw = 0; P.autoRel = false; P.queued = false; P.buf = 0; P.bowBuf = 0; P.combatT = 0; P.skill = K;
-    cd[id] = SKILLS[id].cd * (G.skillCdK ? G.skillCdK() : 1);
+    K.upper = !!RUN[id].upper;
+    cd[id] = A.cd * (G.skillCdK ? G.skillCdK() : 1);
     if (RUN[id].start) RUN[id].start(K);
     G.skillCast && G.skillCast(slot);
     return true;
@@ -387,8 +417,12 @@ export function createSkills(G, { P, targets }) {
   // called by the player every frame before movement; returns the input with what the skill blocks removed
   function update(dt, inp) {
     for (const k in cd) cd[k] = Math.max(0, cd[k] - dt);
-    if (inp.skill != null && !K) cast(inp.skill, inp);
+    ess.step(dt); SW.update(dt);
+    if (inp.skill != null) cast(inp.skill, inp);
     if (!K) return inp;
+    K.held = !!inp.skillHeld;
+    // a spell's recovery: a sword press cuts it (weave spells between swings)
+    if (K.type === 'spell' && K.t >= K.cancel + 0.04 && inp.attackPress) { end(); return inp; }
     if (P.hp <= 0) { end(); return inp; }
     K.t += dt;
     const going = RUN[K.id].tick(dt);
@@ -400,6 +434,7 @@ export function createSkills(G, { P, targets }) {
   }
   // the player was hit: 'block' (Iron Vow caught it), 'armor' (take it without flinching) or null (the skill breaks)
   function onHurt(dmg, fx, fz) {
+    if (SW.onHurt()) return 'block';   // Rime Ward
     if (!K) return null;
     if (K.guard) {
       let ref = null, bd = 1e9; for (const t of targets()) { const d = Math.hypot(t.x - fx, t.z - fz) - t.r; if (d < bd && Math.hypot(t.x - P.x, t.z - P.z) < 8) { bd = d; ref = t; } }
@@ -412,9 +447,11 @@ export function createSkills(G, { P, targets }) {
     if (K.armor) return 'armor';
     end(); return null;
   }
-  function onMeleeHit(n) { const k = Math.min(0.5, n * 0.25); for (const id in cd) cd[id] = Math.max(0, cd[id] - k); }
-  function setSlot(i, id) { const j = slots.indexOf(id); if (j >= 0 && j !== i) slots[j] = slots[i]; slots[i] = id; save(); }
-  function resetCd() { for (const k in cd) cd[k] = 0; }
-  return { cast, update, onHurt, onMeleeHit, setSlot, resetCd, cancel: end, get slots() { return slots; }, cd, get active() { return K; },
-    frac: id => (cd[id] > 0 ? cd[id] / (SKILLS[id].cd * (G.skillCdK ? G.skillCdK() : 1)) : 0) };
+  function onMeleeHit(n) { const k = Math.min(0.5, n * 0.25); for (const id in cd) cd[id] = Math.max(0, cd[id] - k); ess.gain(4 * Math.min(2, n)); }
+  function setSlot(where, i, id) { const ok = assign(lo, where, i, id, ABILITIES); if (ok) save(); return ok; }
+  function clearWheel(i) { lo.wheel[i] = null; save(); }
+  function resetCd() { for (const k in cd) cd[k] = 0; ess.fill(); }
+  return { cast, update, onHurt, onMeleeHit, setSlot, clearWheel, resetCd, cancel: end, get slots() { return lo.skills; }, get loadout() { return lo; }, refId, cd, ess, get active() { return K; },
+    spells: SW, gainEss: n => ess.gain(n), resetWorld: () => SW.reset(),
+    frac: id => (cd[id] > 0 ? cd[id] / (ABILITIES[id].cd * (G.skillCdK ? G.skillCdK() : 1)) : 0) };
 }

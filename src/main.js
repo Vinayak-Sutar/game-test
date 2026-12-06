@@ -24,8 +24,10 @@ import { createPlayer } from './actors/player.js';
 import { BOW, BOW_DEFAULTS } from './actors/archery.js';
 import { createFX, createTelegraphs, createChargeRing } from './actors/fx.js';
 import { createVFX } from './actors/vfx.js';
-import { createSkills, SKILLS } from './actors/skills.js';
+import { createSkills, ABILITIES } from './actors/skills.js';
 import { createSkillBar } from './ui/skillbar.js';
+import { createWheel } from './ui/wheel.js';
+import { createGrimoire } from './ui/grimoire.js';
 import { createEnemies, ENEMY_TYPES } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { createElemental } from './actors/elemental.js';
@@ -129,7 +131,11 @@ G.tools = createTools(G);
 G.puzzles = createPuzzles(G, G.chemWorld, PUZZLES);
 // weapon skills (actors/skills.js) + their slots UI (ui/skillbar.js)
 G.skills = createSkills(G, player); G.skillCdK = () => (S.skillNoCd ? 0.04 : 1);
-let pendingSkill = null, padSkill = false; const skPrev = [];
+let pendingSkill = null, padSkill = false, padSpell = false; const skPrev = [];
+// what started the running cast (for hold-to-charge / channel spells): a key, a pad button, or nothing (tap, click, touch)
+let skHold = null;
+// the ability wheel (ui/wheel.js): who is flicking it ('kb' | 'pad' | 'touch'), where it opened, the last pick (tap = recast)
+const wflick = createFlick({ n: 8, showAfter: 0.06 }); let wheelSrc = null, wheelO = [0, 0], lastWheel = -1, pendingWheel = null, lbT = 0, lbUsed = false;
 let skillbar = null;   // built once input exists (below)
 // full-screen flash (an overlay, every quality tier) + a chromatic pulse (post grade, when post is on)
 const fxFlash = document.createElement('div'); fxFlash.id = 'fxFlash'; $('#c').after(fxFlash);
@@ -399,9 +405,17 @@ function resize() {
   document.body.classList.toggle('short', H < 520);
 }
 const input = createInput(app);
-skillbar = createSkillBar({ hud: $('#hud'), touch: $('#touch'), input, skills: G.skills, onCast: i => { pendingSkill = i; }, onPanel: on => { G.skillPanelOpen = on; $('#skillsB').classList.toggle('on', on); },
+skillbar = createSkillBar({ hud: $('#hud'), touch: $('#touch'), input, skills: G.skills, onCast: i => { pendingSkill = i; },
+  onWheel: (ev, v) => {   // touch: hold the page button and drag
+    if (ev === 'start') { if (state !== 'play' || wflick.active) return null; wflick.start(); wheelSrc = 'touch'; wheelO = v; return null; }
+    if (wheelSrc !== 'touch') return null;
+    if (ev === 'move') { wflick.set(v[0], v[1]); return null; }
+    const r = wflick.end(); wheelSrc = null; if (ev === 'end' && r.pick >= 0) pendingWheel = { slot: 8 + r.pick, src: 'touch' }; return r; } });
+const grimoire = createGrimoire($('#hud'), { input, skills: G.skills, onOpen: on => { G.skillPanelOpen = on; $('#skillsB').classList.toggle('on', on); }, onChange: () => skillbar.refresh(),
   settings: { get skillNoCd() { return !!S.skillNoCd; }, set skillNoCd(v) { S.skillNoCd = v; }, save: () => ST.save() } });
-G.skillDenied = i => { skillbar.deny(i); sfx('thunk'); }; G.skillCast = i => skillbar.fired(i);
+const wheel = createWheel($('#hud'), { flick: wflick, skills: G.skills });
+G.skillDenied = (i, why) => { skillbar.deny(i); sfx('thunk'); if (why === 'ess') G.num(P.x, P.y + 2.3, P.z, 'No essence', false, '#7fb4ff'); };
+G.skillCast = i => { skillbar.fired(i); if (i >= 8) lastWheel = i - 8; };
 addEventListener('resize', () => resize()); addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 const nums = $('#nums'), numList = [];
@@ -423,7 +437,7 @@ G.toast = (a, b) => toast(a, b);
 function toast(name, sub) { const t = $('#toast'); t.querySelector('b').textContent = name; t.querySelector('span').textContent = sub || ''; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); }
 function zoneCheck() { const z = ZONES.find(zn => Math.hypot(P.x - zn.x, P.z - zn.z) < zn.r); const id = z ? z.id : null; if (id !== curZone) { curZone = id; if (z) toast(z.name, z.desc); } }
 
-const hpFill = $('#hpFill');
+const hpFill = $('#hpFill'), essFill = $('#essFill');
 function buildHud() {
   $('#elems').innerHTML = ELEM.map((e, i) => `<button class="el" data-i="${i}" style="--c:${e.col}" aria-label="${e.name}"><i></i><kbd>${i + 1}</kbd></button>`).join('');
   $('#elems').addEventListener('pointerdown', e => { const b = e.target.closest('.el'); if (b) { e.stopPropagation(); pendingElem = +b.dataset.i; } });
@@ -431,6 +445,8 @@ function buildHud() {
 let pendingElem = null, lastElem = -1;
 function updHud() {
   hpFill.style.transform = `scaleX(${P.hp / P.max})`;
+  if (S.skillNoCd) G.skills.ess.fill();   // practice mode: free spells
+  { const e = G.skills.ess.frac; if (Math.abs(e - (updHud.e ?? -1)) > 0.002) { updHud.e = e; essFill.style.transform = `scaleX(${e})`; } }
   $('#charges').hidden = S.chargeLoop !== true;
   const ch = S.chargeLoop === true ? P.charges : 4; if (ch !== updHud.c) { updHud.c = ch; [...$('#charges').children].forEach((p, i) => p.classList.toggle('on', i < ch)); }
   if (P.elem !== lastElem) { lastElem = P.elem; [...$('#elems').children].forEach((b, i) => b.classList.toggle('on', i === P.elem)); }
@@ -493,7 +509,7 @@ renderer.domElement.addEventListener('pointerdown', e => { if (G.armouryOpen) SH
 addEventListener('pointermove', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) { SHOW.yaw -= (e.clientX - SHOW.drag.x) * 0.01; SHOW.drag.x = e.clientX; } });
 addEventListener('pointerup', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) SHOW.drag = null; });
 $('#armB').addEventListener('click', () => armoury.toggle());
-$('#skillsB').addEventListener('click', () => skillbar.toggle());
+$('#skillsB').addEventListener('click', () => grimoire.toggle());
 $('#bArmoury').addEventListener('click', () => { if (state !== 'play') startSandbox(); armoury.open(); });
 $('#spawnB').addEventListener('click', () => { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; });
 $('#spawnMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s === 'close') { $('#spawnMenu').hidden = true; return; } spawnAction(b.dataset.s); });
@@ -523,7 +539,7 @@ for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu'), $('#spawnMenu')])
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hitP = new THREE.Vector3(), hv = new THREE.Vector3();
 // gamepad: standard mapping. A 0 jump · B 1 dash · X 2 strike · Y 3 next element · LB 4 prev element ·
 // RB 5 hold = set the bow's trajectory with the right stick · RT 7 bow · Back 8 map · Start 9 menu ·
-// D-pad up/down 12/13 raise/lower the bow · D-pad left/right 14/15 element
+// D-pad up 12 holds the tool ring · down 13 sheathes · D-pad left/right 14/15 element · LB 4 spells / the wheel · LT 6 skills
 const gpPrev = [];
 function gpHit(i) { const gp = input.gp, on = !!(gp && gp.buttons[i] && gp.buttons[i].pressed), was = gpPrev[i]; gpPrev[i] = on; return on && !was; }
 function gpDown(i) { const gp = input.gp; return !!(gp && gp.buttons[i] && gp.buttons[i].pressed); }
@@ -541,34 +557,55 @@ function readIntent() {
   const curve = m => m < 0.12 ? 0 : m < 0.62 ? 0.17 + (m - 0.12) / 0.5 * 0.23 : Math.min(1, 0.4 + (m - 0.62) / 0.2 * 0.6);
   { const tm = Math.hypot(input.move.x, input.move.y); if (tm > 0) { const k = curve(Math.min(1, tm)) / tm; mx += input.move.x * k; my -= input.move.y * k; } }
   const gp = input.gp; let gAim = null, gDraw = false, gDash = false, gAtk = false, gJump = false;
-  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, gm = Math.hypot(ax, ay); if (gm > 0.18) { const k = curve(Math.min(1, gm)) / gm; mx += ax * k; my -= ay * k; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3 && !(gp.buttons[4] && gp.buttons[4].pressed) && !(gp.buttons[3] && gp.buttons[3].pressed)) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed && !readIntent.gb; readIntent.gb = gp.buttons[1] && gp.buttons[1].pressed; /* B: press = dash, hold = sprint */ gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
+  if (gp) { const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, gm = Math.hypot(ax, ay); if (gm > 0.18) { const k = curve(Math.min(1, gm)) / gm; mx += ax * k; my -= ay * k; } const bx = gp.axes[2] || 0, by = gp.axes[3] || 0; if (Math.hypot(bx, by) > 0.3 && !(gp.buttons[4] && gp.buttons[4].pressed) && !(gp.buttons[3] && gp.buttons[3].pressed) && !(gp.buttons[12] && gp.buttons[12].pressed)) gAim = [bx, by]; gDraw = gp.buttons[7] && gp.buttons[7].value > 0.3; gJump = gp.buttons[0] && gp.buttons[0].pressed && !readIntent.gj; readIntent.gj = gp.buttons[0] && gp.buttons[0].pressed; gDash = gp.buttons[1] && gp.buttons[1].pressed && !readIntent.gb; readIntent.gb = gp.buttons[1] && gp.buttons[1].pressed; /* B: press = dash, hold = sprint */ gAtk = gp.buttons[2] && gp.buttons[2].pressed; }
   // weapon skills: R F C X · gamepad hold LT + X Y B A (those buttons do nothing else while LT is held) · touch skill buttons
-  padSkill = !!(gp && gp.buttons[6] && gp.buttons[6].value > 0.4); if (padSkill) { gJump = false; gDash = false; gAtk = false; }
+  // spells: hold Z (PC) / hold LB (gamepad) and the same four buttons cast the spell page · the Sk/Sp button on touch
+  padSkill = !!(gp && gp.buttons[6] && gp.buttons[6].value > 0.4); padSpell = !padSkill && gpDown(4); if (padSkill || padSpell) { gJump = false; gDash = false; gAtk = false; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
-  const gElev = gp ? ((gp.buttons[12] && gp.buttons[12].pressed ? 1 : 0) - (gp.buttons[13] && gp.buttons[13].pressed ? 1 : 0)) * 0.025 : 0;
+  const gElev = 0;   // (the D-pad no longer tilts the bow: up holds the tool ring)
   if (input.touch || !gp) readIntent.padAim = false;
-  const out = { sheathe: input.hit('h') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: input.down('shift') || !!input.dashHeld || !!(gp && !padSkill && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
+  const out = { sheathe: input.hit('h') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: input.down('shift') || !!input.dashHeld || !!(gp && !padSkill && !padSpell && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: input.hit('shift') || input.dashPress || gDash, jump: input.hit(' ') || input.jumpPress || gJump, elem: null, walk: input.down('control') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing (a touch tap always counts, even inside one frame)
   const bowLmb = !input.touch && S.bowPC === 'aim' && (input.mouse.r || (P.drawing && !input.mouse.l && input.mouse.lTap));
   const atkNow = (!input.touch && !bowLmb && (input.mouse.l || input.mouse.lTap)) || input.down('j') || input.atkHeld || gAtk;
   out.attackPress = (atkNow && !readIntent.prevAtk) || !!input.atkTap; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   for (const k of ['1', '2', '3', '4']) if (input.hit(k)) out.elem = +k - 1;
-  ['r', 'f', 'c', 'x'].forEach((k, i) => { if (input.hit(k)) { out.skill = i; out.skillSrc = 'kb'; } });
-  if (gp) [2, 3, 1, 0].forEach((b, i) => { const on = padSkill && !!(gp.buttons[b] && gp.buttons[b].pressed); if (on && !skPrev[i]) { out.skill = i; out.skillSrc = 'pad'; } skPrev[i] = on; });
-  { const q = skillbar.take(); if (q) { out.skill = q.slot; out.skillSrc = 'touch'; if (q.vec) out.skillDir = screenYaw(q.vec); } }
-  if (pendingSkill != null) { out.skill = pendingSkill; out.skillSrc = 'kb'; pendingSkill = null; }
+  const zPage = !input.touch && input.down('z');
+  ['r', 'f', 'c', 'x'].forEach((k, i) => { if (input.hit(k)) { out.skill = i + (zPage ? 4 : 0); out.skillSrc = 'kb'; skHold = { key: k }; } });
+  if (gp) [2, 3, 1, 0].forEach((b, i) => { const on = (padSkill || padSpell) && !!(gp.buttons[b] && gp.buttons[b].pressed); if (on && !skPrev[i]) { out.skill = i + (padSpell ? 4 : 0); out.skillSrc = 'pad'; skHold = { btn: b }; if (padSpell) lbUsed = true; } skPrev[i] = on; });
+  { const q = skillbar.take(); if (q) { out.skill = q.slot; out.skillSrc = 'touch'; skHold = null; if (q.vec) out.skillDir = screenYaw(q.vec); } }
+  if (pendingSkill != null) { out.skill = pendingSkill; out.skillSrc = 'kb'; out.skillAuto = true; skHold = null; pendingSkill = null; }
+  // the wheel: PC hold G + flick (tap G = recast the last pick) · pad hold LB + right stick (tap LB = recast) · touch: see onWheel
+  const castWheel = (i, src) => { if (i < 0 || !G.skills.loadout.wheel[i]) return; out.skill = 8 + i; out.skillSrc = src; out.skillAuto = true; skHold = null; };   // nothing stays held: charges and channels run by themselves
+  if (!input.touch) {
+    if (input.hit('g') && !wflick.active && state === 'play') { wflick.start(); wheelSrc = 'kb'; wheelO = [input.mouse.x, input.mouse.y]; }
+    if (wheelSrc === 'kb') { if (input.pointerLocked()) wflick.move(input.mouse.ldx, input.mouse.ldy); else wflick.set(input.mouse.x - wheelO[0], input.mouse.y - wheelO[1]);
+      if (!input.down('g')) { const r = wflick.end(); wheelSrc = null; if (r.pick >= 0) castWheel(r.pick, 'kb'); else if (r.tap) castWheel(lastWheel, 'kb'); } }
+  }
+  if (gp) {
+    if (gpHit(4)) { lbT = 0; lbUsed = false; } if (gpDown(4)) lbT += 1 / 60;
+    const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0;
+    if (padSpell && !wflick.active && Math.hypot(sx, sy) > 0.5) { wflick.start(); wheelSrc = 'pad'; lbUsed = true; }
+    if (wheelSrc === 'pad') { if (Math.hypot(sx, sy) > 0.35) wflick.set(sx * 90, sy * 90);
+      if (!gpDown(4)) { const r = wflick.end(); wheelSrc = null; if (r.pick >= 0) castWheel(r.pick, 'pad'); } }
+    else if (!gpDown(4) && readIntent.lb && !lbUsed && lbT < 0.25) castWheel(lastWheel, 'pad');   // a quick tap of LB
+    readIntent.lb = gpDown(4);
+  }
+  if (pendingWheel) { castWheel(pendingWheel.slot - 8, pendingWheel.src); pendingWheel = null; }
+  // is the button that started the running cast still held? (charged and channelled spells)
+  out.skillHeld = !!(skHold && (skHold.key ? input.down(skHold.key) : skHold.btn != null ? gpDown(skHold.btn) : false));
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
   if (gp) { const step = (gpHit(15) ? 1 : 0) - (gpHit(14) ? 1 : 0); if (step) out.elem = (P.elem + step + 4) % 4; }
-  // tools: PC hold Tab + flick (tap Tab = previous), E = use · gamepad hold LB + right stick (tap LB = previous), Y = use
+  // tools: PC hold Tab + flick (tap Tab = previous), E = use · gamepad hold D-pad up + right stick (tap = previous), Y = use
   if (!input.touch) {
     if (input.hit('tab') && !flick.active) { flick.start(); toolSrc = 'kb'; toolO = [input.mouse.x, input.mouse.y]; }
     if (toolSrc === 'kb') { if (input.pointerLocked()) flick.move(input.mouse.ldx, input.mouse.ldy); else flick.set(input.mouse.x - toolO[0], input.mouse.y - toolO[1]);
       if (!input.down('tab')) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
   }
   if (gp) {
-    if (gpHit(4) && !flick.active) { flick.start(); toolSrc = 'pad'; }
+    if (gpHit(12) && !flick.active) { flick.start(); toolSrc = 'pad'; }
     if (toolSrc === 'pad') { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; if (Math.hypot(sx, sy) > 0.35) flick.set(sx * 90, sy * 90);
-      if (!gpDown(4)) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
+      if (!gpDown(12)) { const r = flick.end(); toolSrc = null; if (r.pick >= 0) G.tools.equip(TOOL_ORDER[r.pick]); else if (r.tap) G.tools.swapPrev(); } }
   }
   const padActive = gp && (gAim || gDraw || gpDown(5)), tpp = viewMode === 'third';
   if (tpp) {
@@ -622,7 +659,6 @@ function readIntent() {
     mouseBow(out, null);
     if (input.wheel && P.drawing) out.elevDelta = -Math.sign(input.wheel) * 0.087;   // wheel while drawing: 5 degrees per notch
   }
-  if (input.hit('g')) setGhost(!P.ghost);
   if (input.hit('v')) { setView(viewMode === 'third' ? 'iso' : 'third'); if (viewMode === 'third' && !input.touch) input.lockPointer(true); }
   if (input.hit('q') || input.mouse.mClick || gpHit(11) || input.lockPress) {
     if (LOCK.ref) { LOCK.ref = null; sfx('ui'); } else if (acquireLock()) sfx('ui'); else if (viewMode === 'third') TP.yaw = P.yaw + Math.PI;   // nothing to lock: recentre
@@ -636,27 +672,27 @@ function readIntent() {
       const sx = gp ? gp.axes[2] || 0 : 0; if (LOCK.switchT <= 0 && Math.abs(sx) > 0.75) { switchLock(Math.sign(sx)); LOCK.switchT = 0.35; }
     } else {
       const dl = P.drawing ? S.drawLook ?? 1 : 1, ms = (S.lookMouse || 1) * dl;   // Controls: look sensitivity per input, and while drawing the bow
-      if (toolSrc !== 'kb') TP.yaw -= input.mouse.ldx * 0.0024 * ms; if (toolSrc !== 'kb') TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018 * ms, TP_PMIN, 1.1);
+      if (toolSrc !== 'kb' && wheelSrc !== 'kb') TP.yaw -= input.mouse.ldx * 0.0024 * ms; if (toolSrc !== 'kb' && wheelSrc !== 'kb') TP.pitch = clamp(TP.pitch + input.mouse.ldy * 0.0018 * ms, TP_PMIN, 1.1);
       if (input.look.dx || input.look.dy) { const k = (S.touchLook || 1) * (P.drawing ? 0.65 * dl : 1) * (G.aim.magnet(camYawNow + Math.PI, 0.07) ? 0.55 : 1);   // slower while drawing and over a target (aim assist)
         TP.yaw -= input.look.dx * 0.0065 * k; TP.pitch = clamp(TP.pitch + input.look.dy * 0.005 * k, TP_PMIN, 1.1); }
-      if (gp && toolSrc !== 'pad' && useSrc !== 'pad') { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; const gk = (S.lookPad || 1) * dl; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045 * gk; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03 * gk, TP_PMIN, 1.1); }
+      if (gp && toolSrc !== 'pad' && useSrc !== 'pad' && !padSpell) { const sx = gp.axes[2] || 0, sy = gp.axes[3] || 0; const gk = (S.lookPad || 1) * dl; if (Math.abs(sx) > 0.15) TP.yaw -= sx * 0.045 * gk; if (Math.abs(sy) > 0.15) TP.pitch = clamp(TP.pitch + sy * 0.03 * gk, TP_PMIN, 1.1); }
     }
   }
   if (input.mouse.mid && (input.mouse.mdx || input.mouse.mdy) && viewMode !== 'third') {   // middle-drag: orbit the isometric view
     { S.yaw = (S.yaw - input.mouse.mdx * 0.3 + 360) % 360; if (viewMode !== 'top') S.pitch = clamp(S.pitch + input.mouse.mdy * 0.2, 20, 85); dev.sync(); }
   }
   if (input.hit('i')) armoury.toggle();
-  if (input.hit('k')) skillbar.toggle();
+  if (input.hit('k')) grimoire.toggle();
   if (input.hit('m') || gpHit(8)) ($('#map').hidden ? openMap() : closeMap());
   if (input.hit('b')) { $('#spawnMenu').hidden = !$('#spawnMenu').hidden; $('#godCk').checked = !!S.god; }
   if (input.hit('`') || input.hit('f1')) { $('#dev').hidden = !$('#dev').hidden; dev.sync(); }
   if (gpHit(9)) { if (!$('#map').hidden) closeMap(); else openMenu(); }
-  if (input.hit('escape')) { if (skillbar.open) skillbar.toggle(false); else if (armoury.isOpen) armoury.close(); else if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
+  if (input.hit('escape')) { if (wflick.active) { wflick.end(); wheelSrc = null; } else if (grimoire.open) grimoire.toggle(false); else if (armoury.isOpen) armoury.close(); else if (!$('#spawnMenu').hidden) $('#spawnMenu').hidden = true; else if (!$('#map').hidden) closeMap(); else if (!$('#dev').hidden) $('#dev').hidden = true; else openMenu(); }
   const zw = P.drawing ? 0 : input.wheel; if (viewMode === 'third') { if (zw || input.pinch) TP.dist = clamp(TP.dist + (zw + input.pinch) * 0.6, 3, 14); } else if (zw || input.pinch) { S.dist = clamp(S.dist + (zw + input.pinch) * 1.4, 8, 40); dev.sync(); }
   // tool USE (separate from picking): tap = throw at the nearest foe in range (or ahead), hold = aim with the reticle,
   // let go = throw · cancel: right-click, dash, or (touch) let go on the ✕
   if (!input.touch && input.hit('e') && G.tools.begin()) useSrc = 'kb';
-  if (gp && gpHit(3) && !padSkill && G.tools.begin()) useSrc = 'pad';
+  if (gp && gpHit(3) && !padSkill && !padSpell && G.tools.begin()) useSrc = 'pad';
   if (useSrc && G.tools.armed) {
     const toWorld = (sx, sy) => ({ x: rx * sx - fx * sy, z: rz * sx - fz * sy });
     if (useSrc === 'kb') G.tools.aimFrom({ abs: out.aim });
@@ -700,7 +736,7 @@ function frame(now) {
   input.poll();
   T += rdt;
   if (slowT > 0) { slowT -= rdt; if (slowT <= 0) slowK = 1; }
-  let dt = rdt * S.timeScale * (slowT > 0 ? slowK : 1);
+  let dt = rdt * S.timeScale * (slowT > 0 ? slowK : 1) * (wflick.visible ? 0.3 : 1);   // the wheel slows time
   if (hitstopT > 0) { hitstopT -= rdt; dt = 0; }
   if (state === 'menu' && input.gp && (gpHit(9) || gpHit(0)) && !$('#bPlay').disabled) startSandbox();
   if (state === 'play') { const intent = readIntent(); if (G.armouryOpen) calmIntent(intent); if ($('#map').hidden) player.update(dt, intent); G.tools.update(dt); zoneCheck(); updHud(); }
@@ -714,8 +750,9 @@ function frame(now) {
   if (grass) { const R = (state === 'menu' ? 60 : viewMode === 'third' ? 70 : S.dist * distK * 2.4 + 8) ** 2; for (const c of grass.children) c.visible = (c.userData.c[0] - camT.x) ** 2 + (c.userData.c[1] - camT.z) ** 2 < R; }
   updAmbient(rdt); particles.update(dt || rdt * 0.05); updLights(rdt, T); updCamera(rdt); updNums(rdt);
   if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
-  skillbar.update(padSkill);
-  { const sa = state === 'play' ? skillbar.aiming() : null; G.vfx.aim(sa ? { x: P.x, z: P.z, yaw: screenYaw(sa.vec), shape: SKILLS[G.skills.slots[sa.slot]].shape, col: ELEM[P.elem].col } : null); }
+  wflick.update(rdt); wheel.render({ center: wheelSrc === 'kb' && !input.pointerLocked() ? wheelO : wheelSrc === 'touch' ? wheelO : [W / 2, H / 2], W, H, last: lastWheel });
+  skillbar.update({ page: (!input.touch && input.down('z')) || padSpell ? 1 : 0, armed: padSkill || padSpell });
+  { const sa = state === 'play' ? skillbar.aiming() : null; G.vfx.aim(sa ? { x: P.x, z: P.z, yaw: screenYaw(sa.vec), shape: ABILITIES[G.skills.refId(sa.slot)].shape, col: ELEM[P.elem].col } : null); }
   if (flT > 0) { flT = Math.max(0, flT - rdt); fxFlash.style.opacity = (flA * (flT / flD) ** 1.5).toFixed(3); if (flT <= 0) flA = 0; }
   abA *= Math.exp(-rdt * 7); post.grade.uniforms.uAb.value = abA > 0.0005 ? abA : 0;
   post.grade.uniforms.uHurt.value = Math.min(1, P.hurtT * 2.2 + (P.hp > 0 && P.hp < 30 ? 0.25 + Math.sin(T * 6) * 0.1 : 0));
