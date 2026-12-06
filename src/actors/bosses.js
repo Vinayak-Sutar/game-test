@@ -331,7 +331,7 @@ export function createBosses(G) {
     if (b.st !== 'charge' && b.st !== 'dazed' && b.st !== 'intro') b.yaw += clamp(angDiff(toP, b.yaw), -2.4 * dt, 2.4 * dt);
     let mv = 0, legK = 0;
     switch (b.st) {
-      case 'walk': mv = b.phase === 2 ? 2.2 : 1.7; legK = 1; if ((b.t -= dt) <= 0) { b.cnt++; if (b.cnt % 3 === 0 && d < 5) { b.st = 'stompw'; b.t = 0.8; b.tele = warn(b, 'slam', 0.8, { size: 2, decal: ['add', b.x, b.y, b.z, 0, 3.2, 6.3, 0.8] }); } else { b.st = 'wind'; b.t = 0.9; b.dir = toP; b.tele = warn(b, 'thrust', 0.9, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, 0.9] }); } } break;
+      case 'walk': mv = b.phase === 2 ? 2.2 : 1.7; legK = 1; if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 1 && d < 4.5) { b.st = 'hoofw'; b.t = 0.75; b.tele = warn(b, 'sweep', 0.75, { size: 2.2, decal: ['add', b.x, b.y, b.z, 0, 4.2, 6.3, 0.75] }); } else if (b.cnt % 3 === 0 && d < 5) { b.st = 'stompw'; b.t = 0.8; b.tele = warn(b, 'slam', 0.8, { size: 2, decal: ['add', b.x, b.y, b.z, 0, 3.2, 6.3, 0.8] }); } else { b.st = 'wind'; b.t = 0.9; b.dir = toP; b.tele = warn(b, 'thrust', 0.9, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, 0.9] }); } } break;
       case 'wind':
         if (!b.tele) { b.dir = toP; b.tele = warn(b, 'thrust', b.t, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, b.t] }); }   // (a chained charge)
         if (b.t > 0.35) { b.dir = toP; b.yaw = toP; reaim(b, b.x, b.y, b.z, b.dir, 16, 2.6, b.t); }
@@ -350,6 +350,10 @@ export function createBosses(G) {
         } else { b.x = nx; b.z = nz; }
         break;
       }
+      case 'hoofw': if ((b.t -= dt) <= 0) {   // a low spinning kick of the hind legs: jump it
+        b.tele = null; G.shake(0.4); sfx('whoosh'); b.spinT = 0.45;
+        for (let k = 0; k < 20; k++) { const a = k / 20 * 6.28; particles.puff(b.x + Math.sin(a) * 3.6, b.y, b.z + Math.cos(a) * 3.6, 1, '#8a8478', { s: 1 }); }
+        if (d < 4.2) hurt(16, b.x, b.z, A(b, 'sweep')); b.st = 'walk'; b.t = 1.3; } break;
       case 'stompw': if ((b.t -= dt) <= 0) { b.tele = null; G.shake(0.55); sfx('hit', true); if (d < 3.2) hurt(14, b.x, b.z, A(b, 'slam')); b.sa = Math.random() * 6.3; radial(b, b.phase === 2 ? 12 : 9, 0, 5, '#c8b8a0', 10, b.y + 0.6); particles.puff(b.x, b.y, b.z, 16, '#8a8478', { s: 3 }); b.st = 'walk'; b.t = 1.6; } break;
       case 'dazed': legK = 0; if (Math.random() < dt * 8) particles.add.spawn({ x: b.x + Math.sin(performance.now() * 0.006) * 0.9, y: b.y + 3.6, z: b.z + Math.cos(performance.now() * 0.006) * 0.9, life: 0.5, size: 0.14, col: new THREE.Color('#ffd36b') }); if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 1; } break;
     }
@@ -358,7 +362,8 @@ export function createBosses(G) {
     // pose
     const tt = performance.now() * 0.001 * (legK ? 6 * legK : 0);
     M.legs.forEach((L, i) => { L.rotation.x = legK ? Math.sin(tt + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.5 : 0; });
-    M.body.rotation.x = b.st === 'wind' ? -0.2 : b.st === 'charge' ? 0.18 : b.st === 'stompw' ? -0.35 * (1 - b.t / 0.8) : 0;
+    M.body.rotation.x = b.st === 'wind' ? -0.2 : b.st === 'charge' ? 0.18 : b.st === 'stompw' ? -0.35 * (1 - b.t / 0.8) : b.st === 'hoofw' ? 0.22 * (1 - b.t / 0.75) : 0;
+    b.spinT = Math.max(0, (b.spinT || 0) - dt); if (b.spinT > 0) b.yaw += dt * 14;   // the hoof sweep spins it round once
     M.body.rotation.z = b.st === 'dazed' ? Math.sin(performance.now() * 0.01) * 0.12 : 0;
     M.eye.emissiveIntensity = b.st === 'wind' ? 14 : b.st === 'dazed' ? 1 : 5;
     M.weakMat.emissiveIntensity = 0.65 + Math.sin(performance.now() * 0.004) * 0.3 + 6 * (b.weakFlash || 0);
@@ -378,7 +383,7 @@ export function createBosses(G) {
     let arm = 0;
     switch (b.st) {
       case 'walk': if (d > 2.4) { b.x += Math.sin(b.yaw) * 1.3 * slw * dt; b.z += Math.cos(b.yaw) * 1.3 * slw * dt; }
-        if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 0) { b.st = 'erupt'; b.t = 1.0; b.tele = warn(b, 'slam', 1.0, { el: 0, size: 2.4, pt: bpt(b, 0, 2.2), decal: ['add', b.x, b.y, b.z, 0, 5, 6.3, 1.0, '#ff7a2a'] }); } else if (d < 4) { b.st = 'slamw'; b.t = cool ? 1.3 : 0.95; b.tele = warn(b, 'slam', b.t, { el: cool ? null : 0, size: 2, pt: bpt(b, 0.8, 4.2), decal: ['add', b.x + Math.sin(b.yaw) * 1.6, b.y, b.z + Math.cos(b.yaw) * 1.6, 0, 3, 6.3, b.t] }); } else { b.st = 'lobw'; b.t = 0.6; warn(b, 'strike', 0.6, { el: 0, size: 1.6, pt: bpt(b, 0.6, 3.6) }); } } break;
+        if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 0) { b.st = 'erupt'; b.t = 1.0; b.tele = warn(b, 'slam', 1.0, { el: 0, size: 2.4, pt: bpt(b, 0, 2.2), decal: ['add', b.x, b.y, b.z, 0, 5, 6.3, 1.0, '#ff7a2a'] }); } else if (d < 3.6 && b.cnt % 4 === 2) { b.st = 'grabw'; b.t = 0.9; b.tele = warn(b, 'peril', 0.9, { size: 2.2, pt: bpt(b, 0.9, 3) }); } else if (d < 4) { b.st = 'slamw'; b.t = cool ? 1.3 : 0.95; b.tele = warn(b, 'slam', b.t, { el: cool ? null : 0, size: 2, pt: bpt(b, 0.8, 4.2), decal: ['add', b.x + Math.sin(b.yaw) * 1.6, b.y, b.z + Math.cos(b.yaw) * 1.6, 0, 3, 6.3, b.t] }); } else { b.st = 'lobw'; b.t = 0.6; warn(b, 'strike', 0.6, { el: 0, size: 1.6, pt: bpt(b, 0.6, 3.6) }); } } break;
       case 'slamw': arm = 1 - b.t / (cool ? 1.3 : 0.95); if ((b.t -= dt) <= 0) {
         b.tele = null; const sx = b.x + Math.sin(b.yaw) * 1.6, sz = b.z + Math.cos(b.yaw) * 1.6; G.shake(0.6); sfx('hit', true); particles.puff(sx, groundY(sx, sz), sz, 18, '#5a4a40', { s: 3 });
         if (Math.hypot(P.x - sx, P.z - sz) < 3) hurt(18, sx, sz, A(b, 'slam', { el: cool ? null : 0 }));
@@ -386,6 +391,11 @@ export function createBosses(G) {
         b.st = 'rest'; b.t = 0.9; } break;
       case 'lobw': arm = 0.5; if ((b.t -= dt) <= 0) { for (let k = 0; k < 3; k++) { const lead = 0.7, px = P.x + P.vx * lead + (k ? (Math.random() - 0.5) * 4 : 0), pz = P.z + P.vz * lead + (k ? (Math.random() - 0.5) * 4 : 0); lob(b, px, pz, k * 0.15); } sfx('whoosh'); b.st = 'walk'; b.t = 1.8; } break;
       case 'erupt': if (Math.random() < 0.5) G.shake(0.04); if ((b.t -= dt) <= 0) { b.tele = null; b.sa = Math.random() * 6.3; radial(b, 16, 0, 5, '#ff8a3d', 11, b.y + 1, { el: 0 }); setTimeout(() => { if (B === b && !b.dead) { b.sa += 0.2; radial(b, 16, 0.5, 4, '#ff8a3d', 11, b.y + 1, { el: 0 }); } }, 350); G.shake(0.4); b.st = 'walk'; b.t = 1.6; } break;
+      case 'grabw': arm = 0.4 + 0.5 * (1 - b.t / 0.9); if ((b.t -= dt) <= 0) {   // both hands lunge out and close
+        b.tele = null; b.x += Math.sin(b.yaw) * 1.0; b.z += Math.cos(b.yaw) * 1.0; sfx('whoosh'); G.shake(0.25);
+        const dd = Math.hypot(P.x - b.x, P.z - b.z), front = Math.abs(angDiff(Math.atan2(P.x - b.x, P.z - b.z), b.yaw)) < 1.1;
+        if (dd < 2.9 && front && hurt(26, b.x, b.z, A(b, 'peril', { el: cool ? null : 0 })) && G.lastDefence === 'hit') { G.num(P.x, P.y + 2.8, P.z, 'GRABBED', true, '#ff8a6a'); G.shake(0.5); }
+        b.st = 'rest'; b.t = 1.5; } break;
       case 'rest': if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 1.4; } break;
     }
     if (d < b.r + 0.5 && !cool) hurt(8, b.x, b.z, A(b, 'touch', { el: 0 }));   // heat aura
@@ -504,7 +514,10 @@ export function createBosses(G) {
     particles.burst(b.x + fx * 1.1, b.y + 1.9, b.z + fz * 1.1, 14, ['#ffffff', '#7fe6ff', '#ffe2b8'], { s1: 7, size: 0.06, l1: 0.3 });
     if (b.tele) b.tele.kill = true; const a = LP ? Math.atan2(LP.x - b.x, LP.z - b.z) : b.yaw; b.st = 'riposte'; b.t = 0.28; b.dir = a; b.tele = warn(b, 'strike', 0.28, { feint: !!b.isDecoy, size: 1.2, pt: bpt(b, 1.0, 2.0), decal: ['lane', b.x, b.y, b.z, a, 3.2, 2.2, 0.28, '#7fe6ff'] });
   }
-  function comboStep(a, P, t) { a.st = 'cw'; a.t = a.t0 = t; a.dir = Math.atan2(P.x - a.x, P.z - a.z); a.yaw = a.dir; if (a.tele) a.tele.kill = true; a.tele = warn(a, 'strike', t, { feint: !!a.isDecoy, size: 1.2, pt: bpt(a, 1.0, 2.3), decal: ['lane', a.x, a.y, a.z, a.dir, 3.4, 2.2, t, '#7fe6ff'] }); }
+  function comboStep(a, P, t, real) {
+    let feint = false;
+    if (!real && a.ci >= 1) { const r = Math.random(); if (r < 0.28) t += 0.3 + Math.random() * 0.3; else if (B.phase === 2 && r < 0.5) feint = true; }
+    a.feint = feint; a.st = 'cw'; a.t = a.t0 = t; a.dir = Math.atan2(P.x - a.x, P.z - a.z); a.yaw = a.dir; if (a.tele) a.tele.kill = true; a.tele = warn(a, 'strike', t, { feint: feint || !!a.isDecoy, size: 1.2, pt: bpt(a, 1.0, 2.3), decal: ['lane', a.x, a.y, a.z, a.dir, 3.4, 2.2, t, '#7fe6ff'] }); }
   function duelNext(a, P, d) {
     const L = B.phase === 2 ? ['combo', 'leap', 'thrust', 'wave', 'combo', 'leap'] : ['combo', 'wave', 'thrust', 'combo'];
     let n = L[a.atkI++ % L.length]; if (n === 'combo' && d > 7) n = 'thrust'; if (n === 'thrust' && d < 3) n = 'combo';
@@ -521,7 +534,10 @@ export function createBosses(G) {
         const tx = P.x + Math.sin(a.ang) * 4.6, tz = P.z + Math.cos(a.ang) * 4.6, hx = tx - a.x, hz = tz - a.z, hd = Math.hypot(hx, hz) || 1, sp = Math.min(3.6, hd * 2.5);
         a.x += hx / hd * sp * dt; a.z += hz / hd * sp * dt; walk = sp; if ((a.t -= dt) <= 0) duelNext(a, P, d); break; }
       case 'close': a.yaw = toP; walk = 9; if (d > 2.4) { a.x += dx / d * 9 * dt; a.z += dz / d * 9 * dt; } if ((a.t -= dt) <= 0 || d < 2.6) comboStep(a, P, 0.45); break;
-      case 'cw': pose = 'wind'; k = 1 - a.t / a.t0; if (a.tele) a.tele.m.position.set(a.x, a.y + 0.06, a.z); if ((a.t -= dt) <= 0) { a.st = 'cs'; a.t = 0.2; a.hitP = false; a.tele = null; sfx('whoosh'); } break;
+      case 'cw': pose = 'wind'; k = Math.min(1, (a.t0 - a.t) / 0.3); if (a.tele) a.tele.m.position.set(a.x, a.y + 0.06, a.z);
+        if ((a.t -= dt) <= 0) {
+          if (a.feint) { a.feint = false; sfx('whoosh', 0.3); comboStep(a, P, 0.36, true); break; }   // the bluff: it pulls the swing and goes again, for real
+          a.st = 'cs'; a.t = 0.2; a.hitP = false; a.tele = null; sfx('whoosh'); } break;
       case 'cs': pose = 'slash'; k = 1 - a.t / 0.2; a.x += Math.sin(a.dir) * 7 * dt; a.z += Math.cos(a.dir) * 7 * dt;
         if (!a.hitP && d < 3 && Math.abs(angDiff(toP, a.dir)) < 1.0 && hurt(Math.round(14 * K), a.x, a.z, A(a, 'strike'))) a.hitP = true;
         if ((a.t -= dt) <= 0) { if (++a.ci < (B.phase === 2 ? 4 : 3)) comboStep(a, P, 0.3); else { a.st = 'open'; a.t = 1.3; } } break;
