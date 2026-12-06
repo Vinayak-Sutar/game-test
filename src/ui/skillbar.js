@@ -1,5 +1,6 @@
 // Quick slots UI: 4 skills + 4 spells on two pages of the same four buttons.
-//  · Bar (mouse/keyboard): four slots above the element bar (R F C X). Hold Z and the bar flips to the spell page.
+//  · Bar (mouse/keyboard): four slots above the element bar (R F C X by default). Tap Z to flip the bar to the spell page;
+//    1 2 3 4 cast the spells whatever the page (keys: core/keys.js, rebindable).
 //  · Gamepad: a diamond at the bottom right (X left, Y top, B right, A bottom): LT held = skills, LB held = spells.
 //  · Touch: four buttons arced around Strike plus a page button. Tap a slot = cast (auto-aim), drag = aim with the ground
 //    indicator, drag back onto the button and let go = cancel. Tap the page button = flip skills ⇄ spells; hold it and
@@ -56,7 +57,7 @@ export const KEYS = ['R', 'F', 'C', 'X'], PAD = ['X', 'Y', 'B', 'A'];
 export function createSkillBar({ hud, touch, input, skills, onCast, onWheel }) {
   const mk = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
   const bar = mk('div'); bar.id = 'skillbar'; hud.appendChild(bar);
-  const tab = mk('div', 'pg', '<b>Skills</b><kbd>hold Z</kbd>'); bar.appendChild(tab);
+  const tab = mk('div', 'pg', '<b>Skills</b><kbd>Z</kbd>'); bar.appendChild(tab);
   let page = 0, touchPage = 0;
   const cells = [0, 1, 2, 3].map(i => { const d = mk('button', 'sk frame', '<i class="ic"></i><div class="cd"></div><b class="t"></b><s class="ec"></s><kbd></kbd>'); d.dataset.i = i; d.addEventListener('click', () => onCast(i + page * 4)); bar.appendChild(d); return d; });
   const tbtn = [0, 1, 2, 3].map(i => { const b = mk('button', 'skT frame', '<i class="ic"></i><div class="cd"></div><b class="t"></b><s class="ec"></s>'); b.id = 'skT' + i; touch.appendChild(b); return b; });
@@ -86,14 +87,14 @@ export function createSkillBar({ hud, touch, input, skills, onCast, onWheel }) {
 
   function refresh() { for (let i = 0; i < 4; i++) shown[i] = null; }
   const pulse = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
-  // st: { page (0 skills / 1 spells: keyboard Z, pad LB), armed (a pad trigger held) }
+  // st: { page (0 skills / 1 spells: keyboard Z, pad LB), armed (a pad trigger held), keys: the four slot key names, pageKey }
   function update(st = {}) {
     const pad = !!input.gp && !input.touch; page = input.touch ? touchPage : st.page || 0;
     bar.classList.toggle('pad', pad); bar.classList.toggle('armed', !!st.armed); bar.classList.toggle('spells', page === 1); touch.classList.toggle('spellPage', touchPage === 1);
-    const tl = page ? 'Spells' : 'Skills', tk = pad ? (page ? 'LB' : 'LT') : page ? 'Z' : 'hold Z'; if (tab.dataset.k !== tl + tk) { tab.dataset.k = tl + tk; tab.querySelector('b').textContent = tl; tab.querySelector('kbd').textContent = tk; }
+    const kk = st.keys && st.keys.length ? st.keys : KEYS, tl = page ? 'Spells' : 'Skills', tk = pad ? (page ? 'LB' : 'LT') : (st.pageKey || 'Z') + ' ⇄'; if (tab.dataset.k !== tl + tk) { tab.dataset.k = tl + tk; tab.querySelector('b').textContent = tl; tab.querySelector('kbd').textContent = tk; }
     for (let i = 0; i < 4; i++) {
-      const id = skills.refId(i + page * 4), A = ABILITIES[id], c = cells[i], b = tbtn[i], key = id + pad + page;
-      if (shown[i] !== key) { shown[i] = key; for (const el of [c, b]) { el.style.setProperty('--c', accent(id)); el.querySelector('.ic').innerHTML = svg(id); el.title = A ? A.name : ''; el.querySelector('.ec').textContent = A && A.type === 'spell' ? A.cost : ''; } c.querySelector('kbd').textContent = pad ? PAD[i] : KEYS[i]; }
+      const id = skills.refId(i + page * 4), A = ABILITIES[id], c = cells[i], b = tbtn[i], key = id + pad + page + kk[i];
+      if (shown[i] !== key) { shown[i] = key; for (const el of [c, b]) { el.style.setProperty('--c', accent(id)); el.querySelector('.ic').innerHTML = svg(id); el.title = A ? A.name : ''; el.querySelector('.ec').textContent = A && A.type === 'spell' ? A.cost : ''; } c.querySelector('kbd').textContent = pad ? PAD[i] : kk[i]; }
       const f = skills.frac(id), left = skills.cd[id], low = !!(A && A.type === 'spell' && !skills.ess.can(A.cost));
       const bg = f > 0 ? `conic-gradient(rgba(8,6,10,.72) ${(f * 360).toFixed(1)}deg, rgba(8,6,10,.12) 0)` : 'none', txt = left > 0.05 ? (left >= 1 ? Math.ceil(left) : left.toFixed(1)) : '';
       for (const el of [c, b]) { const cd = el.querySelector('.cd'); if (cd.style.background !== bg) cd.style.background = bg; const t = el.querySelector('.t'); if (t.textContent !== String(txt)) t.textContent = txt; el.classList.toggle('cool', f > 0); el.classList.toggle('low', low); }

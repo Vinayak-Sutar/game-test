@@ -7,6 +7,12 @@ export function createInput(app) {
   };
   const toApp = (x, y) => (I.rot ? [y, innerWidth - x] : [x, y]);
   I.toApp = toApp;
+  // physical keys (e.code) for the rebindable actions (core/keys.js); I.capture = a one-shot listener while rebinding
+  I.codes = {}; I.cpressed = new Set(); I.capture = null;
+  addEventListener('keydown', e => { if (I.capture) { e.preventDefault(); e.stopImmediatePropagation(); const f = I.capture; I.capture = null; f(e.code); return; }
+    if (e.code && !e.repeat) { if (!I.codes[e.code]) I.cpressed.add(e.code); I.codes[e.code] = true; } if (e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault(); }, true);
+  addEventListener('keyup', e => { if (e.code) I.codes[e.code] = false; }, true);
+  addEventListener('blur', () => { I.codes = {}; });
   addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'tab'].includes(k)) e.preventDefault(); if (!I.keys[k]) I.pressed.add(k); I.keys[k] = true; if (I.touch && 'wasd'.includes(k)) setTouch(false); });
   addEventListener('keyup', e => { I.keys[e.key.toLowerCase()] = false; });
   addEventListener('blur', () => { I.keys = {}; I.mouse.l = I.mouse.r = false; });
@@ -85,8 +91,10 @@ export function createInput(app) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
   };
-  I.endFrame = () => { I.look.dx = I.look.dy = 0; I.aimPress = false; I.lockPress = false; I.mouse.ldx = I.mouse.ldy = 0; I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.atkTap = false; I.pressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; I.guardTap = false; I.flaskPress = false; };
+  I.endFrame = () => { I.look.dx = I.look.dy = 0; I.aimPress = false; I.lockPress = false; I.mouse.ldx = I.mouse.ldy = 0; I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.atkTap = false; I.pressed.clear(); I.cpressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; I.guardTap = false; I.flaskPress = false; };
   I.down = k => !!I.keys[k];
+  I.codeDown = c => !!I.codes[c];
+  I.codeHit = c => I.cpressed.has(c);
   I.hit = k => I.pressed.has(k);
   I.setTouch = setTouch;
   return I;

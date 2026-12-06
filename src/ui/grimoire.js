@@ -11,14 +11,16 @@ const TAG = { burn: ['Burns', '#ff9a4a'], chill: ['Chills', '#8fd8ff'], freeze: 
   slam: ['Slams', '#c9a8ff'], launch: ['Launches', '#e8c88a'], soak: ['Soaks', '#9fd0e8'], poison: ['Poisons', '#9be36b'], lit: ['Lights', '#ffe27a'], stun: ['Stuns', '#ffe27a'], chain: ['Chains', '#ffe27a'],
   wildfire: ['WILDFIRE', '#ff9a4a'], supernova: ['SUPERNOVA', '#ffd27a'], downfall: ['DOWNFALL', '#c9a8ff'], conduct: ['CONDUCT', '#fff2a0'], buff: ['Buff', '#e8c88a'], ward: ['Ward', '#bfeaff'], heal: ['Heals', '#fff2b0'], proj: ['Missiles', '#e8c88a'] };
 
-export function createGrimoire(hud, { input, skills, settings, onOpen, onChange }) {
+export function createGrimoire(hud, { input, keys, skills, settings, onOpen, onChange }) {
   const panel = document.createElement('div'); panel.id = 'skillPanel'; panel.className = 'frame'; panel.hidden = true; hud.appendChild(panel);
   let sel = ['skills', 0], tab = 'skills', school = 'all';
   const lo = () => skills.loadout;
   const label = (where, i) => { const pad = !!input.gp && !input.touch;
-    if (where === 'wheel') return input.touch ? 'Wheel' : pad ? 'LB + stick' : 'G + flick';
+    if (where === 'wheel') return input.touch ? 'Wheel' : pad ? 'LB + stick' : (keys ? keys.name('wheel') : 'G') + ' + flick';
     if (input.touch) return (where === 'spells' ? 'Spell ' : 'Skill ') + (i + 1);
-    return pad ? (where === 'spells' ? 'LB + ' : 'LT + ') + PAD[i] : (where === 'spells' ? 'Z + ' : '') + KEYS[i]; };
+    if (pad) return (where === 'spells' ? 'LB + ' : 'LT + ') + PAD[i];
+    if (!keys) return KEYS[i];
+    return where === 'spells' ? keys.name('spell' + (i + 1)) + '  ·  ' + keys.name('page') + ' → ' + keys.name('slot' + (i + 1)) : keys.name('slot' + (i + 1)); };
   const slotBtn = (where, i) => { const id = lo()[where][i], A = id && ABILITIES[id], on = sel[0] === where && sel[1] === i;
     return `<button class="ps${on ? ' on' : ''}${id ? '' : ' none'}" data-w="${where}" data-i="${i}" style="--c:${id ? accent(id) : '#6a6070'}"><i class="ic">${id ? svg(id) : ''}</i><span><b>${A ? A.name : 'Empty'}</b><small>${label(where, i)}</small></span>${where === 'wheel' && id ? '<em class="clr" title="Empty this slot">✕</em>' : ''}</button>`; };
   function card(id) {
@@ -37,7 +39,7 @@ export function createGrimoire(hud, { input, skills, settings, onOpen, onChange 
       <div class="tabs"><button class="tb${tab === 'skills' ? ' on' : ''}" data-t="skills">Skills</button><button class="tb${tab === 'spells' ? ' on' : ''}" data-t="spells">Spells</button>
         ${tab === 'spells' ? `<span class="schools"><button class="sch${school === 'all' ? ' on' : ''}" data-s="all">All</button>${Object.entries(SCHOOLS).map(([k, s]) => `<button class="sch${school === k ? ' on' : ''}" data-s="${k}" style="--c:${s.col}">${s.name}</button>`).join('')}</span>` : ''}</div>
       <div class="scards">${list.map(card).join('')}</div>
-      <div class="pfoot"><label><input type="checkbox" class="nocd"${settings.skillNoCd ? ' checked' : ''}> Practice: no cooldowns, free spells</label><small>PC: R F C X · hold Z for spells · hold G for the wheel. Gamepad: LT / LB + X Y B A · LB + right stick. Touch: tap or drag a slot · the Sk/Sp button flips · hold it and drag for the wheel</small></div>`;
+      <div class="pfoot"><label><input type="checkbox" class="nocd"${settings.skillNoCd ? ' checked' : ''}> Practice: no cooldowns, free spells</label><small>PC: ${keys ? ['slot1', 'slot2', 'slot3', 'slot4'].map(keys.name).join(' ') : 'R F C X'} skills · ${keys ? keys.name('page') : 'Z'} flips them to spells · ${keys ? ['spell1', 'spell2', 'spell3', 'spell4'].map(keys.name).join(' ') : '1 2 3 4'} spells · hold ${keys ? keys.name('wheel') : 'G'} for the wheel (Menu → Keys to change). Gamepad: LT / LB + X Y B A · LB + right stick. Touch: tap or drag a slot · the Sk/Sp button flips · hold it and drag for the wheel</small></div>`;
   }
   panel.addEventListener('click', e => {
     const t = e.target.closest('button,input,em'); if (!t) return;
