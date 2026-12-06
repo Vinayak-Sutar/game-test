@@ -73,6 +73,15 @@ export const BAL = { light: 8, third: 16, heavy: 26, air: 10, plunge: 30, arrow:
 // hit weight of an action: 0 light · 1 third / heavy / skill · 2 counter (deflect, stomp, pierce) · 3 critical
 export const WEIGHT = { light: 0, air: 0, arrow: 0, spell: 0, third: 1, heavy: 1, skill: 1, plunge: 1, deflect: 2, stomp: 2, pierce: 2, crit: 3 };
 export const BREAK_T = 2.5;
+// balance damage and hit weight of one hit, from the meta the player's attacks pass to target.hit()
+// (meta.bal / meta.counter override: counters set them; meta.swing: 1 | 2 | 3 | 'heavy' | 'air' | 'plunge')
+export function hitBalance(meta = {}) {
+  if (meta.bal != null) return { amt: meta.bal, w: meta.counter ? (WEIGHT[meta.counter] ?? 2) : 1 };
+  const s = meta.swing;
+  const key = meta.power != null ? 'arrow' : s === 'heavy' ? 'heavy' : s === 3 ? 'third' : s === 'air' ? 'air' : s === 'plunge' ? 'plunge'
+    : meta.skill ? 'skill' : meta.reaction ? 'skill' : meta.melee ? (meta.heavy ? 'heavy' : 'light') : meta.el != null ? 'spell' : 'light';
+  return { amt: BAL[key], w: meta.crit ? WEIGHT.crit : WEIGHT[key] };
+}
 export const createBalance = (size = 'small') => ({ v: 0, max: (SIZE[size] || SIZE.small).bal, t: 0, broken: 0, size });
 // → 'break' when it fills
 export function addBalance(b, amt, o = {}) {

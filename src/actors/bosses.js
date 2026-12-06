@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
+import { createBalance, addBalance, tickBalance, hitBalance, CRIT } from '../logic/combat.js';
 
 const AC = { x: 86, z: 32 }, LEASH = 14.5;
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, flatShading: true, ...extra });
@@ -157,7 +158,7 @@ export function createBosses(G) {
     end(true);
     const D = DEF[kind], M = D.model(), y = groundY(AC.x, AC.z);
     B = { kind, D, M, x: AC.x, z: AC.z - 2, y, hy: D.rise ? -5 : 12, burnT: 0, decoy: null, decoyT: 0, side: 1, yaw: 0, hp: D.hp, max: D.hp, r: D.r, phase: 1, st: 'intro', t: 2.2, flash: 0, pop: 0, dead: false, deathT: 0,
-      cnt: 0, cool: 0, coolT: 0, shell: true, shellT: 0, litT: 0, frostT: -9, atkI: 0, sa: 0, sT: 0, f1: false, f2: false, dir: 0, chain: false, hitP: false, wing: 0, landed: false, wkT: 0 };
+      bal: createBalance('boss'), cnt: 0, cool: 0, coolT: 0, shell: true, shellT: 0, litT: 0, frostT: -9, atkI: 0, sa: 0, sT: 0, f1: false, f2: false, dir: 0, chain: false, hitP: false, wing: 0, landed: false, wkT: 0 };
     M.g.position.set(B.x, y + B.hy, B.z); scene.add(M.g);
     arenaReset(true);
     bar().hidden = false; bar().querySelector('b').textContent = D.name;
@@ -224,13 +225,37 @@ export function createBosses(G) {
       else if (b.st === 'rest') k = 1.3;
       if (k >= 1.3) weakHit(b, b.x, b.y + b.hy, b.z, '#ffe3a0');
     }
-    const d = Math.round(dmg * k);
+    // balance (posture): armour and shells soak damage, not balance; a parried blow builds none. Full = Broken; the next melee blow is a Riposte (×4)
     const ny = b.y + (b.kind === 'moth' ? b.hy + 1.2 : (b.D.h || 3) + 0.6 + Math.max(0, b.hy || 0));
+    const bal = b.bal;
+    if (bal.broken > 0 && meta.melee && b.st === 'broken') {
+      k = meta.crit ? CRIT.riposteBoss / CRIT.afterDodge : CRIT.riposteBoss;   // flat: armour and weak points don't apply bal.broken = 0; bal.v = 0; endBreak(b);
+      G.num(b.x, ny + 1.4, b.z, 'RIPOSTE', true, '#fff0c0'); G.hitstop(0.2); G.shake(0.8); G.slowmo(0.6, 0.25); sfx('perfect'); sfx('hit', true);
+      particles.burst(b.x, b.y + (b.hy || 0) + 2, b.z, 30, ['#ffffff', '#fff0c0', '#ffd36b'], { s1: 9, up: 2, size: 0.1, l1: 0.6 });
+    } else if (bal.broken <= 0 && (k > 0 || meta.bal != null)) {
+      const hb = hitBalance(meta), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), l = Math.hypot(dx, dz) || 1;
+      if (addBalance(bal, hb.amt, { frost: el === 1, behind: (dx / l) * fx + (dz / l) * fz > 0.35, burning: b.burnT > 0, burnK: 2 }) === 'break') breakBoss(b, ny);
+    }
+    const d = Math.round(dmg * k);
     if (d > 0) { b.hp -= d; G.num(b.x, ny, b.z, d, k > 1.2, k < 0.5 ? '#bdb3c8' : '#fff4e0'); }
     if (note) G.num(b.x, ny + 0.8, b.z, note, false, '#ffd36b');
     flashB(b); check(b);
   }
   function flashB(b) { b.flash = 1; b.pop = 1; }
+  function breakBoss(b, ny) {
+    if (b.tele) { b.tele.kill = true; b.tele = null; } for (const l of lines) if (l.tele) l.tele.kill = true; lines.length = 0;
+    b.st = 'broken'; b.hitP = true; b.chain = false;
+    G.num(b.x, ny + 1, b.z, 'BROKEN', true, '#ffd36b'); G.toast('', 'Broken — strike for a Riposte'); G.hitstop(0.12); G.shake(0.6); G.slowmo(0.5, 0.35); sfx('clink'); sfx('hit', true);
+    particles.burst(b.x, b.y + (b.hy || 0) + 2, b.z, 26, ['#ffd36b', '#fff4d0', '#c8a040'], { s1: 7, up: 3, size: 0.1, l1: 0.8 });
+  }
+  function endBreak(b) { b.st = b.kind === 'moth' ? 'rest' : b.kind === 'duelist' ? 'open' : 'walk'; b.t = b.kind === 'moth' ? 0.6 : 0.5; if (b.M.body) b.M.body.rotation.z = 0; }
+  // Broken: slumped and reeling for BREAK_T (flyers come down), golden sparks circling
+  function updBroken(b, dt) {
+    const M = b.M; if (M.body) { M.body.rotation.z = Math.sin(performance.now() * 0.01) * 0.1; M.body.rotation.x = damp(M.body.rotation.x, 0.25, 6, dt); }
+    if (b.kind === 'moth') b.hy = damp(b.hy, 0.8, 6, dt); else if (b.D.hyMode && b.hy > 0) b.hy = damp(b.hy, 0, 10, dt);
+    if (Math.random() < dt * 12) { const a = performance.now() * 0.006 + Math.random() * 0.4; particles.add.spawn({ x: b.x + Math.sin(a) * b.r, y: b.y + (b.hy || 0) + (b.D.h || 3) + 0.3, z: b.z + Math.cos(a) * b.r, life: 0.5, size: 0.14, col: new THREE.Color('#ffd36b') }); }
+    if (b.bal.broken <= 0) endBreak(b);
+  }
   function weakHit(b, x, y, z, col) { b.weakFlash = 1; G.hitstop(0.045); particles.burst(x, y, z, 12, [col, '#ffffff'], { s1: 5, size: 0.08, l1: 0.5 }); sfx('perfect', 0.4); }
   // Dev / spawn menu: set the boss's health; the phase follows it (going down only, like a real fight)
   function setHp(frac) {
@@ -568,7 +593,8 @@ export function createBosses(G) {
       if (b.hy <= (b.kind === 'moth' ? 2.6 : 0) && b.hy >= (b.kind === 'moth' ? 2.6 : 0) - 0.01 && !b.landed) { b.landed = true; G.shake(0.8); sfx('hit', true); particles.puff(b.x, b.y, b.z, 24, '#8a8478', { s: 4 }); }
       if ((b.t -= dt) <= 0) { b.st = b.kind === 'moth' ? 'idle' : 'walk'; b.t = 1; }
     } else if (P.hp > 0) {
-      if (b.kind === 'thorn') updThorn(b, dt, P); else if (b.kind === 'golem') updGolem(b, dt, P); else if (b.kind === 'warden') updWarden(b, dt, P); else if (b.kind === 'duelist') updDuelist(b, dt, P); else updMoth(b, dt, P);
+      tickBalance(b.bal, dt, false);
+      if (b.st === 'broken') updBroken(b, dt); else if (b.kind === 'thorn') updThorn(b, dt, P); else if (b.kind === 'golem') updGolem(b, dt, P); else if (b.kind === 'warden') updWarden(b, dt, P); else if (b.kind === 'duelist') updDuelist(b, dt, P); else updMoth(b, dt, P);
     }
     const r = Math.hypot(b.x - AC.x, b.z - AC.z); if (r > LEASH) { b.x = AC.x + (b.x - AC.x) / r * LEASH; b.z = AC.z + (b.z - AC.z) / r * LEASH; }
     b.y = damp(b.y, groundY(b.x, b.z), 12, dt);
@@ -576,7 +602,9 @@ export function createBosses(G) {
     const p = b.pop; M.g.scale.set(1 + p * 0.08, 1 - p * 0.06, 1 + p * 0.08);
     for (const m of M.mats) m.emissive.setRGB(b.flash * 0.8, b.flash * 0.8, b.flash * 0.8);
     // HUD
-    const el = bar(); el.querySelector('.fill').style.transform = `scaleX(${clamp(b.hp / b.max, 0, 1)})`; el.querySelector('em').textContent = b.D.label(b);
+    const el = bar(); el.querySelector('.fill').style.transform = `scaleX(${clamp(b.hp / b.max, 0, 1)})`; el.querySelector('em').textContent = b.st === 'broken' ? 'BROKEN — riposte!' : b.D.label(b);
+    const bb = el.querySelector('.bbal'), bf = b.bal.broken > 0 ? 1 : b.bal.v / b.bal.max;   // the balance bar grows from the middle
+    bb.classList.toggle('on', bf > 0.01); bb.classList.toggle('brk', b.bal.broken > 0); bb.classList.toggle('hi', bf > 0.75); bb.firstChild.style.transform = `scaleX(${bf.toFixed(3)})`;
   }
 
   // lets the player's targeting / arrows / deflected orbs see the boss

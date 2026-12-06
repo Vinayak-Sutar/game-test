@@ -82,3 +82,16 @@ test('backfires: the opposite element blows up a charge', () => {
   assert.ok(backfires(FIRE, FROST)); assert.ok(backfires(FROST, FIRE)); assert.ok(backfires(SPORE, GLOW)); assert.ok(backfires(GLOW, SPORE));
   assert.ok(!backfires(FIRE, FIRE)); assert.ok(!backfires(FIRE, SPORE)); assert.ok(!backfires(null, FROST));
 });
+
+test('hitBalance maps attacks to balance damage and weight', async () => {
+  const { hitBalance, BAL, WEIGHT } = await import('../src/logic/combat.js');
+  assert.deepEqual(hitBalance({ melee: true, swing: 1 }), { amt: BAL.light, w: WEIGHT.light });
+  assert.deepEqual(hitBalance({ melee: true, swing: 3, finisher: true }), { amt: BAL.third, w: WEIGHT.third });
+  assert.deepEqual(hitBalance({ melee: true, heavy: true, swing: 'heavy' }), { amt: BAL.heavy, w: WEIGHT.heavy });
+  assert.equal(hitBalance({ melee: true, swing: 'plunge' }).amt, BAL.plunge);
+  assert.equal(hitBalance({ power: 0.8 }).amt, BAL.arrow);
+  assert.equal(hitBalance({ melee: true, heavy: true, skill: 'wave' }).amt, BAL.skill);
+  assert.equal(hitBalance({ el: 1 }).amt, BAL.spell);
+  assert.equal(hitBalance({ melee: true, swing: 1, crit: true }).w, WEIGHT.crit);
+  assert.deepEqual(hitBalance({ bal: 45, counter: 'stomp' }), { amt: 45, w: WEIGHT.stomp });
+});

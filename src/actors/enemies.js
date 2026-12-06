@@ -18,6 +18,7 @@ import { damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
 import { newStatus, canAct, moveMul } from '../logic/elements.js';
 import { comboFor, fallDamage, COMBOS } from '../logic/spells.js';
+import { createBalance, addBalance, tickBalance, flinches, hitBalance, CRIT, BREAK_T } from '../logic/combat.js';
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
 const glowM = (col, k = 4) => new THREE.MeshStandardMaterial({ color: '#000', emissive: col, emissiveIntensity: k });
@@ -160,19 +161,19 @@ function mudModel() {
 }
 
 /* ---------------- the roster ---------------- */
-// hp, radius, target height h, fly = hover height of the body (0 = walks), heavy = knockback resistance,
+// size = poise and balance (logic/combat.js SIZE: small unless given), hp, radius, target height h, fly = hover height of the body (0 = walks), heavy = knockback resistance,
 // keep = handles its own frozen/stunned state, die = death shards
 const TYPES = {
   ashling: { name: 'Ashling', hp: 46, r: 0.55, h: 1.8, model: ashlingModel, die: { n: 16, cols: ['#2a2428', '#4a4248', '#6a6268', '#8a7f86'], size: 0.11, wisp: '#d8cfd8' } },
   mite: { name: 'Lantern Mite', hp: 22, r: 0.45, h: 1.2, fly: 1.5, model: miteModel, iceR: 0.6, die: { n: 12, cols: ['#3a3448', '#5a5068', '#ffd27a'], size: 0.08, wisp: '#ffe7a8' } },
-  bristle: { name: 'Bristleback', hp: 40, r: 0.6, h: 1.1, model: bristleModel, heavy: 0.6, iceR: 0.8, die: { n: 14, cols: ['#3d3a2e', '#6b5a3a', '#cbbf9e'], size: 0.1, wisp: '#ffcf9a' } },
+  bristle: { name: 'Bristleback', size: 'medium', hp: 40, r: 0.6, h: 1.1, model: bristleModel, heavy: 0.6, iceR: 0.8, die: { n: 14, cols: ['#3d3a2e', '#6b5a3a', '#cbbf9e'], size: 0.1, wisp: '#ffcf9a' } },
   moth: { name: 'Dusk Moth', hp: 26, r: 0.5, h: 1.0, fly: 2.8, model: duskMothModel, iceR: 0.6, die: { n: 12, cols: ['#4a3e52', '#7a6488', '#c9a6ff'], size: 0.08, wisp: '#e4d4ff' } },
   wisp: { name: 'Glimmer Wisp', hp: 20, r: 0.42, h: 1.0, fly: 1.6, model: wispModel, iceR: 0.55, die: { n: 12, cols: ['#bfe6ff', '#e8f4ff', '#9fd8ff'], size: 0.07, wisp: '#dff6ff' } },
-  shell: { name: 'Shellback', hp: 70, r: 0.75, h: 1.2, model: shellModel, heavy: 0.35, iceR: 0.95, die: { n: 18, cols: ['#5b6a4e', '#8a8f6a', '#3e3a30'], size: 0.12, wisp: '#e8f0c8' } },
+  shell: { name: 'Shellback', size: 'big', hp: 70, r: 0.75, h: 1.2, model: shellModel, heavy: 0.35, iceR: 0.95, die: { n: 18, cols: ['#5b6a4e', '#8a8f6a', '#3e3a30'], size: 0.12, wisp: '#e8f0c8' } },
   puff: { name: 'Puffcap', hp: 24, r: 0.55, h: 1.3, model: puffModel, iceR: 0.7, die: { n: 12, cols: ['#8a5a7a', '#e6dcc4', '#b6f26b'], size: 0.09, wisp: '#d8ffb0' } },
   cinder: { name: 'Cinderling', hp: 34, r: 0.5, h: 1.7, model: cinderModel, iceR: 0.75, die: { n: 14, cols: ['#2a2220', '#ff7a2a', '#ffb04a'], size: 0.09, wisp: '#ffd27a' } },
-  hog: { name: 'Kindlehog', hp: 50, r: 0.6, h: 1.1, model: hogModel, heavy: 0.6, keep: true, iceR: 0.85, die: { n: 16, cols: ['#5a3a2a', '#2a1a14', '#ff8a3a'], size: 0.1, wisp: '#ffcf9a' } },
-  mirror: { name: 'Mirror Beetle', hp: 55, r: 0.68, h: 1.1, model: mirrorModel, heavy: 0.4, iceR: 0.85, die: { n: 16, cols: ['#2c3038', '#e4ecf4', '#fff2b0'], size: 0.1, wisp: '#fff6d0' } },
+  hog: { name: 'Kindlehog', size: 'medium', hp: 50, r: 0.6, h: 1.1, model: hogModel, heavy: 0.6, keep: true, iceR: 0.85, die: { n: 16, cols: ['#5a3a2a', '#2a1a14', '#ff8a3a'], size: 0.1, wisp: '#ffcf9a' } },
+  mirror: { name: 'Mirror Beetle', size: 'medium', hp: 55, r: 0.68, h: 1.1, model: mirrorModel, heavy: 0.4, iceR: 0.85, die: { n: 16, cols: ['#2c3038', '#e4ecf4', '#fff2b0'], size: 0.1, wisp: '#fff6d0' } },
   mud: { name: 'Mudling', hp: 36, r: 0.55, h: 1.2, model: mudModel, keep: true, iceR: 0.8, die: { n: 14, cols: ['#4a3a2a', '#2a2018', '#d8ff7a'], size: 0.1, wisp: '#e8ffb0' } },
 };
 export const ENEMY_TYPES = Object.keys(TYPES);
@@ -192,13 +193,30 @@ export function createEnemies(G) {
     const e = { es: newStatus(), type, T, M, x, z, y: world.heightAt(x, z), yaw: Math.random() * 6.28, hp: T.hp, max: T.hp, r: T.r, h: T.h, fly: T.fly || 0, ty: 0,
       st: 'idle', t: 0, vx: 0, vz: 0, flash: 0, home: [x, z], tele: null, dir: 0, dead: false, deathT: 0, cd: 1 + Math.random(), bob: Math.random() * 6.28, hitT: 0 };
     e.hp = e.max = Math.round(e.max * hpK());   // Dev panel: enemy HP ×
+    e.bal = createBalance(T.size || 'small');
     if (type === 'mud') initMud(e, o);
     M.g.position.set(x, e.y, z); scene.add(M.g); list.push(e);
     particles.puff(x, e.y, z, 10, '#6a6470'); return e;
   }
+  const balBg = new THREE.SpriteMaterial({ color: '#120c08', transparent: true, opacity: 0.7, depthTest: false }), balFg = new THREE.SpriteMaterial({ color: '#e8c35a', transparent: true, depthTest: false });
+  const _r = new THREE.Vector3();
+  function balBar(e) {
+    if (!e.bb) { const bg = new THREE.Sprite(balBg), fg = new THREE.Sprite(balFg.clone()); bg.center.set(0, 0.5); fg.center.set(0, 0.5); bg.renderOrder = fg.renderOrder = 13; fg.renderOrder = 14; scene.add(bg, fg); e.bb = { bg, fg }; }
+    return e.bb;
+  }
+  function drawBal(e) {
+    const b = e.bal, show = !e.dead && (b.v > 0.5 || b.broken > 0);
+    if (!show) { if (e.bb) e.bb.bg.visible = e.bb.fg.visible = false; return; }
+    const { bg, fg } = balBar(e), W = 0.9, H = 0.07, f = b.broken > 0 ? 1 : b.v / b.max;
+    _r.setFromMatrixColumn(G.camera.matrixWorld, 0);
+    const x = e.x - _r.x * W / 2, y = e.y + e.ty + (e.ly || 0) + e.h + 0.3, z = e.z - _r.z * W / 2;
+    bg.position.set(x, y, z); fg.position.set(x, y, z); bg.scale.set(W, H, 1); fg.scale.set(Math.max(0.001, W * f), H, 1);
+    fg.material.color.set(b.broken > 0 ? (Math.floor(now() / 90) % 2 ? '#ffffff' : '#ffd36b') : f > 0.75 ? '#ffb04a' : '#e8c35a');
+    bg.visible = fg.visible = true;
+  }
   function healAll() { for (const e of list) if (!e.dead) { e.max = Math.round(e.T.hp * hpK()); e.hp = e.max; } }
   function clear() {
-    for (const e of list) { scene.remove(e.M.g); if (e.tele) e.tele.kill = true; dropPool(e); } list.length = 0;
+    for (const e of list) { scene.remove(e.M.g); if (e.bb) scene.remove(e.bb.bg, e.bb.fg); if (e.tele) e.tele.kill = true; dropPool(e); } list.length = 0;
     for (const o of orbs) scene.remove(o.m); orbs.length = 0;
     for (const h of hazards) scene.remove(h.m); hazards.length = 0;
     for (const l of lobs) { scene.remove(l.m); if (l.tele) l.tele.kill = true; } lobs.length = 0;
@@ -285,6 +303,15 @@ export function createEnemies(G) {
       return 1;
     },
   };
+  // wind-ups a flinch interrupts (the attack itself, once started, is committed)
+  const WIND = new Set(['windup', 'spinw', 'curl', 'cast', 'throw', 'swell', 'rise']);
+  const winding = e => WIND.has(e.st) || (e.st === 'charge' && (e.type === 'mite' || e.type === 'mirror'));
+  // Broken (balance full): down for BREAK_T, open to a Riposte (the next melee blow, ×3)
+  function breakFoe(e) {
+    killTele(e); e.st = 'broken'; e.t = BREAK_T; e.vx = e.vz = 0; e.lvy = 0;
+    G.num(e.x, e.y + e.ty + e.h + 0.6, e.z, 'BROKEN', true, '#ffd36b'); G.hitstop(0.08); G.shake(0.3); G.slowmo && G.slowmo(0.3, 0.4); sfx('clink');
+    particles.burst(e.x, e.y + e.ty + e.h * 0.6, e.z, 18, ['#ffd36b', '#fff4d0', '#c8a040'], { s1: 6, up: 2, size: 0.08, l1: 0.6 });
+  }
   const COMMIT = new Set(['lunge', 'windup', 'charge', 'dive', 'roll', 'curl', 'swell', 'blink', 'spin', 'flip', 'rear', 'crash', 'iceball', 'bowl', 'under', 'rise', 'sink', 'trapped', 'spit', 'beam']);
   function hit(e, dmg, dx, dz, knock, meta) {
     if (e.dead) return;
@@ -297,10 +324,21 @@ export function createEnemies(G) {
     if (isArrow(meta) && !meta.noEss && G.skills) G.skills.gainEss(4);   // landed arrows feed Essence (not the volleys of bow skills)
     if (meta && meta.sunder && k < 1) k = 1;   // Sunder goes through guards and shells
     if (e.sunderT > now()) k *= 1.25;   // sundered: armour broken, every hit bites deeper
-    dmg = Math.round(dmg * k); if (k < 0.6) knock *= 0.3; if (e.T.heavy) knock *= e.T.heavy;
+    // criticals: a Riposte on a Broken foe, a Backstab on one that isn't attacking (once per 2 s)
+    const m0 = meta || {}, bal = e.bal, wasBroken = bal.broken > 0, behind = facing(e, dx, dz) > 0.5; let crit = null;
+    if (m0.melee && wasBroken) { k *= m0.crit ? CRIT.riposte / CRIT.afterDodge : CRIT.riposte; crit = 'RIPOSTE'; bal.broken = 0; bal.v = 0; e.st = 'stagger'; e.t = 0.7; }
+    else if (m0.melee && !m0.crit && !m0.skill && behind && !e.fly && !COMMIT.has(e.st) && (e.bsT || 0) < now()) { k *= CRIT.backstab; crit = 'BACKSTAB'; e.bsT = now() + 2000; }
+    // balance: armour soaks damage, never balance — a guarded foe can always be broken
+    const hb = hitBalance(m0), w = crit ? 3 : hb.w, size = e.T.size || 'small';
+    const broke = !wasBroken && addBalance(bal, hb.amt, { frost: e.es.chill > 0 || e.es.frozen > 0, behind: facing(e, dx, dz) > 0.35 }) === 'break';
+    const flinch = flinches(size, w);
+    dmg = Math.round(dmg * k); if (k < 0.6) knock *= 0.3; if (e.T.heavy) knock *= e.T.heavy; if (!flinch) knock *= 0.35;
     e.hp -= dmg; e.flash = 1; e.pop = 1; const l = Math.hypot(dx, dz) || 1; e.vx = dx / l * knock; e.vz = dz / l * knock;
-    if (e.st === 'windup' && knock >= 6 && e.tele) { killTele(e); e.st = 'stagger'; e.t = 0.5; }   // heavy hits interrupt wind-ups
-    else if (!COMMIT.has(e.st) && knock > 0.5) { e.st = 'stagger'; e.t = 0.22 + knock * 0.02; }
+    if (crit) { G.num(e.x, e.y + e.ty + e.h + 0.9, e.z, crit, true, '#fff0c0'); G.hitstop(crit === 'RIPOSTE' ? 0.16 : 0.1); G.shake(0.4); if (crit === 'RIPOSTE' && G.slowmo) G.slowmo(0.35, 0.3); sfx('perfect'); particles.burst(e.x, e.y + e.ty + e.h * 0.6, e.z, 16, ['#ffffff', '#fff0c0', '#ffd36b'], { s1: 7, size: 0.08, l1: 0.4 }); }
+    if (broke) breakFoe(e);
+    else if (bal.broken > 0) { /* stays down */ }
+    else if (flinch && winding(e)) { killTele(e); e.st = 'stagger'; e.t = 0.5; }   // a flinch interrupts a wind-up
+    else if (flinch && !COMMIT.has(e.st) && knock > 0.5) { e.st = 'stagger'; e.t = 0.22 + knock * 0.02; }
     if (meta && meta.launch && !e.fly && e.type !== 'mud' && e.hp > dmg) { const v = meta.launch * (e.T.heavy || 1); if (v > (e.lvy || 0)) { e.lvy = v; killTele(e); e.st = 'stagger'; e.t = Math.max(e.t, 0.4 + v * 0.06); } }   // skills throw foes up
     G.num(e.x, e.y + e.ty + 1.8, e.z, dmg, knock >= 6 || k > 1.3, k < 0.6 ? '#bdb3c8' : k > 1.3 ? '#ffd36b' : '#fff4e0');
     particles.burst(e.x, e.y + e.ty + 0.8, e.z, 10, ['#ffffff', '#ffd9b0'], { s1: 5, size: 0.08 });
@@ -629,7 +667,8 @@ export function createEnemies(G) {
     curP = P;
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i], M = e.M;
-      if (e.dead) { e.deathT -= dt; const k = Math.max(0, e.deathT / 0.45); M.g.scale.set(1 + (1 - k) * 0.3, Math.max(0.001, k), 1 + (1 - k) * 0.3); if (e.deathT <= 0) { scene.remove(M.g); list.splice(i, 1); } continue; }
+      drawBal(e);
+      if (e.dead) { e.deathT -= dt; const k = Math.max(0, e.deathT / 0.45); M.g.scale.set(1 + (1 - k) * 0.3, Math.max(0.001, k), 1 + (1 - k) * 0.3); if (e.deathT <= 0) { scene.remove(M.g); if (e.bb) scene.remove(e.bb.bg, e.bb.fg); list.splice(i, 1); } continue; }
       const dx = P.x - e.x, dz = P.z - e.z, dist = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), aggro = !passive && P.hp > 0 && !P.ghost && dist < 16;
       e.t -= dt; e.cd -= dt; e.flash = Math.max(0, e.flash - dt * 6);
       e.vx = damp(e.vx, 0, 6, dt); e.vz = damp(e.vz, 0, 6, dt);
@@ -637,7 +676,17 @@ export function createEnemies(G) {
       if (!act && !e.T.keep) { killTele(e); if (e.st === 'windup' || e.st === 'lunge' || e.st === 'charge' || e.st === 'dive' || e.st === 'swell' || e.st === 'spin' || e.st === 'spinw' || e.st === 'beam' || e.st === 'throw' || e.st === 'cast') { e.st = 'stagger'; e.t = 0.3; } }
       const c = { dt, P, dist, toP, aggro, act, mvx: 0, mvz: 0, moved: false };
       e.yFix = null;
-      AI[e.type](e, c);
+      tickBalance(e.bal, dt, e.es.poison > 0);   // poisoned (Spore): balance comes back slowly
+      if (e.bal.broken > 0) {   // Broken: slumped, reeling, open to a Riposte
+        e.st = 'broken'; e.t = e.bal.broken; killTele(e);
+        const wob = Math.sin(now() * 0.012) * 0.12; M.body.rotation.x = damp(M.body.rotation.x, 0.5, 8, dt); M.body.rotation.z = wob;
+        if (e.fly) e.yFix = world.heightAt(e.x, e.z) - e.fly + 0.9;   // flyers drop to the ground
+        if (Math.random() < dt * 9) { const a = now() * 0.007 + Math.random() * 0.5; particles.add.spawn({ x: e.x + Math.sin(a) * e.r, y: e.y + e.ty + e.h + 0.2, z: e.z + Math.cos(a) * e.r, life: 0.45, size: 0.1, col: new THREE.Color('#ffd36b') }); }
+        e.wasBroken = true;
+      } else {
+        if (e.wasBroken) { e.wasBroken = false; e.st = 'stagger'; e.t = 0.3; M.body.rotation.z = 0; }
+        AI[e.type](e, c);
+      }
       if (e.dead) continue;
       if (!c.moved) { const k = act ? mm : 0; move(e, e.x + (e.vx + c.mvx * k) * dt, e.z + (e.vz + c.mvz * k) * dt); }
       e.y = damp(e.y, e.yFix ?? world.heightAt(e.x, e.z), 20, dt);

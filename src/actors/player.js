@@ -241,7 +241,7 @@ export function createPlayer(G) {
     particles.puff(P.x, gy, P.z, 22, '#8a8478', { s: 3.4 });
     particles.burst(P.x, gy + 0.1, P.z, 22, ['#5e5040', '#7a6a52', '#9a8a6a'], { up: 5, upR: 4, s1: 4, g: 22, size: 0.1, l1: 0.6 });   // ground chunks
     particles.burst(P.x, gy + 0.3, P.z, 14, ['#ffd27a', '#fff4e0'], { up: 3, s1: 7, size: 0.07, l1: 0.3 });
-    for (const t of targets()) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d - t.r < R) t.hit(dmg, dx || 1, dz, 10, { melee: true, heavy: true }); }
+    for (const t of targets()) { const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz); if (d - t.r < R) t.hit(dmg, dx || 1, dz, 10, { melee: true, heavy: true, swing: 'plunge' }); }
     if (G.elemental) G.elemental.groundBlast(P.x, P.z, 3.2);
   }
   // Plunge, built like the classic down-thrusts: a brief stall at the apex (anticipation: sword overhead,
