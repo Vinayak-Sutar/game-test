@@ -548,6 +548,7 @@ export function createSkills(G, { P, targets }) {
     const id = refId(slot); if (!id || !ABILITIES[id]) return false;
     const A = ABILITIES[id], spell = A.type === 'spell';
     if (cd[id] > 0) { G.skillDenied && G.skillDenied(slot, 'cd'); return false; }
+    { const g = G.gearFor ? G.gearFor(A) : true; if (g !== true) { G.skillDenied && G.skillDenied(slot, g); return false; } }   // bow skills need a bow, sword skills a sword (pulled out of the other slot if there)
     if (K && !(spell && K.t >= K.cancel)) return false;   // a spell can cut the recovery of whatever ran before it (weave spells into skills)
     if (P.hp <= 0 || P.dashT > 0 || P.plunge || P.zip || P.ghost) return false;
     if (spell && !ess.can(A.cost)) { G.skillDenied && G.skillDenied(slot, 'ess'); return false; }

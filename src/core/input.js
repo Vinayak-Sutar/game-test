@@ -75,6 +75,7 @@ export function createInput(app) {
   $('#lockB').addEventListener('pointerdown', e => { e.preventDefault(); I.lockPress = true; });
   { const b = $('#guardB'), on = new Set(); b.addEventListener('pointerdown', e => { e.preventDefault(); on.add(e.pointerId); I.guardHeld = true; I.guardTap = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) {} });
     const up = e => { on.delete(e.pointerId); I.guardHeld = on.size > 0; if (!I.guardHeld) b.classList.remove('on'); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); }
+  for (const [id, k] of [['#swapLB', 'swapLPress'], ['#swapRB', 'swapRPress']]) { const b = $(id); if (b) b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); I[k] = true; }); }
   app.querySelector('#flaskB').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); I.flaskPress = true; });
   // Strike: every touch counts as a press (atkTap), even one that starts and ends inside a single frame or lands while
   // another finger is still on the button (fast drumming); held while any finger is down
@@ -91,7 +92,7 @@ export function createInput(app) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     I.gp = null; for (const p of pads) if (p && p.connected) { I.gp = p; break; }
   };
-  I.endFrame = () => { I.look.dx = I.look.dy = 0; I.aimPress = false; I.lockPress = false; I.mouse.ldx = I.mouse.ldy = 0; I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.atkTap = false; I.pressed.clear(); I.cpressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; I.guardTap = false; I.flaskPress = false; };
+  I.endFrame = () => { I.look.dx = I.look.dy = 0; I.aimPress = false; I.lockPress = false; I.mouse.ldx = I.mouse.ldy = 0; I.mouse.mClick = false; I.mouse.mdx = I.mouse.mdy = 0; I.sheathePress = false; I.mouse.rTap = I.mouse.lTap = false; I.atkTap = false; I.pressed.clear(); I.cpressed.clear(); I.wheel = 0; I.pinch = 0; I.aimRelease = false; I.aimTap = false; I.dashPress = false; I.jumpPress = false; I.guardTap = false; I.flaskPress = false; I.swapLPress = I.swapRPress = false; };
   I.down = k => !!I.keys[k];
   I.codeDown = c => !!I.codes[c];
   I.codeHit = c => I.cpressed.has(c);

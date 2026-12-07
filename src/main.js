@@ -31,6 +31,7 @@ import { createSkillBar } from './ui/skillbar.js';
 import { createWheel } from './ui/wheel.js';
 import { createGrimoire } from './ui/grimoire.js';
 import { createKeymap } from './ui/keymap.js';
+import { ITEMS as GEAR_ITEMS } from './logic/gear.js';
 import { createEnemies, ENEMY_TYPES } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { createElemental } from './actors/elemental.js';
@@ -426,7 +427,7 @@ skillbar = createSkillBar({ hud: $('#hud'), touch: $('#touch'), input, skills: G
 const grimoire = createGrimoire($('#hud'), { input, keys: K, skills: G.skills, onOpen: on => { G.skillPanelOpen = on; $('#skillsB').classList.toggle('on', on); }, onChange: () => skillbar.refresh(),
   settings: { get skillNoCd() { return !!S.skillNoCd; }, set skillNoCd(v) { S.skillNoCd = v; }, save: () => ST.save() } });
 const wheel = createWheel($('#hud'), { flick: wflick, skills: G.skills });
-G.skillDenied = (i, why) => { skillbar.deny(i); sfx('thunk'); if (why === 'ess') G.num(P.x, P.y + 2.3, P.z, 'No essence', false, '#7fb4ff'); };
+G.skillDenied = (i, why) => { skillbar.deny(i); sfx('thunk'); if (why === 'ess') G.num(P.x, P.y + 2.3, P.z, 'No essence', false, '#7fb4ff'); if (why === 'bow' || why === 'sword') G.num(P.x, P.y + 2.3, P.z, 'needs a ' + why, false, '#e8c88a'); };
 G.skillCast = i => { skillbar.fired(i); if (i >= 8) lastWheel = i - 8; };
 addEventListener('resize', () => resize()); addEventListener('orientationchange', () => setTimeout(resize, 200));
 
@@ -581,6 +582,7 @@ function calmIntent(o) { for (const k in o) { if (k === 'aim' || k === 'elem') o
 function screenYaw(v) { const yaw = camYawNow, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx; return Math.atan2(rx * v.x - fx * v.y, rz * v.x - fz * v.y); }
 function readIntent() {
   if (G.aim) G.aim.tick();
+  const leftBow = !G.leftFam || G.leftFam() === 'bow';   // the left-hand button is the bow only while a bow is in that hand
   const yaw = camYawNow, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
   let mx = 0, my = 0;
   if (K.down('moveF')) my += 1; if (K.down('moveB')) my -= 1;
@@ -596,9 +598,13 @@ function readIntent() {
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   const gElev = 0;   // (the D-pad no longer tilts the bow: up holds the tool ring)
   if (input.touch || !gp) readIntent.padAim = false;
-  const out = { sheathe: K.hit('sheathe') || !!input.sheathePress || (gpHit(13) && !P.drawing), sprint: K.down('dash') || !!input.dashHeld || !!(gp && !padSkill && !padSpell && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: K.hit('dash') || input.dashPress || gDash, jump: K.hit('jump') || input.jumpPress || gJump, elem: null, walk: K.down('walk') };
+  // D-pad down: tap = flask, hold = sheathe / draw
+  let padFlask = false, padSheathe = false;
+  if (gpDown(13)) { readIntent.dDown = readIntent.dDown || performance.now(); if (!readIntent.dHeld && performance.now() - readIntent.dDown > 350) { readIntent.dHeld = true; padSheathe = !P.drawing; } }
+  else { if (readIntent.dDown && !readIntent.dHeld) padFlask = true; readIntent.dDown = 0; readIntent.dHeld = false; }
+  const out = { sheathe: K.hit('sheathe') || !!input.sheathePress || padSheathe, sprint: K.down('dash') || !!input.dashHeld || !!(gp && !padSkill && !padSpell && gp.buttons[1] && gp.buttons[1].pressed), elevDelta: gElev, mx: rx * mx + fx * my, mz: rz * mx + fz * my, aim: null, drawHeld: false, fire: false, dash: K.hit('dash') || input.dashPress || gDash, jump: K.hit('jump') || input.jumpPress || gJump, elem: null, walk: K.down('walk') };
   // melee: LMB / J / touch Strike / gamepad X. Press edge triggers, holding charges the heavy swing (a touch tap always counts, even inside one frame)
-  const bowLmb = !input.touch && S.bowPC === 'aim' && (input.mouse.r || (P.drawing && !input.mouse.l && input.mouse.lTap));
+  const bowLmb = !input.touch && leftBow && S.bowPC === 'aim' && (input.mouse.r || (P.drawing && !input.mouse.l && input.mouse.lTap));
   const atkNow = (!input.touch && !bowLmb && (input.mouse.l || input.mouse.lTap)) || K.down('strike') || input.atkHeld || gAtk;
   out.attackPress = (atkNow && !readIntent.prevAtk) || !!input.atkTap; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   if (!input.touch && K.hit('element')) out.elem = (P.elem + 1) % 4;   // V: next element (the HUD's element buttons can be clicked too)
@@ -606,7 +612,9 @@ function readIntent() {
   const rbBow = !!(gp && gpDown(5) && (gDraw || P.drawing));
   const guardNow = (!input.touch && K.down('guard')) || !!input.guardHeld || !!(gp && gpDown(5) && !rbBow && !padSkill && !padSpell);
   out.guard = guardNow; out.guardPress = (guardNow && !readIntent.prevGuard) || !!input.guardTap; readIntent.prevGuard = guardNow;
-  out.flask = K.hit('flask') || !!input.flaskPress || gpHit(14);
+  out.flask = K.hit('flask') || !!input.flaskPress || padFlask;
+  // hands: swap a hand to its other slot (Y / B · D-pad right / left · the touch ⇄ chips)
+  out.swapR = K.hit('swapR') || gpHit(15) || !!input.swapRPress; out.swapL = K.hit('swapL') || gpHit(14) || !!input.swapLPress;
   if (!input.touch && K.hit('page')) { kbPage ^= 1; sfx('chime', 0.25); }
   ['slot1', 'slot2', 'slot3', 'slot4'].forEach((a, i) => { if (K.hit(a)) { out.skill = i + kbPage * 4; out.skillSrc = 'kb'; skHold = { act: a }; } });
   ['spell1', 'spell2', 'spell3', 'spell4'].forEach((a, i) => { if (K.hit(a)) { out.skill = 4 + i; out.skillSrc = 'kb'; skHold = { act: a }; } });
@@ -633,7 +641,7 @@ function readIntent() {
   // is the button that started the running cast still held? (charged and channelled spells)
   out.skillHeld = !!(skHold && (skHold.act ? K.down(skHold.act) : skHold.btn != null ? gpDown(skHold.btn) : false));
   if (pendingElem != null) { out.elem = pendingElem; pendingElem = null; }
-  if (gp && gpHit(15)) out.elem = (P.elem + 1) % 4;   // D-pad right cycles the element (left is the flask)
+  if (gp && gpHit(10)) out.elem = (P.elem + 1) % 4;   // L3 cycles the element (the D-pad left / right swap the hands)
   // tools: PC hold Tab + flick (tap Tab = previous), E = use · gamepad hold D-pad up + right stick (tap = previous), Y = use
   if (!input.touch) {
     if (K.hit('toolPick') && !flick.active) { flick.start(); toolSrc = 'kb'; toolO = [input.mouse.x, input.mouse.y]; }
@@ -741,6 +749,14 @@ function readIntent() {
     else if (!held) { G.tools.release(); useSrc = null; }
   } else if (!G.tools.armed) useSrc = null;
   if (G.tools.armed) { out.drawHeld = false; out.fire = false; }   // aiming a tool: the bow waits
+  // the left-hand button, whatever the hand holds: right click · RT · the touch left-hand button. A bow uses the bow
+  // fields above; a shield, sword or seal reads leftHeld / leftPress (and the bow fields are cleared)
+  { const lNow = !G.tools.armed && ((!input.touch && input.mouse.r) || gDraw || (input.touch && input.aimStick.on));
+    const edge = lNow && !readIntent.prevLeft; let lp = edge;
+    if (input.touch) { if (input.aimTap && !readIntent.lSaw) lp = true; readIntent.lSaw = lNow ? (readIntent.lSaw || edge) : false; }   // a tap inside one frame still counts, once
+    else if (input.mouse.rTap && !input.mouse.r && !readIntent.prevLeft) lp = true;
+    out.leftHeld = lNow; out.leftPress = lp && !G.tools.armed; readIntent.prevLeft = lNow;
+    if (!leftBow) { out.drawHeld = false; out.fire = false; out.loose = false; out.aimHold = false; out.aimMode = false; out.elev = null; } }
   return out;
 }
 
@@ -789,6 +805,13 @@ function frame(now) {
   updAmbient(rdt); particles.update(dt || rdt * 0.05); updLights(rdt, T); updCamera(rdt); updNums(rdt);
   if (!$('#map').hidden) map.draw(P.x, P.z, P.yaw);
   wflick.update(rdt); wheel.render({ center: wheelSrc === 'kb' && !input.pointerLocked() ? wheelO : wheelSrc === 'touch' ? wheelO : [W / 2, H / 2], W, H, last: lastWheel });
+  { const Hn = G.handsNow && G.handsNow(), hs = G.hands && G.hands();   // the hands plate (PC) and the touch left-hand button label
+    if (Hn && hs) { const key = JSON.stringify(hs) + K.name('swapL') + K.name('swapR');
+      if (key !== updHud.handsKey) { const flash = updHud.handsKey != null; updHud.handsKey = key; const nm = id => GEAR_ITEMS[id].name, rows = $('#handsP').querySelectorAll('.hr');
+        [['l', 'swapL', 'Right click'], ['r', 'swapR', 'Left click']].forEach(([s, k, btn], i) => { const r = rows[i], a = hs[s][hs[s + 'i']], o = hs[s][1 - hs[s + 'i']];
+          r.querySelector('kbd').textContent = btn; r.querySelector('b').textContent = nm(a); r.querySelector('s').textContent = o !== 'none' ? K.name(k) + ' ⇄ ' + nm(o) : ''; });
+        const lab = { bow: 'Bow', shield: 'Block', sword: 'Slash', seal: 'Cast', none: '—' }[Hn.fL]; $('#aim i').dataset.l = lab;
+        if (flash) { $('#handsP').classList.add('flash'); setTimeout(() => $('#handsP').classList.remove('flash'), 350); } } } }
   skillbar.update({ page: padSpell ? 1 : padSkill ? 0 : input.touch ? 0 : kbPage, armed: padSkill || padSpell, keys: SLOT_KEYS, pageKey: K.name('page') });
   { const sa = state === 'play' ? skillbar.aiming() : null; G.vfx.aim(sa ? { x: P.x, z: P.z, yaw: screenYaw(sa.vec), shape: ABILITIES[G.skills.refId(sa.slot)].shape, col: ELEM[P.elem].col } : null); }
   if (flT > 0) { flT = Math.max(0, flT - rdt); fxFlash.style.opacity = (flA * (flT / flD) ** 1.5).toFixed(3); if (flT <= 0) flA = 0; }

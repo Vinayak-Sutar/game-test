@@ -1,7 +1,7 @@
 // Keyboard bindings: every keyboard action, its default key, and the player's own choices (Menu → Keys, saved per
 // device). Keys are physical positions (KeyboardEvent.code), so a layout like AZERTY keeps the same hand shape and
-// Shift never turns 1 into "!". The mouse (left = strike, right = bow, middle = lock on, wheel = zoom), the arrows
-// (move), Esc and the dev key are fixed.
+// Shift never turns 1 into "!". The mouse (left = right-hand item, right = left-hand item: bow, shield, sword or seal,
+// middle = lock on, wheel = zoom), the arrows (move), Esc and the dev key are fixed.
 //
 // PC defaults: R F C X cast the four slots of the current page; tap Z to flip that page between weapon skills and
 // spells (like the Sk / Sp button on touch); 1 2 3 4 always cast the four spells; V = next element.
@@ -14,8 +14,9 @@ export const ACTIONS = [
   ['page', 'Flip slots: skills ⇄ spells', 'KeyZ', 'Skills & spells'],
   ['spell1', 'Spell 1', 'Digit1', 'Skills & spells'], ['spell2', 'Spell 2', 'Digit2', 'Skills & spells'], ['spell3', 'Spell 3', 'Digit3', 'Skills & spells'], ['spell4', 'Spell 4', 'Digit4', 'Skills & spells'],
   ['wheel', 'Ability wheel (hold + flick)', 'KeyG', 'Skills & spells'],
+  ['swapR', 'Swap right hand', 'KeyY', 'Hands'], ['swapL', 'Swap left hand', 'KeyB', 'Hands'],
   ['toolPick', 'Pick a tool (hold + flick)', 'Tab', 'Tools'], ['toolUse', 'Use the tool', 'KeyE', 'Tools'],
-  ['view', 'Switch view', 'KeyN', 'Menus'], ['map', 'Map', 'KeyM', 'Menus'], ['armoury', 'Character', 'KeyI', 'Menus'], ['grimoire', 'Skills & spells (Grimoire)', 'KeyK', 'Menus'], ['spawn', 'Spawn menu', 'KeyB', 'Menus'],
+  ['view', 'Switch view', 'KeyN', 'Menus'], ['map', 'Map', 'KeyM', 'Menus'], ['armoury', 'Character', 'KeyI', 'Menus'], ['grimoire', 'Skills & spells (Grimoire)', 'KeyK', 'Menus'], ['spawn', 'Spawn menu', 'KeyP', 'Menus'],
 ].map(([id, label, def, group]) => ({ id, label, def, group }));
 const DEF = Object.fromEntries(ACTIONS.map(a => [a.id, a.def]));
 const STORE = 'pk.keys.v1';

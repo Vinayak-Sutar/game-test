@@ -6,6 +6,7 @@ import { sfx } from '../core/audio.js';
 import { createArchery, tppSpeed, pitchFor, arrowStep, BOW } from './archery.js';
 import { STAM, createStamina, canAct, spend, refund, tickStamina, createGuard, guardPress, guardRelease, tickGuard, deflectWindow, resolveHit, CRIT, FLASK, BAL } from '../logic/combat.js';
 import { PS } from './skills.js';
+import * as GEAR from '../logic/gear.js';
 
 const AIR_HOLD = 0.18;   // in the air: a tap slashes, holding this long turns it into the plunge
 const FOCUS_T = 0.22, FOCUS_LINGER = 0.55, QUICK_CD = 0.22;   // aim focus: camera effects only for a draw held this long (lingers after a held shot) · quick-shot cadence
@@ -293,6 +294,39 @@ export function createPlayer(G) {
   // Every blow resolves through logic/combat.js: what the attack is (strike / sweep / thrust / slam / peril) against what
   // the Knight is doing (dashing, airborne, guarding, and how freshly the guard went up). Returns true when the blow is
   // spent (it hit, was guarded or deflected), so the attacker doesn't land it again; false when it was dodged or jumped.
+  // ---- hands (logic/gear.js): what each hand holds right now, and its guard ----
+  let HANDS = GEAR.validate(GEAR.DEFAULT_HANDS); const H = { init: false };
+  function syncHands(h) {
+    HANDS = GEAR.validate(h); const a = GEAR.active(HANDS);
+    Object.assign(H, { R: a.R, L: a.L, fR: GEAR.famOf(a.R), fL: GEAR.famOf(a.L), guard: GEAR.guardOf(a.R, a.L) });
+    H.G = GEAR.GUARDS[H.guard]; H.sw = GEAR.swordStats(a.R); H.swL = GEAR.swordStats(a.L);
+    if (H.fL !== 'bow' && P.drawing) { P.drawing = false; P.draw = 0; P.autoRel = false; }
+  }
+  syncHands(GEAR.DEFAULT_HANDS);
+  G.onHands = h => syncHands(h);
+  G.leftFam = () => H.fL; G.handsNow = () => H;
+  const setHands = h => (G.setHands ? G.setHands(h) : syncHands(h));
+  // swap one hand to its other slot: a quick draw from where the item rides (not mid-swing, mid-draw or mid-skill)
+  function swapHand(side) {
+    if ((P.atk && P.atk.ph < 2 && !P.atk.charging) || P.plunge || P.skill || P.drinkT > 0) return;
+    const h = JSON.parse(JSON.stringify(HANDS));
+    if (!GEAR.swap(h, side)) { sfx('thunk'); G.num(P.x, P.y + 2.4, P.z, (side === 'r' ? 'right' : 'left') + ' hand: nothing to swap to', false, '#bfb3a0'); return; }
+    P.atk = null; P.guarding = false; P.drawing = false; P.draw = 0; P.swapT = 0.3;
+    setHands(h); const id = GEAR.active(h)[side === 'r' ? 'R' : 'L'];
+    if (knight.sheathed) knight.setSheathed(false, false);
+    sfx('draw'); G.num(P.x, P.y + 2.4, P.z, GEAR.ITEMS[id].name, false, '#e8dcc0'); knight.swapAnim && knight.swapAnim(side);
+  }
+  // skills need the gear: bow skills a bow in the left hand, sword skills a sword in the right (taken from the other
+  // slot of that hand if it is there) → true, or the missing family ('bow' / 'sword')
+  G.gearFor = A => {
+    if (A.type === 'spell') return true;
+    const side = A.bow ? 'l' : 'r', fam = A.bow ? 'bow' : 'sword';
+    if ((side === 'l' ? H.fL : H.fR) === fam) return true;
+    const h = JSON.parse(JSON.stringify(HANDS));
+    if (GEAR.bringOut(h, side, fam)) { setHands(h); sfx('draw'); return true; }
+    return fam;
+  };
+
   // kind: an attack { kind, dmg, el, src } or the old strings ('ground' = low, can be jumped).
   const tipW = new THREE.Vector3();
   G.hurtPlayer = (dmg, fx, fz, kind) => {
@@ -311,9 +345,9 @@ export function createPlayer(G) {
         return true;
       }
     }
-    const toA = Math.atan2(fx - P.x, fz - P.z), front = Math.abs(angDiff(toA, P.yaw)) < 1.75;
+    const toA = Math.atan2(fx - P.x, fz - P.z), front = Math.abs(angDiff(toA, P.yaw)) < H.G.arc;   // a tower shield covers more of you
     const dashToward = dashing && P.dashDir && (P.dashDir[0] * Math.sin(toA) + P.dashDir[1] * Math.cos(toA)) > 0.5;
-    const r = resolveHit(atk, { dashing, dashAge: P.dashAge, dashToward, airH: P.h, guarding: P.guarding, guardAge: P.guardS.age, win: deflectWindow(P.guardS), stamina: P.stam.v, front });
+    const r = resolveHit(atk, { dashing, dashAge: P.dashAge, dashToward, airH: P.h, guarding: P.guarding, guardAge: P.guardS.age, win: deflectWindow(P.guardS, H.G.win), guard: H.G, stamina: P.stam.v, front });
     const awayX = P.x - fx, awayZ = P.z - fz, al = Math.hypot(awayX, awayZ) || 1;
     G.lastDefence = r.out;
     switch (r.out) {
@@ -337,7 +371,7 @@ export function createPlayer(G) {
         return true;
       }
       case 'guard':
-        spend(P.stam, r.stam); P.inv = 0.15; P.vx += awayX / al * 4; P.vz += awayZ / al * 4; sfx('clink'); G.shake(0.12);
+        spend(P.stam, r.stam); P.inv = 0.15; P.vx += awayX / al * (r.stagger ? 7 : 4); P.vz += awayZ / al * (r.stagger ? 7 : 4); sfx('clink'); G.shake(r.stagger ? 0.25 : 0.12); if (r.stagger) P.stunT = 0.3;
         if (knight.bladeTip) { knight.bladeTip.getWorldPosition(tipW); particles.burst(tipW.x, tipW.y, tipW.z, 6, ['#ffe9a8', '#ffffff'], { s1: 3, size: 0.05, l1: 0.2 }); }
         if (r.dmg > 0) { P.hp = Math.max(0, P.hp - r.dmg); knight.flash(); if (P.hp <= 0) { G.onDeath && G.onDeath(); } }
         return true;
@@ -376,7 +410,15 @@ export function createPlayer(G) {
     if (P.hp <= 0) { knight.update({ dt, move: 0, speed: 0, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, dashT: 0, elemCol: ELEM[P.elem].col, wind: G.wind, canFire: false, roll: 0 }); archery.update(dt); return; }
     if (inp.elem != null && inp.elem !== P.elem) { P.elem = inp.elem; sfx('ui'); G.num(P.x, P.y + 2.6, P.z, ELEM[P.elem].name, false, ELEM[P.elem].col); }
     P.dashAge += dt; P.critT = Math.max(0, P.critT - dt); P.catchT = Math.max(0, P.catchT - dt); P.stamDeny = Math.max(0, P.stamDeny - dt); P.vaultT = Math.max(0, (P.vaultT || 0) - dt); P.deflectT = Math.max(0, (P.deflectT || 0) - dt);
+    if (!H.init && G.hands) { H.init = true; syncHands(G.hands()); }
     tickGuard(P.guardS, dt); tickStamina(P.stam, dt, P.guarding, G.staminaK ? G.staminaK() : 1);
+    // hands: swaps, and what the left-hand button means for the item held there
+    P.swapT = Math.max(0, (P.swapT || 0) - dt);
+    if (inp.swapR) swapHand('r'); if (inp.swapL) swapHand('l');
+    if (P.swapT > 0) inp = { ...inp, attackPress: false, attackHeld: false, drawHeld: false, fire: false, leftPress: false, leftHeld: false };
+    if (H.fL !== 'bow') inp = { ...inp, drawHeld: false, fire: false, loose: false };
+    if (H.fL === 'shield') inp = { ...inp, guard: inp.guard || inp.leftHeld, guardPress: inp.guardPress || inp.leftPress };   // shield: right click blocks / parries
+    if (H.fR !== 'sword') inp = { ...inp, rightPress: inp.attackPress, attackPress: false, attackHeld: false };   // a seal in the right hand casts instead (see updSeal)
     // knocked down / guard broken: no control (from a knockdown, a dash after a moment = a get-up roll)
     if (P.knockT > 0 || P.stunT > 0) {
       const roll = P.knockT > 0 && inp.dash && P.knockT < 0.75;
@@ -492,7 +534,7 @@ export function createPlayer(G) {
     // sprint: hold Shift / B / the Dash button (a tap still dashes) while moving freely on the ground
     P.sprinting = !!inp.sprint && Math.hypot(inp.mx, inp.mz) > 0.5 && !attacking && !P.drawing && !P.plunge && P.dashT <= 0 && !P.air && !inp.walk && !P.skill && !P.guarding && canAct(P.stam);
     if (P.sprinting) spend(P.stam, STAM.sprint * dt);
-    const sp = SPEED * plg * (P.sprinting ? SPRINT_K : 1) * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1) * (P.guarding ? 0.45 : 1) * (P.drinkT > 0 ? FLASK.slow : 1) * (P.knockT > 0 || P.stunT > 0 ? 0 : 1);
+    const sp = SPEED * plg * (P.sprinting ? SPRINT_K : 1) * (P.drawing ? 0.5 : 1) * (attacking ? (P.atk && P.atk.charging ? 0.17 : 0.25) : 1) * (P.ghost ? 2.4 : 1) * (inp.walk ? 0.45 : 1) * (P.guarding ? H.G.speed : 1) * (P.drinkT > 0 ? FLASK.slow : 1) * (P.knockT > 0 || P.stunT > 0 ? 0 : 1);
     const surf = !P.air && !P.ghost && G.chemSurface ? G.chemSurface(P.x, P.z) : null;   // the material underfoot
     let tvx = inp.mx * sp * (surf ? surf.slow : 1), tvz = inp.mz * sp * (surf ? surf.slow : 1);
     if (P.skill) { const k = 1 - Math.exp(-(P.skill.damp || 25) * dt); P.vx += (P.skill.vx - P.vx) * k; P.vz += (P.skill.vz - P.vz) * k; }   // the skill drives the body
