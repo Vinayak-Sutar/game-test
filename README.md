@@ -51,7 +51,7 @@ Each hand holds its own item and has **two slots**; swapping flips that hand to 
 - **Parry** (a shield's deflect) breaks a lot of balance and leaves the foe open for 1 s. **Guard counter:** strike right after a block (0.7 s) or a parry (1 s) for a heavy swing with extra damage and balance damage (more behind a shield).
 - **Seals:** without one, spells hit at 75% and cost 125%; with a seal, 100% power at 85% cost; a seal of the spell's own school (Ember = Pyromancy, Rime = Frost, Orbit = Gravity, Thorn = Wild, Spark = Storm) hits at 125%; a seal in each hand gives the better one +10%. Keys 1–4 still cast any spell.
 - **Skills need gear:** bow skills need a bow in a left slot and sword skills need a sword; if it is the stowed item the skill swaps it out for you, otherwise it says "needs a bow / sword".
-- Known first-version gaps: shield and dual animations are first passes; the cast pose still uses the left arm when the seal is in the right hand; swapping plays a sound and updates the hands plate, with no swap animation yet.
+- **Swapping** is a quick reach: over the shoulder to the back (swords, shields, bows) or down to the belt (seals); the new item comes out mid-reach. Spells come out of the seal's hand, so a right-hand seal casts with the right arm (mirrored pose).
 
 **Next: boss dynamics** (the hooks are in: `G.onParry`, `G.lastDefence` 'block' / 'parry', the hit's `hand`, the guard profile):
 - guard-breakers so turtling behind a tower shield has an answer (grabs, slams, elemental blows);
