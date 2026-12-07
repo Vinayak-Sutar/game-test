@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { clamp, lerp, angDiff } from '../core/util.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS, migrateLook } from './armour.js';
+import { SLOTS, THEMES, DEFAULT_LOOK, applyTheme, MELEE, BOWS, SHIELDS, SEALS, migrateLook } from './armour.js';
+import { famOf, handsLook } from '../logic/gear.js';
+const HELD = { ...MELEE, ...SEALS }, ANY = { ...MELEE, ...SEALS, ...SHIELDS };
 import { bodyMats, applyBodyColours, buildHead, buildFlaps, normAppearance, BODY_TYPES, COVERS, DEFAULT_APPEARANCE } from './body.js';
 import { loadHuman, humanData, buildHuman, PARTS } from './human.js';
 import { armourTextures } from '../render/armourtex.js';
@@ -148,11 +150,22 @@ export function buildKnight() {
   const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone(); const bladeTip = grp(sword, 0, 1.18, 0), stepTmp = new THREE.Vector3();
   // sheathed: the weapon hangs at the left hip, grip up-front, blade down-back
   const sheath = grp(hips, 0.22, 0.04, 0.09); sheath.rotation.order = 'YXZ'; sheath.rotation.set(-1.74, -0.42, 0.2);   // carried flat and angled out behind the hip: the tip stays above knee height and clear of the legs (a steep scabbard reads as a pole between the feet from behind)
-  const BONES = { sheath, head, torso, hips, sword, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
+  // the left hand: a second sword or a seal in the hand (mirrors the right), a shield strapped on the forearm (its frame:
+  // face +Z, up along the forearm; turned so the face looks out past the arm)
+  const swordL = grp(arms[1].el, 0, -0.33, 0.02); swordL.rotation.x = Math.PI - 0.35; const bladeTipL = grp(swordL, 0, 1.18, 0);
+  const shieldL = grp(arms[1].el, 0.075, -0.17, 0.0); shieldL.rotation.order = 'YXZ'; shieldL.rotation.set(0, Math.PI / 2, 0);
+  // where the inactive items ride: the left sword's own sheath on the right hip, other swords across the back, a stowed
+  // shield on the back under the bow, seals at the belt
+  const sheathR = grp(hips, -0.22, 0.04, 0.09); sheathR.rotation.order = 'YXZ'; sheathR.rotation.set(-1.74, 0.42, -0.2);
+  const backSword = grp(torso, 0.05, 0.3, -0.25); backSword.rotation.set(0, 0, 2.5);
+  const backSword2 = grp(torso, -0.05, 0.3, -0.27); backSword2.rotation.set(0, 0, -2.5);
+  const shieldBack = grp(torso, 0, 0.2, -0.27); shieldBack.rotation.set(0.12, Math.PI, 0);
+  const beltR = grp(hips, -0.17, 0.02, 0.15); beltR.rotation.set(2.6, 0, 0.3); const beltL = grp(hips, 0.17, 0.02, 0.15); beltL.rotation.set(2.6, 0, -0.3);
+  const BONES = { sheath, head, torso, hips, sword, swordL, shieldL, sheathR, backSword, backSword2, shieldBack, beltR, beltL, thighR: legs[0].hip, thighL: legs[1].hip, shinR: legs[0].knee, shinL: legs[1].knee, footR: legs[0].ankle, footL: legs[1].ankle,
     armUpR: arms[0].sh, armLoR: arms[0].el, armUpL: arms[1].sh, armLoL: arms[1].el };
   // transitions: every switch between animations (combo → dash, swing → bow, run → jump, skill step → skill step …)
   // eases from the pose on screen into the new one, keeping the old motion's momentum (inertia.js)
-  const inert = createInertializer([root, body, tumble, hips, torso, head, sword, ...arms.flatMap(A => [A.sh, A.el]), ...legs.flatMap(L => [L.hip, L.knee, L.ankle])], [hips, tumble]);
+  const inert = createInertializer([root, body, tumble, hips, torso, head, sword, swordL, shieldL, ...arms.flatMap(A => [A.sh, A.el]), ...legs.flatMap(L => [L.hip, L.knee, L.ankle])], [hips, tumble]);
   const poseIds = new WeakMap(); let poseN = 0;
   const poseId = p => { if (!p) return ''; if (!poseIds.has(p)) poseIds.set(p, ++poseN); return poseIds.get(p); };
   // which animation is playing, and how soft the blend into it should be (halflife, s)
@@ -403,6 +416,7 @@ export function buildKnight() {
   const hL = new THREE.Vector3(), hR = new THREE.Vector3(), restNock = new THREE.Vector3(0, 0, -0.12), grip = new THREE.Vector3(0, 0, 0.06), tmpQ = new THREE.Vector3();
   function placeBow(st) {
     const a = S.aimBlend, show = (a > 0.04 || S.rel > 0) && !S.rollHide;
+    if (S.noBow) { bow.visible = false; bowBackO.visible = false; arrow.visible = false; return; }
     bow.visible = show; bowBackO.visible = !show; if (!show) { arrow.visible = false; return; }
     root.updateMatrixWorld(true);
     arms[1].el.localToWorld(hL.set(0, -0.34, 0.02)); arms[0].el.localToWorld(hR.set(0, -0.3, 0));
@@ -619,7 +633,7 @@ void main(){
     mats.eye.emissiveIntensity = 7 + S.emberPulse * 10;
     S.flash = Math.max(0, S.flash - dt * 5);
     for (const m of [mats.iron, mats.dark]) { m.emissive.setRGB(S.flash * 1.2, S.flash * 0.15, S.flash * 0.1); }
-    sword.visible = a < 0.4;
+    sword.visible = a < 0.4; swordL.visible = shieldL.visible = a < 0.4;
     // --- melee: full-body coil → strike → follow-through → recover (ph 0..1..2..3) ---
     mats.blade.emissive.setRGB(0, 0, 0); let trailOn = false; S.hop = 0;
     if (st.atk && !(a > 0.5)) {
@@ -794,7 +808,7 @@ void main(){
       const A = S.shAnim; A.t += dt; const q = Math.min(1, A.t / A.dur), w = Math.sin(q * Math.PI);
       arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, -0.55, w), lerp(arms[0].sh.rotation.y, -1.0, w), lerp(arms[0].sh.rotation.z, -0.05, w));
       arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -1.45, w); torso.rotation.y += 0.25 * w; head.rotation.x += 0.1 * w;
-      if (q >= 0.5 && !A.swapped) { A.swapped = true; if (weaponBox) (A.to ? sheath : sword).add(weaponBox); rebuildGhosts(); }
+      if (q >= 0.5 && !A.swapped) { A.swapped = true; if (weaponBox) (A.to ? sheath : sword).add(weaponBox); if (offBox && offFam === 'sword') (A.to ? sheathR : swordL).add(offBox); rebuildGhosts(); }
       if (q >= 1) S.shAnim = null;
     }
     { const tr = transition(st); inert.apply(dt, S.noInert ? 0 : tr); }
@@ -840,14 +854,15 @@ void main(){
   }
   function updGhosts(dt) { for (const G2 of ghosts) { if (G2.t <= 0) { G2.g.visible = false; continue; } G2.t -= dt; G2.gm.opacity = 0.1 * Math.pow(Math.max(0, G2.t / 0.3), 1.6); } }
   // ---- armour slots ----
-  let weaponBox = null, sheathed = false;
+  let weaponBox = null, offBox = null, offFam = 'none', sheathed = false;
   function setSheathed(on, anim = true) {
     if (on === sheathed && !S.shAnim) return;
     sheathed = on;
     if (anim) S.shAnim = { t: 0, to: on, swapped: false, dur: 0.38 };
-    else { S.shAnim = null; if (weaponBox) (on ? sheath : sword).add(weaponBox); rebuildGhosts(); }
+    else { S.shAnim = null; if (weaponBox) (on ? sheath : sword).add(weaponBox); if (offBox && offFam === 'sword') (on ? sheathR : swordL).add(offBox); rebuildGhosts(); }
   }
-  const look = {}, slotBoxes = {}, flaps = [], strips = [], SLOT_KEYS = [...Object.keys(SLOTS), 'weapon', 'bow'];
+  const look = {}, slotBoxes = {}, flaps = [], strips = [], SLOT_KEYS = [...Object.keys(SLOTS), 'weapon', 'bow', 'offhand', 'stowR', 'stowL'];
+  const HAND_SLOTS = ['weapon', 'bow', 'offhand', 'stowR', 'stowL'];
   // After a slot is built, its parts are merged per material within each bone container (and within each swinging
   // flap on its own), so a richly sculpted piece costs a few draw calls instead of dozens (each mesh also gets a ghost
   // twin and a shadow pass).
@@ -900,8 +915,11 @@ void main(){
   function buildSlot(slot, variant) {
     for (const g of slotBoxes[slot] || []) { if (g.parent) g.parent.remove(g); g.traverse(o => { if (o.isMesh && !o.userData.sil && o.geometry) o.geometry.dispose(); }); }
     slotBoxes[slot] = []; for (let i = strips.length - 1; i >= 0; i--) if (strips[i].slot === slot) strips.splice(i, 1);
-    const vs = slot === 'weapon' ? MELEE : slot === 'bow' ? BOWS : SLOTS[slot].variants;
-    if (variant === 'none' && SLOTS[slot]) { if (slot === 'body') capeMesh.visible = false; refreshFlaps(); return; }   // unequipped: the body shows
+    const vs = slot === 'weapon' ? HELD : slot === 'bow' ? BOWS : HAND_SLOTS.includes(slot) ? ANY : SLOTS[slot].variants;
+    if (slot === 'bow') S.noBow = variant === 'none';
+    if (slot === 'offhand') { offBox = null; offFam = famOf(variant); }
+    if (slot === 'weapon' && variant === 'none') weaponBox = null;
+    if (variant === 'none' && (SLOTS[slot] || HAND_SLOTS.includes(slot))) { if (slot === 'body') capeMesh.visible = false; refreshFlaps(); return; }   // unequipped: the body shows
     const V = vs[variant] || Object.values(vs)[0];
     const c = { m: mats, mesh, at: name => { const g = new THREE.Group(); g.userData.slot = slot; BONES[name].add(g); slotBoxes[slot].push(g); return g; },
       fit, shell: (sd, th, mat, o) => makeShell(slot, sd, th, mat, o),
@@ -916,13 +934,23 @@ void main(){
       }
       if (sheathed) sheath.add(weaponBox);
     }
+    else if (slot === 'offhand') {   // the left hand's sword, seal or shield
+      const f = famOf(variant);
+      if (f === 'shield') { offBox = c.at('shieldL'); V.build(c, offBox); }
+      else { offBox = c.at('swordL'); V.build(c, offBox); bladeTipL.position.y = V.tip || 1.18; if (f === 'sword' && sheathed) sheathR.add(offBox); }
+    }
+    else if (slot === 'stowR' || slot === 'stowL') {
+      const f = famOf(variant), R2 = slot === 'stowR';
+      const at = f === 'shield' ? 'shieldBack' : f === 'seal' ? (R2 ? 'beltR' : 'beltL') : (R2 ? 'backSword' : 'backSword2');
+      V.build(c, c.at(at));
+    }
     else if (slot === 'bow') {
       V.build(c, c.at('bow')); V.build(c, c.at('bowBack'));
       TIP[0] = V.tips[0]; TIP[1] = V.tips[1]; restNock.set(0, 0, TIP[1]);
       const sp = strGeo.attributes.position; sp.setXYZ(0, 0, TIP[0], TIP[1]); sp.setXYZ(1, 0, 0, TIP[1]); sp.setXYZ(2, 0, -TIP[0], TIP[1]); sp.needsUpdate = true; updStrands(sp);
       const bp = backStrGeo.attributes.position; bp.setXYZ(0, 0, TIP[0], TIP[1]); bp.setXYZ(1, 0, -TIP[0], TIP[1]); bp.needsUpdate = true;
     } else V.build(c);
-    for (const g of slotBoxes[slot]) if (slot !== 'weapon' && slot !== 'bow' && !g.userData.noCompact) compact(g);
+    for (const g of slotBoxes[slot]) if (!HAND_SLOTS.includes(slot) && !g.userData.noCompact) compact(g);
     if (slot === 'body') capeMesh.visible = !!V.cape;
     refreshFlaps();
   }
@@ -1031,7 +1059,9 @@ void main(){
   }
   equip(DEFAULT_LOOK); setAppearance(DEFAULT_APPEARANCE);
   setSheathed(true, false);   // roaming look: the weapon starts at the hip
-  const api = { bones: BONES, get fit() { return fit; }, setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
+  // hands (logic/gear.js): the loadout's active items in the hands, the others stowed
+  const setHands = h => equip(handsLook(h));
+  const api = { bones: BONES, get fit() { return fit; }, setHands, get offFam() { return offFam; }, bladeTipL, handR: v => arms[0].el.localToWorld(v.set(0, -0.34, 0.02)), setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
     setBaseScale: s => { baseScale = s; applyScale(); }, headPos: v => head.getWorldPosition(v), get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
     dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, handL: v => arms[1].el.localToWorld(v.set(0, -0.34, 0.02)), resetCape: () => { initCape(); inert.reset(); for (const { st } of strips) st.reset(); }, arrowTip: tipM, bladeTip, mats };

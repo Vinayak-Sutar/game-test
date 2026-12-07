@@ -3,12 +3,14 @@
 // The first run turns the old single saved look (tg_look_v4) into a character called "Knight".
 import { DEFAULT_LOOK, migrateLook } from '../actors/armour.js';
 import { normAppearance, defaultAppearance, randomAppearance } from '../actors/body.js';
+import { handsOf, handsLook } from '../logic/gear.js';
 
 const KEY = 'tg_chars_v1', OLD_LOOK = 'tg_look_v4';
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } };
 export const NAKED = { head: 'none', body: 'none', arms: 'none', legs: 'none' };
 const uid = () => Math.random().toString(36).slice(2, 9);
-export const normLook = l => migrateLook({ ...DEFAULT_LOOK, ...(l && typeof l === 'object' ? l : {}) });
+// the hands loadout (logic/gear.js) is the truth for what is held; the model slots (weapon, bow, offhand, stow…) follow it
+export const normLook = l => { const o = migrateLook({ ...DEFAULT_LOOK, ...(l && typeof l === 'object' ? l : {}) }); o.hands = handsOf(o); return Object.assign(o, handsLook(o.hands)); };
 export function makeChar(name, ap, look) { return { id: uid(), name: String(name || 'Wanderer').slice(0, 24), ap: normAppearance(ap), look: normLook(look) }; }
 
 export function loadRoster() {

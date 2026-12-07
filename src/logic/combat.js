@@ -39,12 +39,16 @@ export const createGuard = () => ({ on: false, age: 99, spam: 0 });
 export function guardPress(g) { if (g.age < 0.6) g.spam = Math.min(4, g.spam + 1); g.on = true; g.age = 0; }   // age = time since the last press
 export function guardRelease(g) { g.on = false; }
 export function tickGuard(g, dt) { g.age += dt; if (g.age > 0.6) g.spam = Math.max(0, g.spam - DEFLECT.decay * dt); }
-export const deflectWindow = g => Math.max(DEFLECT.min, DEFLECT.win - DEFLECT.step * Math.floor(g.spam));
+// base: the guard item's own window (logic/gear.js GUARDS: a buckler's is wide, a tower shield's narrow)
+export const deflectWindow = (g, base = DEFLECT.win) => Math.max(DEFLECT.min, base - DEFLECT.step * Math.floor(g.spam));
 
 // ---------------------------------------------------------------- resolving a hit on the player
-// atk: { kind, dmg, el? }   d: { dashing, dashAge, dashToward, airH, guarding, guardAge, win, stamina, front }
-// → { out, dmg (taken), stam (stamina spent), catch? (element the blade takes), knock? }
+// atk: { kind, dmg, el? }   d: { dashing, dashAge, dashToward, airH, guarding, guardAge, win, stamina, front, guard? }
+// d.guard: a guard profile from logic/gear.js GUARDS (what the hands block with); without one, a lone blade.
+// → { out, dmg (taken), stam (stamina spent), catch? (element the blade takes), parry?, stagger? }
 //   out: 'pierce' | 'perfectDodge' | 'dodged' | 'jumped' | 'deflect' | 'guard' | 'guardBreak' | 'knockdown' | 'hit'
+//   parry: the deflect was a shield parry (the foe is left open for a riposte) · stagger: blocked, with a stumble
+const BLADE = { cost: STAM.guardK, chip: { thrust: 0.3 }, win: DEFLECT.win, sweep: 'knockdown', slam: 'knockdown', slamK: 0.7 };
 export function resolveHit(atk, d) {
   const k = atk.kind || 'strike', dmg = atk.dmg || 0;
   // 'touch' (walking into a thorny or burning body) and 'dot' (standing in fire): no counters, a dash just avoids them
@@ -55,13 +59,16 @@ export function resolveHit(atk, d) {
   }
   if ((d.airH || 0) > 0.7 && (k === 'sweep' || atk.low)) return { out: 'jumped', dmg: 0, stam: 0 };
   if (d.guarding && d.front !== false && k !== 'peril') {
-    const deflecting = d.guardAge <= (d.win ?? DEFLECT.win);
-    if (deflecting && (k === 'strike' || k === 'thrust')) return { out: 'deflect', dmg: 0, stam: -STAM.deflectRefund, catch: atk.el ?? null };
-    if (deflecting && k === 'slam') return { out: 'knockdown', dmg: Math.round(dmg * 0.5), stam: 0 };
-    if (k === 'sweep' || k === 'slam') return { out: 'knockdown', dmg: Math.round(dmg * (k === 'slam' ? 0.7 : 1)), stam: 0 };
-    const cost = dmg * STAM.guardK;
-    if (cost >= (d.stamina ?? STAM.max)) return { out: 'guardBreak', dmg: Math.round(dmg * 0.5), stam: d.stamina ?? STAM.max };
-    return { out: 'guard', dmg: k === 'thrust' ? Math.round(dmg * 0.3) : 0, stam: cost };
+    const G = d.guard || BLADE, deflecting = d.guardAge <= (d.win ?? G.win);
+    if (deflecting && (k === 'strike' || k === 'thrust')) return { out: 'deflect', dmg: 0, stam: -STAM.deflectRefund, catch: G.shield ? null : atk.el ?? null, parry: !!G.shield };
+    const how = k === 'sweep' ? G.sweep : k === 'slam' ? G.slam : 'guard';
+    if (how === 'knockdown') return { out: 'knockdown', dmg: Math.round(dmg * (deflecting ? 0.5 : k === 'slam' ? G.slamK : 1)), stam: 0 };
+    const heavy = k === 'slam' ? 1.5 : 1, cost = dmg * G.cost * heavy, st = d.stamina ?? STAM.max;
+    if (cost >= st) return { out: 'guardBreak', dmg: Math.round(dmg * 0.5), stam: st };
+    const chip = (G.chip[k] || 0) + (G.shield && atk.el != null ? 0.2 : 0);
+    const r = { out: 'guard', dmg: Math.round(dmg * chip), stam: cost };
+    if (how === 'stagger') r.stagger = true;
+    return r;
   }
   return { out: k === 'slam' || k === 'sweep' ? 'knockdown' : 'hit', dmg, stam: 0 };
 }

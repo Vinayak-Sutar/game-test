@@ -2,9 +2,9 @@
 // made (see fitarmour.js for the measuring and fitsets.js for the sets). Themes recolour the shared materials
 // (weathered, muted; the aura colour is the only accent). Weapons and bows live in weapons.js.
 import * as THREE from 'three';
-import { MELEE, BOWS, DEFAULT_WEAPON, DEFAULT_BOW } from './weapons.js';
+import { MELEE, BOWS, SHIELDS, SEALS, DEFAULT_WEAPON, DEFAULT_BOW } from './weapons.js';
 import { FIT_HEAD, FIT_BODY, FIT_ARMS, FIT_LEGS, FIT_SETS, LEGACY } from './fitsets.js';
-export { MELEE, BOWS, LEGACY, FIT_SETS };
+export { MELEE, BOWS, SHIELDS, SEALS, LEGACY, FIT_SETS };
 
 // ---------------------------------------------------------------- themes (weathered, muted; one aura accent)
 export const THEMES = {
@@ -29,7 +29,8 @@ export const SLOTS = {
   legs: { name: 'Legs', variants: FIT_LEGS },
 };
 
-export const DEFAULT_LOOK = { head: 'bastion', body: 'bastion', arms: 'bastion', legs: 'bastion', weapon: DEFAULT_WEAPON, bow: DEFAULT_BOW, theme: 'knight' };
+export const DEFAULT_LOOK = { head: 'bastion', body: 'bastion', arms: 'bastion', legs: 'bastion', weapon: DEFAULT_WEAPON, bow: DEFAULT_BOW, offhand: 'none', stowR: 'none', stowL: 'round', theme: 'knight' };
+// (weapon / bow / offhand / stowR / stowL are filled from the hands loadout, logic/gear.js handsLook)
 // a saved look with pieces from before the fitted sets → the closest new pieces
 export function migrateLook(l) {
   const o = { ...l }; for (const k of Object.keys(LEGACY)) if (o[k] && o[k] !== 'none' && !SLOTS[k].variants[o[k]]) o[k] = LEGACY[k][o[k]] || DEFAULT_LOOK[k];

@@ -1,5 +1,6 @@
-// Weapons registry: melee weapons (held in the right hand, built along +Y from the grip) and bows (built in the
-// bow's local YZ plane: limbs along ±Y, the belly toward +Z; the string runs between the two tips).
+// Weapons registry: melee weapons (held in a hand, built along +Y from the grip), bows (built in the bow's local YZ
+// plane: limbs along ±Y, the belly toward +Z; the string runs between the two tips), shields and spell seals.
+// Which hand takes what, and the stats, live in logic/gear.js under the same ids.
 // Adding a weapon = adding one entry. `stats` are placeholders for the dynamics pass (unused for now).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -61,6 +62,55 @@ export const BOWS = {
     c.mesh(merge([T(new THREE.CylinderGeometry(0.04, 0.04, 0.22, 8), 0, 0, 0.07), ...[-1, 1].map(s => T(new THREE.BoxGeometry(0.05, 0.16, 0.04), 0, s * 0.5, 0.0, s * 0.38, 0, 0))]), m.iron, b);
     c.mesh(merge([-1, 1].map(s => T(new THREE.ConeGeometry(0.03, 0.09, 6), 0, s * 0.93, -0.14, s < 0 ? Math.PI : 0))), m.trim, b);
   } },
+};
+
+// Shields: built in the shield's own frame, face toward +Z, up along +Y (the forearm runs along Y; the straps sit
+// behind, at z < 0). The knight mounts the frame on the left forearm (and on the back when stowed).
+const ring = (r, t, seg = 28) => new THREE.TorusGeometry(r, t, 6, seg);
+export const SHIELDS = {
+  buckler: { name: 'Buckler', build(c, g) {
+    const m = c.m;
+    c.mesh(T(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 24), 0, 0, 0, Math.PI / 2), m.iron, g);
+    c.mesh(T(new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0, 0.012, Math.PI / 2), m.trim, g);
+    c.mesh(T(ring(0.2, 0.014), 0, 0, 0.004), m.trim, g);
+    c.mesh(T(new THREE.BoxGeometry(0.03, 0.16, 0.03), 0, 0, -0.03), m.leather, g);
+  } },
+  round: { name: 'Round Shield', build(c, g) {
+    const m = c.m, planks = [];
+    for (let i = -3; i <= 3; i++) { const w = 0.1, x = i * w, h = 2 * Math.sqrt(Math.max(0.0001, 0.35 * 0.35 - x * x)); planks.push(T(new THREE.BoxGeometry(w * 0.96, h, 0.03), x, 0, 0)); }
+    c.mesh(merge(planks), m.wood, g);
+    c.mesh(T(ring(0.355, 0.02, 36), 0, 0, 0.002), m.iron, g);
+    c.mesh(T(new THREE.SphereGeometry(0.085, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0, 0.015, Math.PI / 2), m.iron, g);
+    c.mesh(merge([0, 1].map(k => T(new THREE.BoxGeometry(0.62, 0.035, 0.008), 0, 0, 0.018, 0, 0, Math.PI / 4 + k * Math.PI / 2))), m.dark, g);
+    c.mesh(merge([T(new THREE.BoxGeometry(0.035, 0.22, 0.03), 0, 0, -0.035), T(new THREE.BoxGeometry(0.2, 0.035, 0.03), 0, 0.12, -0.035)]), m.leather, g);
+  } },
+  tower: { name: 'Tower Shield', build(c, g) {
+    const m = c.m, sh = new THREE.Shape(), w = 0.36, top = 0.62, bot = -0.5;
+    sh.moveTo(-w, bot + 0.08); sh.lineTo(-w, top - 0.06); sh.quadraticCurveTo(0, top + 0.08, w, top - 0.06); sh.lineTo(w, bot + 0.08); sh.quadraticCurveTo(0, bot - 0.08, -w, bot + 0.08);
+    const face = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 1 }); face.translate(0, 0, -0.02);
+    c.mesh(face, m.iron, g);
+    c.mesh(merge([T(new THREE.BoxGeometry(0.07, 1.04, 0.02), 0, 0.06, 0.03), T(new THREE.BoxGeometry(0.66, 0.06, 0.02), 0, 0.22, 0.03), ...[-1, 1].flatMap(sx => [-1, 1].map(sy => T(new THREE.SphereGeometry(0.025, 8, 6), sx * 0.3, 0.06 + sy * 0.48, 0.035)))]), m.trim, g);
+    c.mesh(merge([T(new THREE.BoxGeometry(0.035, 0.24, 0.03), 0, 0, -0.045), T(new THREE.BoxGeometry(0.22, 0.035, 0.03), 0, 0.14, -0.045)]), m.leather, g);
+  } },
+};
+
+// Spell seals: palm-sized sigil discs on a short haft, held like a sword hilt (built along +Y from the grip).
+// The glyph glows in the colour of the school the seal favours.
+const sealMat = {};
+const glyphMat = col => sealMat[col] || (sealMat[col] = new THREE.MeshStandardMaterial({ color: '#1a1410', emissive: col, emissiveIntensity: 2.2, roughness: 0.4 }));
+const seal = (name, col, spokes) => ({ name, col, sheath: false, tip: 0.3, build(c, g0) {
+  const m = c.m, g = new THREE.Group(); g.scale.setScalar(0.78); g0.add(g);
+  c.mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.16, 8), m.leather, g, 0, 0.04, 0);
+  c.mesh(merge([T(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 10), 0, 0.13, 0), T(new THREE.SphereGeometry(0.028, 8, 6), 0, -0.05, 0)]), m.trim, g);
+  c.mesh(T(new THREE.CylinderGeometry(0.11, 0.11, 0.022, 24), 0, 0.26, 0, Math.PI / 2), m.dark, g);
+  c.mesh(T(ring(0.11, 0.012), 0, 0.26, 0), m.trim, g);
+  const gm = glyphMat(col), parts = [T(ring(0.07, 0.007, 20), 0, 0.26, 0.013), T(ring(0.07, 0.007, 20), 0, 0.26, -0.013)];
+  for (let i = 0; i < spokes; i++) { const a = i / spokes * Math.PI * 2; for (const z of [0.013, -0.013]) parts.push(T(new THREE.BoxGeometry(0.008, 0.06, 0.004), Math.sin(a) * 0.035, 0.26 + Math.cos(a) * 0.035, z, 0, 0, -a)); }
+  c.mesh(merge(parts), gm, g);
+} });
+export const SEALS = {
+  emberSeal: seal('Ember Seal', '#ff7a3a', 3), rimeSeal: seal('Rime Seal', '#8fd8ff', 6), orbitSeal: seal('Orbit Seal', '#b48cff', 4),
+  thornSeal: seal('Thorn Seal', '#9be36b', 5), sparkSeal: seal('Spark Seal', '#ffe27a', 8),
 };
 
 export const DEFAULT_WEAPON = 'tulwar', DEFAULT_BOW = 'recurve';

@@ -533,7 +533,9 @@ function spawnAction(a) {
 }
 G.aim = createAimAssist(G, P);
 renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' && viewMode === 'third' && state === 'play' && !G.armouryOpen) input.lockPointer(true); });
-const armoury = initCreator({ panel: $('#armoury'), knight, onToggle: on => { G.armouryOpen = on; document.body.classList.toggle('ccopen', on); if (on) SHOW.yaw = 0; } });
+const armoury = initCreator({ panel: $('#armoury'), knight, onHands: h => G.onHands && G.onHands(h), onToggle: on => { G.armouryOpen = on; document.body.classList.toggle('ccopen', on); if (on) SHOW.yaw = 0; } });
+// hands (logic/gear.js): the active character's loadout; swaps save to it
+G.hands = () => armoury.hands; G.setHands = h => armoury.setHands(h);
 renderer.domElement.addEventListener('pointerdown', e => { if (G.armouryOpen) SHOW.drag = { x: e.clientX, id: e.pointerId }; });
 addEventListener('pointermove', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) { SHOW.yaw -= (e.clientX - SHOW.drag.x) * 0.01; SHOW.drag.x = e.clientX; } });
 addEventListener('pointerup', e => { if (SHOW.drag && e.pointerId === SHOW.drag.id) SHOW.drag = null; });
