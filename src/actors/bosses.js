@@ -520,14 +520,27 @@ export function createBosses(G) {
   }
   function comboStep(a, P, t, real) {
     let feint = false;
-    if (!real && a.ci >= 1) { const r = Math.random(); if (r < 0.28) t += 0.3 + Math.random() * 0.3; else if (B.phase === 2 && r < 0.5) feint = true; }
+    if (!real && a.ci >= 1) { const pr = a.brain ? BR.level(a.brain, 'parry') : 0, r = Math.random();   // it learns your parry timing: more delays and bluffs the more you parry
+      if (r < 0.28 + 0.3 * pr) t += 0.3 + Math.random() * 0.3; else if ((B.phase === 2 || pr > 0.45) && r < 0.5 + 0.2 * pr) feint = true; }
     a.feint = feint; a.st = 'cw'; a.t = a.t0 = t; a.dir = Math.atan2(P.x - a.x, P.z - a.z); a.yaw = a.dir; if (a.tele) a.tele.kill = true; a.tele = warn(a, 'strike', t, { feint: feint || !!a.isDecoy, size: 1.2, pt: bpt(a, 1.0, 2.3), decal: ['lane', a.x, a.y, a.z, a.dir, 3.4, 2.2, t, '#7fe6ff'] }); }
+  // the Duelist's moves, weighted by how you fight it (logic/bossbrain.js)
+  const DMOVES = [
+    { id: 'combo', w: 1.2, when: c => c.d <= 7, vs: { passive: 0.8, dodge: 0.4 } },
+    { id: 'thrust', w: 0.8, when: c => c.d >= 3, vs: { range: 2.5 } },
+    { id: 'wave', w: 0.6, vs: { range: 1.2, turtle: 0.6 } },
+    { id: 'leap', w: 0.8, when: c => c.phase === 2, vs: { range: 2, dodge: 0.8 } },
+    { id: 'kick', w: 0.2, when: c => c.d < 6, vs: { turtle: 7, parry: 0.8 }, cd: 3.5 },   // Guard-Break Kick: an answer to a shield
+    { id: 'backstep', w: 0.15, when: c => c.d < 3.5, vs: { pressure: 5, dodge: 0.6 }, cd: 5 },   // Backstep Cut: gets off a relentless player
+  ];
   function duelNext(a, P, d) {
-    const L = B.phase === 2 ? ['combo', 'leap', 'thrust', 'wave', 'combo', 'leap'] : ['combo', 'wave', 'thrust', 'combo'];
-    let n = L[a.atkI++ % L.length]; if (n === 'combo' && d > 7) n = 'thrust'; if (n === 'thrust' && d < 3) n = 'combo';
+    const br = a.brain; let n;
+    if (br && BR.wantsCloser(br)) n = d < 3 ? 'combo' : B.phase === 2 && Math.random() < 0.5 ? 'leap' : 'thrust';   // you drank in reach: it comes for you
+    else n = br ? BR.pick(br, DMOVES, { d, phase: B.phase }) : 'combo';
     if (n === 'combo') { a.ci = 0; a.st = 'close'; a.t = 0.7; }
-    else if (n === 'thrust') { a.st = 'thrustw'; a.t = 0.75; if (a.tele) a.tele.kill = true; a.tele = null; }
+    else if (n === 'thrust') { a.st = 'thrustw'; a.t = 0.75 + (br ? BR.holdT(br) : 0); if (a.tele) a.tele.kill = true; a.tele = null; }
     else if (n === 'wave') { a.st = 'wavew'; a.t = 0.6; }
+    else if (n === 'kick') { a.st = 'kickw'; a.t = 0.5; if (a.tele) a.tele.kill = true; a.tele = warn(a, 'peril', 0.5, { feint: !!a.isDecoy, size: 1.3, pt: bpt(a, 0.7, 0.9) }); }
+    else if (n === 'backstep') { a.st = 'back'; a.t = 0.32; a.dir = Math.atan2(P.x - a.x, P.z - a.z); sfx('whoosh', 0.3); }
     else { a.st = 'leapw'; a.t = 0.35; }
   }
   function duelAct(a, dt, P, decoy) {
@@ -559,19 +572,27 @@ export function createBosses(G) {
       case 'leap': { pose = 'leap'; a.t += dt; const u = Math.min(1, a.t / 0.9); a.x = lerp(a.lx0, a.lx1, u); a.z = lerp(a.lz0, a.lz1, u); a.hy = Math.sin(u * Math.PI) * 5; if (Math.hypot(a.lx1 - a.lx0, a.lz1 - a.lz0) > 0.1) a.yaw = Math.atan2(a.lx1 - a.lx0, a.lz1 - a.lz0);
         if (u >= 1) { a.hy = 0; a.tele = null; G.shake(0.5); sfx('hit', true); particles.puff(a.x, a.y, a.z, 16, '#8a8478', { s: 3 }); if (d < 2.8) hurt(Math.round(22 * K), a.x, a.z, A(a, 'slam'));
           const sa = Math.random() * 6.3; for (let i = 0; i < 10; i++) orb(a.x, a.y + 0.6, a.z, sa + i / 10 * Math.PI * 2, 6, '#7fe6ff', 10); a.st = 'open'; a.t = 1.1; } break; }
-      case 'open': pose = 'open'; if ((a.t -= dt) <= 0) { a.st = 'walk'; a.t = 0.6 + Math.random() * 0.6; } break;
+      case 'kickw': pose = 'kickw'; k = 1 - a.t / 0.5; a.yaw += clamp(angDiff(toP, a.yaw), -8 * dt, 8 * dt); if (d > 1.7) { a.x += dx / d * 5 * dt; a.z += dz / d * 5 * dt; walk = 5; }   // steps in, knee up
+        if ((a.t -= dt) <= 0) { a.st = 'kick'; a.t = 0.2; a.hitP = false; a.tele = null; sfx('whoosh'); } break;
+      case 'kick': pose = 'kick'; k = 1 - a.t / 0.2; a.x += Math.sin(a.yaw) * 4 * dt; a.z += Math.cos(a.yaw) * 4 * dt;
+        if (!a.hitP && d < 2.3 && Math.abs(angDiff(toP, a.yaw)) < 1.1) { a.hitP = true;
+          if (hurt(Math.round(14 * K), a.x, a.z, A(a, 'peril')) && G.lastDefence === 'hit') { G.num(P.x, P.y + 2.6, P.z, 'GUARD KICKED', true, '#ff8a6a'); a.ci = 1; comboStep(a, P, 0.32, true); break; } }   // landed: it follows with a cut
+        if ((a.t -= dt) <= 0) { a.st = 'open'; a.t = 0.9; } break;   // dodged: off balance, open
+      case 'back': pose = 'crouch'; { const u = 1 - a.t / 0.32; a.x -= Math.sin(a.dir) * 11 * dt; a.z -= Math.cos(a.dir) * 11 * dt; a.hy = Math.sin(u * Math.PI) * 0.6; a.yaw = a.dir; }
+        if ((a.t -= dt) <= 0) { a.hy = 0; a.st = 'thrustw'; a.t = 0.42; a.tele = null; } break;   // and straight into a counter-thrust
+      case 'open': pose = 'open'; if ((a.t -= dt) <= 0) { a.st = 'walk'; a.t = (0.6 + Math.random() * 0.6) * (a.brain ? BR.idleK(a.brain) : 1); } break;
       case 'stagger': pose = 'stagger'; if ((a.t -= dt) <= 0) { a.st = 'walk'; a.t = 0.5; } break;
       default: a.st = 'walk'; a.t = 1;
     }
     const r = Math.hypot(a.x - AC.x, a.z - AC.z); if (r > LEASH) { a.x = AC.x + (a.x - AC.x) / r * LEASH; a.z = AC.z + (a.z - AC.z) / r * LEASH; }
     // pose: target angles for the sword arm (x = raise/lower, z = out to the side), body lean
-    const T = { guard: [-0.9, 0.15, 0], wind: [-2.5 * k - 0.3, -0.7, -0.1], slash: [-2.6 + 3.6 * k, 0.9 - 1.6 * k, 0.25], thrustw: [-0.5, 0.2, -0.15], thrust: [-1.57, 0, 0.35], raise: [-3.0 * k, 0.1, -0.1], crouch: [-1.2, 0.3, 0.3], leap: [-2.8, 0.2, -0.2], open: [0.35, 0.2, 0.3], stagger: [0.6, 0.5, -0.35] }[pose];
+    const T = { kickw: [-1.1, 0.3, -0.12], kick: [-0.7, 0.5, -0.3], guard: [-0.9, 0.15, 0], wind: [-2.5 * k - 0.3, -0.7, -0.1], slash: [-2.6 + 3.6 * k, 0.9 - 1.6 * k, 0.25], thrustw: [-0.5, 0.2, -0.15], thrust: [-1.57, 0, 0.35], raise: [-3.0 * k, 0.1, -0.1], crouch: [-1.2, 0.3, 0.3], leap: [-2.8, 0.2, -0.2], open: [0.35, 0.2, 0.3], stagger: [0.6, 0.5, -0.35] }[pose];
     M.armR.rotation.x = damp(M.armR.rotation.x, T[0], 22, dt); M.armR.rotation.z = damp(M.armR.rotation.z, T[1], 22, dt);
     M.body.rotation.x = damp(M.body.rotation.x, T[2], 12, dt);
     M.armL.rotation.x = damp(M.armL.rotation.x, pose === 'thrust' ? 0.8 : pose === 'guard' ? -0.5 : 0, 12, dt); M.armL.rotation.z = -0.25;
     M.sword.rotation.x = pose === 'thrust' || pose === 'thrustw' ? 1.57 : 1.3;
     M.body.position.y = pose === 'crouch' ? -0.25 : 0;
-    a.walkT = (a.walkT || 0) + dt * Math.min(12, 2 + walk * 1.5); M.legs.forEach((L, i) => { L.rotation.x = walk ? Math.sin(a.walkT + i * Math.PI) * 0.5 : pose === 'leap' ? (i ? -0.6 : 0.4) : 0; });
+    a.walkT = (a.walkT || 0) + dt * Math.min(12, 2 + walk * 1.5); M.legs.forEach((L, i) => { L.rotation.x = pose === 'kickw' ? (i ? -0.9 * k : 0.2) : pose === 'kick' ? (i ? -1.6 : 0.3) : walk ? Math.sin(a.walkT + i * Math.PI) * 0.5 : pose === 'leap' ? (i ? -0.6 : 0.4) : 0; });   // the kick: right knee up, then a front kick
     M.cape.rotation.x = 0.12 + Math.min(0.9, walk * 0.08 + (pose === 'thrust' || pose === 'leap' ? 0.8 : 0));
     M.eye.emissiveIntensity = pose === 'open' || pose === 'stagger' ? 1.5 : a.st === 'cw' || a.st === 'thrustw' ? 14 : 6;
     M.bladeMat.emissiveIntensity = a.st === 'cs' || a.st === 'thrust' ? 3 : 0.4;
