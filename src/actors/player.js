@@ -149,7 +149,7 @@ export function createPlayer(G) {
     P.queued = false; P.drawing = false; P.draw = 0; P.buf = 0;
   }
   function swingHits() {
-    const A = P.atk, S = A.S, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); let landed = 0;
+    const A = P.atk, W = A.hand === 'l' ? H.swL : H.sw, S = { ...A.S, range: A.S.range * W.reachK }, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); let landed = 0;
     if (!A.chemHit && G.chemWorld) { A.chemHit = true; G.chemWorld.melee(P.x, P.z, P.yaw, S.range, S.arc); if (G.puzzles) G.puzzles.melee(P.x, P.z, P.yaw, S.range, S.arc); }   // strike a mirror to turn it
     for (const t of targets()) {
       if (A.hit.has(t.ref)) continue;
@@ -160,8 +160,8 @@ export function createPlayer(G) {
       const kin = G.skills && G.skills.spells.kindled;   // Kindle Blood: the blade burns and bites harder
       const crit = P.critT > 0 || A.crit;   // a hit right after a perfect dodge (or a riposte) is a critical
       const el = P.catchT > 0 ? P.catchEl : kin ? 0 : undefined;   // a caught element rides the blade
-      const dmg = Math.round(S.dmg * (kin ? 1.3 : 1) * (crit ? (A.crit || CRIT.afterDodge) : 1));
-      t.hit(dmg, dx || fx, dz || fz, S.knock, { melee: true, heavy: A.kind === 'heavy', finisher: A.kind === 3, el, crit, swing: A.kind });
+      const dmg = Math.round(S.dmg * W.dmgK * (A.gc ? 1.25 : 1) * (kin ? 1.3 : 1) * (crit ? (A.crit || CRIT.afterDodge) : 1));
+      t.hit(dmg, dx || fx, dz || fz, S.knock, { melee: true, heavy: A.kind === 'heavy' || A.gc, finisher: A.kind === 3, el, crit, swing: A.kind, balK: W.balK, hand: A.hand || 'r', ...(A.gc ? { bal: BAL.gcounter * (H.G.shield ? 1.4 : 1), counter: 'deflect' } : {}) });
       if (crit) { G.num(t.x, (t.y || 0) + 2.4, t.z, 'CRITICAL', true, '#fff0c0'); G.hitstop(0.1); }
       landed++;
       particles.burst(t.x - dx / (d || 1) * t.r, P.y + 1.1, t.z - dz / (d || 1) * t.r, 10, ['#fff', '#ffe2b8'], { s1: 6, size: 0.07, l1: 0.3 });
@@ -188,7 +188,7 @@ export function createPlayer(G) {
       if (P.airHoldT != null && !P.plunge) { if (inp.attackHeld) { P.airHoldT += dt; if (P.airHoldT >= AIR_HOLD) { P.airHoldT = null; P.atk = null; startPlunge(); } } else P.airHoldT = null; }
       if (P.plunge) return;
       const A0 = P.atk; if (!A0) return;
-      A0.t += dt; const [w0, s0, r0] = A0.S.t; A0.ph = A0.t < w0 ? A0.t / w0 : A0.t < w0 + s0 ? 1 + (A0.t - w0) / s0 : 2 + Math.min(1, (A0.t - w0 - s0) / r0);
+      A0.t += dt * (A0.hand === 'l' ? H.swL : H.sw).speedK; const [w0, s0, r0] = A0.S.t; A0.ph = A0.t < w0 ? A0.t / w0 : A0.t < w0 + s0 ? 1 + (A0.t - w0) / s0 : 2 + Math.min(1, (A0.t - w0 - s0) / r0);
       if (P.moveIn && A0.ph < 1.75 && A0.kind === 'air') P.yaw += angDiff(P.mvYaw, P.yaw) * (1 - Math.exp(-24 * dt));
       if (A0.kind === 'air' && A0.ph >= 1 && !A0.smeared) { A0.smeared = true; sfx('whoosh'); }
       if (A0.kind === 'air' && A0.ph >= 1 && A0.ph < 2) swingHits();
@@ -198,6 +198,10 @@ export function createPlayer(G) {
     }
     P.airHoldT = null;
     if (P.atkLock) { if (!inp.attackHeld) P.atkLock = false; else { P.downT = 0; return; } }   // still holding the plunge press
+    if (inp.attackPress && P.gcT > 0 && P.dashT <= 0 && (!P.atk || P.atk.ph >= 2)) {   // guard counter: strike straight out of a block
+      P.gcT = 0; P.guarding = false; guardRelease(P.guardS); if (startSwing(3) !== false) { P.atk.gc = true; P.atk.t = P.atk.S.t[0] * 0.5; sfx('whoosh'); G.num(P.x, P.y + 2.5, P.z, 'COUNTER', false, '#ffe2b8'); }
+      return;
+    }
     if (inp.attackPress) P.buf = BUFFER;
     if (P.buf > 0) {
       if (!P.atk && P.dashT <= 0) startSwing(1);
@@ -215,7 +219,7 @@ export function createPlayer(G) {
       if (!inp.attackHeld) { if (A.charge >= 0.45) { if (spend(P.stam, STAM.heavy)) { A.charging = false; A.t = 0; A.ph = 1; } else { denyStam(); P.atk = null; } } else { P.atk = null; startSwing(1); } }
       return;
     }
-    A.t += dt; const [w, s, r] = A.S.t;
+    A.t += dt * (A.hand === 'l' ? H.swL : H.sw).speedK; const [w, s, r] = A.S.t;   // the weapon's swing speed
     if (P.moveIn && A.ph < 1.75) P.yaw += angDiff(P.mvYaw, P.yaw) * (1 - Math.exp(-24 * dt));   // steer the swing
     A.ph = A.t < w ? A.t / w : A.t < w + s ? 1 + (A.t - w) / s : 2 + Math.min(1, (A.t - w - s) / r);
     if (A.ph >= 1 && !A.smeared) {
@@ -329,6 +333,8 @@ export function createPlayer(G) {
 
   // kind: an attack { kind, dmg, el, src } or the old strings ('ground' = low, can be jumped).
   const tipW = new THREE.Vector3();
+  // where a block or parry sparks: the shield's face, else the blade
+  const guardPoint = v => { if (H.G.shield && knight.bones.shieldL) { knight.bones.shieldL.getWorldPosition(v); v.x += Math.sin(P.yaw) * 0.25; v.z += Math.cos(P.yaw) * 0.25; } else if (knight.bladeTip) knight.bladeTip.getWorldPosition(v); else v.set(P.x + Math.sin(P.yaw) * 0.6, P.y + 1.3, P.z + Math.cos(P.yaw) * 0.6); return v; };
   G.hurtPlayer = (dmg, fx, fz, kind) => {
     const atk = kind && typeof kind === 'object' ? { ...kind, dmg: kind.dmg || dmg } : { kind: kind === 'ground' ? 'sweep' : 'strike', dmg };
     if (P.ghost || G.god() || P.hp <= 0) return false;
@@ -362,17 +368,18 @@ export function createPlayer(G) {
       case 'jumped': P.vaultT = 0.7; if (G.onJumped) G.onJumped(atk, fx, fz); return false;
       case 'deflect': {
         refund(P.stam, -r.stam); P.inv = 0.12; P.deflectT = 0.2;
-        if (knight.bladeTip) knight.bladeTip.getWorldPosition(tipW); else tipW.set(P.x + Math.sin(P.yaw) * 0.6, P.y + 1.3, P.z + Math.cos(P.yaw) * 0.6);
+        guardPoint(tipW);
         particles.burst(tipW.x, tipW.y, tipW.z, 16, ['#ffffff', '#ffe9a8', '#ffc870'], { s1: 7, size: 0.06, l1: 0.25 });
-        G.hitstop(0.09); G.shake(0.22); sfx('clink'); sfx('perfect'); G.num(P.x, P.y + 2.4, P.z, 'DEFLECT', true, '#fff4d0');
+        G.hitstop(r.parry ? 0.12 : 0.09); G.shake(r.parry ? 0.3 : 0.22); sfx('clink'); sfx('perfect'); G.num(P.x, P.y + 2.4, P.z, r.parry ? 'PARRY' : 'DEFLECT', true, '#fff4d0');
+        if (r.parry) { G.lastDefence = 'parry'; P.critT = 1.0; P.gcT = 1.0; }   // a shield parry leaves the foe open: the next blow (a guard counter too) is a critical
         if (r.catch != null) { P.catchEl = r.catch; P.catchT = 6; G.num(P.x, P.y + 2.9, P.z, 'caught ' + ELEM[r.catch].name, false, ELEM[r.catch].col); }
-        if (!atk.proj) counterHit(atk.src, 4, { bal: atk.kind === 'thrust' ? BAL.deflectThrust : BAL.deflect, counter: 'deflect', recoil: true });
-        if (G.onDeflect) G.onDeflect(atk, fx, fz);
+        if (!atk.proj) counterHit(atk.src, r.parry ? 6 : 4, r.parry ? { bal: BAL.parry, counter: 'deflect', stumble: 1.0 } : { bal: atk.kind === 'thrust' ? BAL.deflectThrust : BAL.deflect, counter: 'deflect', recoil: true });
+        if (r.parry && G.onParry) G.onParry(atk, fx, fz); if (G.onDeflect) G.onDeflect(atk, fx, fz);
         return true;
       }
       case 'guard':
-        spend(P.stam, r.stam); P.inv = 0.15; P.vx += awayX / al * (r.stagger ? 7 : 4); P.vz += awayZ / al * (r.stagger ? 7 : 4); sfx('clink'); G.shake(r.stagger ? 0.25 : 0.12); if (r.stagger) P.stunT = 0.3;
-        if (knight.bladeTip) { knight.bladeTip.getWorldPosition(tipW); particles.burst(tipW.x, tipW.y, tipW.z, 6, ['#ffe9a8', '#ffffff'], { s1: 3, size: 0.05, l1: 0.2 }); }
+        spend(P.stam, r.stam); P.inv = 0.15; P.gcT = 0.7; G.lastDefence = H.G.shield ? 'block' : 'guard'; P.vx += awayX / al * (r.stagger ? 7 : 4); P.vz += awayZ / al * (r.stagger ? 7 : 4); sfx('clink'); G.shake(r.stagger ? 0.25 : 0.12); if (r.stagger) P.stunT = 0.3;
+        guardPoint(tipW); particles.burst(tipW.x, tipW.y, tipW.z, H.G.shield ? 9 : 6, ['#ffe9a8', '#ffffff'], { s1: 3, size: 0.05, l1: 0.2 }); if (H.G.shield) sfx('thunk');
         if (r.dmg > 0) { P.hp = Math.max(0, P.hp - r.dmg); knight.flash(); if (P.hp <= 0) { G.onDeath && G.onDeath(); } }
         return true;
       case 'guardBreak':
@@ -440,7 +447,8 @@ export function createPlayer(G) {
     }
     // guard: hold to guard (blocks frontal strikes for stamina); pressing it just before a blow lands = a deflect
     if (inp.guardPress) guardPress(P.guardS);
-    const canGuard = !P.air && P.dashT <= 0 && !P.drawing && !P.skill && !P.plunge && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging) && P.drinkT <= 0;
+    const canGuard = !P.air && P.dashT <= 0 && !P.drawing && !P.skill && !P.plunge && !(P.atk && P.atk.ph >= 1 && P.atk.ph < 2 && !P.atk.charging) && !(P.atk && P.atk.gc && P.atk.ph < 2.3) && P.drinkT <= 0;
+    P.gcT = Math.max(0, (P.gcT || 0) - dt);
     if (inp.guard && canGuard) {
       if (P.atk) P.atk = null;   // guard cuts a wind-up, a charging spin or recovery
       if (!P.guarding && knight.sheathed) knight.setSheathed(false, false);
@@ -609,7 +617,7 @@ export function createPlayer(G) {
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, throwK: P.throwT > 0 ? 1 - P.throwT / 0.32 : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
       atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail, upper: P.atk.upper }
-        : P.guarding || P.deflectT > 0 ? { kind: 'skill', pose: PS.guard, ph: P.deflectT > 0 ? 1 + (1 - P.deflectT / 0.2) : Math.min(2, P.guardS.age < 0.08 ? 1 + P.guardS.age / 0.08 : 2), charge: 0, upper: true, glow: P.deflectT > 0 ? 1 : 0 } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.catchT > 0 ? ELEM[P.catchEl].col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: ((G.lockTarget && G.lockTarget()) || (P.atk && P.atk.upper) || P.guarding) && spd > 0.4 && (!P.atk || P.atk.upper) ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
+        : P.guarding || P.deflectT > 0 ? { kind: 'skill', pose: H.G.shield ? PS.shield : PS.guard, ph: P.deflectT > 0 ? 1 + (1 - P.deflectT / 0.2) : Math.min(2, P.guardS.age < 0.08 ? 1 + P.guardS.age / 0.08 : 2), charge: 0, upper: true, glow: P.deflectT > 0 ? 1 : 0 } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.catchT > 0 ? ELEM[P.catchEl].col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: ((G.lockTarget && G.lockTarget()) || (P.atk && P.atk.upper) || P.guarding) && spd > 0.4 && (!P.atk || P.atk.upper) ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const tppAim = !!P.aimPt, lobbing = P.drawing && !tppAim && Math.abs(P.elev || 0) > 0.03;
     const pm = G.pathMode ? G.pathMode() : 'faint', PATH = { clear: { a: 0.85, landA: 1 }, faint: { a: 0.28, landA: 0.35 } }[pm];   // third person: the flight path, as clear / faint / off

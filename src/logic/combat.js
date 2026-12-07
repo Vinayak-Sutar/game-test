@@ -76,18 +76,18 @@ export function resolveHit(atk, d) {
 // ---------------------------------------------------------------- balance (posture) and poise
 export const SIZE = { small: { bal: 40, poise: 0 }, medium: { bal: 70, poise: 1 }, big: { bal: 110, poise: 2 }, boss: { bal: 240, poise: 3 } };
 // balance damage of the player's actions
-export const BAL = { light: 8, third: 16, heavy: 26, air: 10, plunge: 30, arrow: 5, skill: 22, spell: 14, deflect: 22, deflectThrust: 28, stomp: 45, pierce: 35, backfire: 999 };
+export const BAL = { light: 8, third: 16, heavy: 26, air: 10, plunge: 30, arrow: 5, skill: 22, spell: 14, deflect: 22, deflectThrust: 28, parry: 40, gcounter: 30, stomp: 45, pierce: 35, backfire: 999 };
 // hit weight of an action: 0 light · 1 third / heavy / skill · 2 counter (deflect, stomp, pierce) · 3 critical
 export const WEIGHT = { light: 0, air: 0, arrow: 0, spell: 0, third: 1, heavy: 1, skill: 1, plunge: 1, deflect: 2, stomp: 2, pierce: 2, crit: 3 };
 export const BREAK_T = 2.5;
 // balance damage and hit weight of one hit, from the meta the player's attacks pass to target.hit()
 // (meta.bal / meta.counter override: counters set them; meta.swing: 1 | 2 | 3 | 'heavy' | 'air' | 'plunge')
 export function hitBalance(meta = {}) {
-  if (meta.bal != null) return { amt: meta.bal, w: meta.counter ? (WEIGHT[meta.counter] ?? 2) : 1 };
+  if (meta.bal != null) return { amt: meta.bal * (meta.balK || 1), w: meta.counter ? (WEIGHT[meta.counter] ?? 2) : 1 };
   const s = meta.swing;
   const key = meta.power != null ? 'arrow' : s === 'heavy' ? 'heavy' : s === 3 ? 'third' : s === 'air' ? 'air' : s === 'plunge' ? 'plunge'
     : meta.skill ? 'skill' : meta.reaction ? 'skill' : meta.melee ? (meta.heavy ? 'heavy' : 'light') : meta.el != null ? 'spell' : 'light';
-  return { amt: BAL[key], w: meta.crit ? WEIGHT.crit : WEIGHT[key] };
+  return { amt: BAL[key] * (meta.balK || 1), w: meta.crit ? WEIGHT.crit : WEIGHT[key] };   // balK: the weapon's balance damage (logic/gear.js)
 }
 export const createBalance = (size = 'small') => ({ v: 0, max: (SIZE[size] || SIZE.small).bal, t: 0, broken: 0, size });
 // → 'break' when it fills

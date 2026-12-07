@@ -56,6 +56,10 @@ const PS = {
   gale: { coil: pz({ ty: -0.75, tp: 0.4, hy: -0.32, lf: -0.95, lfk: 1.2, lb: 0.7, lbk: 0.7, ax: -0.55, ay: -1.25, ae: -1.35, ox: -1.2, oy: 0.55, oz: 0.45 }),
     hit: pz({ ty: 0.95, tp: 0.35, hy: -0.3, lf: -1.0, lfk: 0.95, lb: 0.85, lbk: 0.3, ax: -1.45, ay: 1.75, ae: -0.04, ox: -0.5, oy: -0.4, oz: 0.8 }),
     follow: pz({ ty: 1.05, tp: 0.3, hy: -0.28, lf: -1.0, lfk: 1.0, lb: 0.8, lbk: 0.35, ax: -1.35, ay: 1.9, ae: -0.2, ox: -0.45, oy: -0.4, oz: 0.8 }) },
+  // shield up: shield forearm raised across the front, the blade drawn back behind it (hit = the parry punch)
+  shield: { coil: pz({ ty: -0.3, tp: 0.15, hy: -0.18, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.0, ay: 0.25, ae: -1.6, ox: -1.25, oy: -0.55, oz: 0.15, oe: -1.55 }),
+    hit: pz({ ty: -0.55, tp: 0.2, hy: -0.2, lf: -0.6, lfk: 0.65, lb: 0.45, lbk: 0.4, ax: -1.0, ay: 0.3, ae: -1.6, ox: -1.5, oy: -0.25, oz: 0.1, oe: -0.75 }),
+    follow: pz({ ty: -0.3, tp: 0.15, hy: -0.18, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.0, ay: 0.25, ae: -1.6, ox: -1.25, oy: -0.55, oz: 0.15, oe: -1.55 }) },
   guard: { coil: pz({ ty: -0.35, tp: 0.12, hy: -0.16, lf: -0.45, lfk: 0.55, lb: 0.35, lbk: 0.35, ax: -1.35, ay: 0.55, ae: -1.45, ox: -1.25, oy: -0.7, oz: 0.3 }),
     hit: pz({ ty: -0.4, tp: 0.15, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.4, ay: 0.6, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.3 }),
     follow: pz({ ty: -0.4, tp: 0.15, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.4, ay: 0.6, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.3 }) },

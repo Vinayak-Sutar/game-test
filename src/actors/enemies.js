@@ -769,7 +769,7 @@ export function createEnemies(G) {
       let pop = o.life <= 0 || o.y < world.heightAt(o.x, o.z) + 0.2 || G.colliders.some(c => !c.dummy && (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < c.r * c.r);
       if (!pop && o.owner === 'enemy' && Math.hypot(P.x - o.x, P.z - o.z) < 0.6 + (o.r || 0) && Math.abs(P.y + 1.1 - o.y) < 1.2 + (o.r || 0)) {
         const spent = G.hurtPlayer(o.dmg || 15, o.x - o.vx, o.z - o.vz, { kind: o.kind || 'strike', el: o.el, src: o.src, proj: true });
-        if (G.lastDefence === 'deflect') { const s = o.src && !o.src.dead ? o.src : null, a = s ? Math.atan2(s.x - o.x, s.z - o.z) : Math.atan2(-o.vx, -o.vz), sp = Math.hypot(o.vx, o.vz) * 1.8;   // sent back where it came from
+        if (G.lastDefence === 'deflect' || G.lastDefence === 'parry') { const s = o.src && !o.src.dead ? o.src : null, a = s ? Math.atan2(s.x - o.x, s.z - o.z) : Math.atan2(-o.vx, -o.vz), sp = Math.hypot(o.vx, o.vz) * 1.8;   // sent back where it came from
           o.vx = Math.sin(a) * sp; o.vz = Math.cos(a) * sp; o.owner = 'player'; o.life = 3; o.m.material = orbMatP; }
         else if (spent) pop = true; }
       if (!pop && o.owner === 'player' && G.bosses && G.bosses.orbHit(o)) pop = true;

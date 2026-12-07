@@ -42,7 +42,7 @@ function capeTexture(th) {   // returns { map, emi }: the cloth, and (for a sing
 // Full-body strike poses. Each swing = coil (anticipation) → hit (strike end) → follow (overshoot), then back to idle.
 // Keys: ty/tp torso yaw/pitch · hy hip drop · lf/lfk front (left) leg hip/knee · lb/lbk back (right) leg · ax/ay/ae sword arm
 // (shoulder pitch/yaw, elbow) · ox/oy/oz off-hand arm · hop (overhead jump height).
-const POSE0 = { ty: 0, tp: 0.05, hy: 0, lf: 0, lfk: 0.1, lb: 0, lbk: 0.1, ax: -0.2, ay: 0, ae: -0.3, ox: 0, oy: 0, oz: 0.1 };
+const POSE0 = { ty: 0, tp: 0.05, hy: 0, lf: 0, lfk: 0.1, lb: 0, lbk: 0.1, ax: -0.2, ay: 0, ae: -0.3, ox: 0, oy: 0, oz: 0.1, oe: -0.5 };   // oe: off-hand elbow
 const P_ = o => ({ ...POSE0, ...o });
 export const mkPose = P_;   // skills build their own pose sets from the same keys
 const POSES = {
@@ -70,6 +70,7 @@ POSES.plunge = { coil: P_({ tp: -0.2, ax: -2.9, ay: 0.1, ae: -0.9, ox: -2.5, oy:
 // Proportions (a grown warrior, not a chibi): leg bone lengths, the hip height they give, the head scale.
 // (Armour is fitted to the body mesh, see fitarmour.js, so nothing is stretched to fit.)
 const THIGH = 0.48, SHIN = 0.44, HIP_H = THIGH + SHIN + 0.11, HEAD_S = 0.95;
+const SHIELD_CARRY = { x: -0.55, y: -0.95, z: 0.25, e: -1.45 };   // left arm while carrying a shield
 const mixPose = (a, b, t) => { const o = {}; for (const k in POSE0) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -150,10 +151,9 @@ export function buildKnight() {
   const sword = grp(arms[0].el, 0, -0.33, 0.02); sword.rotation.x = Math.PI - 0.35; const swordQ0 = sword.quaternion.clone(); const bladeTip = grp(sword, 0, 1.18, 0), stepTmp = new THREE.Vector3();
   // sheathed: the weapon hangs at the left hip, grip up-front, blade down-back
   const sheath = grp(hips, 0.22, 0.04, 0.09); sheath.rotation.order = 'YXZ'; sheath.rotation.set(-1.74, -0.42, 0.2);   // carried flat and angled out behind the hip: the tip stays above knee height and clear of the legs (a steep scabbard reads as a pole between the feet from behind)
-  // the left hand: a second sword or a seal in the hand (mirrors the right), a shield strapped on the forearm (its frame:
-  // face +Z, up along the forearm; turned so the face looks out past the arm)
+  // the left hand: a second sword or a seal in the hand (mirrors the right), a shield strapped on the forearm
   const swordL = grp(arms[1].el, 0, -0.33, 0.02); swordL.rotation.x = Math.PI - 0.35; const bladeTipL = grp(swordL, 0, 1.18, 0);
-  const shieldL = grp(arms[1].el, 0.075, -0.17, 0.0); shieldL.rotation.order = 'YXZ'; shieldL.rotation.set(0, Math.PI / 2, 0);
+  const shieldL = grp(arms[1].el, 0.075, -0.17, 0.0); shieldL.rotation.set(Math.PI / 2, Math.PI / 2, 0);   // shield up = the forearm's front, face = out past the arm: upright when the forearm is level
   // where the inactive items ride: the left sword's own sheath on the right hip, other swords across the back, a stowed
   // shield on the back under the bow, seals at the belt
   const sheathR = grp(hips, -0.22, 0.04, 0.09); sheathR.rotation.order = 'YXZ'; sheathR.rotation.set(-1.74, 0.42, -0.2);
@@ -612,6 +612,8 @@ void main(){
       // sword hand: sheathed, it rests near the hilt at the left hip; drawn, the blade is held low and ready across the body
       arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, lerp(-0.28, -0.5, arm), k), lerp(arms[0].sh.rotation.y, lerp(0.45, 0.3, arm), k), lerp(arms[0].sh.rotation.z, lerp(-0.12, -0.18, arm) - br, k)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, lerp(-1.05, -0.75, arm), k);
       arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -0.08, k), arms[1].sh.rotation.y, lerp(arms[1].sh.rotation.z, 0.22 + br, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.5, k); }
+    if (offFam === 'shield' && !S.jumpArms) { const k = st.air ? 0.4 : 0.85;   // a shield is carried in front of the body, forearm across, not swung
+      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, SHIELD_CARRY.x, k), lerp(arms[1].sh.rotation.y, SHIELD_CARRY.y, k), lerp(arms[1].sh.rotation.z, SHIELD_CARRY.z, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, SHIELD_CARRY.e, k); }
     if (S.jumpArms) {
       const J = S.jumpArms, fwdArm = J.lead === 0 ? 1 : 0;   // arm opposite the lead leg swings forward
       for (let i = 0; i < 2; i++) {
@@ -639,7 +641,7 @@ void main(){
     if (st.atk && !(a > 0.5)) {
       const K = st.atk.pose || POSES[st.atk.kind] || POSES[1], ph = st.atk.ph, ch = st.atk.charge || 0;
       const base = { ty: torso.rotation.y, tp: torso.rotation.x, hy: 0, lf: legs[1].hip.rotation.x, lfk: legs[1].knee.rotation.x, lb: legs[0].hip.rotation.x, lbk: legs[0].knee.rotation.x,
-        ax: arms[0].sh.rotation.x, ay: arms[0].sh.rotation.y, ae: arms[0].el.rotation.x, ox: arms[1].sh.rotation.x, oy: arms[1].sh.rotation.y, oz: arms[1].sh.rotation.z };
+        ax: arms[0].sh.rotation.x, ay: arms[0].sh.rotation.y, ae: arms[0].el.rotation.x, ox: arms[1].sh.rotation.x, oy: arms[1].sh.rotation.y, oz: arms[1].sh.rotation.z, oe: arms[1].el.rotation.x };
       let Q, spin = 0, glow = 0;
       if (ph < 1) {   // anticipation: snap into the coil, then hold (a charged heavy trembles)
         if (st.atk.kind === 'heavy') {
@@ -680,7 +682,7 @@ void main(){
       torso.rotation.y = Q.ty; torso.rotation.x = Q.tp;
       if (!st.atk.upper) { hips.position.y += Q.hy; legs[1].hip.rotation.x = Q.lf; legs[1].knee.rotation.x = Q.lfk; legs[0].hip.rotation.x = Q.lb; legs[0].knee.rotation.x = Q.lbk; }   // upper-body casts: the legs keep walking
       if (S.shZ && st.atk.kind === 'heavy' && st.atk.ph < 1) { legs[0].hip.rotation.z = S.shZ[0]; legs[1].hip.rotation.z = S.shZ[1]; for (const L2 of legs) L2.ankle.rotation.x = -(L2.hip.rotation.x + L2.knee.rotation.x) * 0.85; } else S.shZ = null;
-      arms[0].sh.rotation.set(Q.ax, Q.ay, 0); arms[0].el.rotation.set(Q.ae, 0, 0); arms[1].sh.rotation.set(Q.ox, Q.oy, Q.oz); arms[1].el.rotation.set(-0.5, 0, 0);
+      arms[0].sh.rotation.set(Q.ax, Q.ay, 0); arms[0].el.rotation.set(Q.ae, 0, 0); arms[1].sh.rotation.set(Q.ox, Q.oy, Q.oz); arms[1].el.rotation.set(Q.oe, 0, 0);
       head.rotation.y = -Q.ty * 0.55;   // keep the eyes on the target while the body twists
       root.rotation.y = st.yaw + spin;
       mats.blade.emissive.set(st.trailCol || '#fff0d8').multiplyScalar(glow * 0.9);
