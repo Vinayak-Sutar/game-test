@@ -129,7 +129,7 @@ function duelistModel() {
 /* ---------------- boss controller ---------------- */
 export function createBosses(G) {
   const { scene, world, particles } = G;
-  let B = null, LP = null; const lobs = [], pools = [], lines = [], spikes = [];
+  let B = null, LP = null; const lobs = [], pools = [], lines = [], spikes = [], clouds = [];
   const groundY = (x, z) => world.heightAt(x, z);
   const bar = () => document.querySelector('#bossbar');
   // lava: dark crust with glowing veins (noise-cut emissive), pulsing
@@ -174,6 +174,7 @@ export function createBosses(G) {
     for (const k of spikes) scene.remove(k.m); spikes.length = 0;
     for (const l of lobs) { scene.remove(l.m); if (l.tele) l.tele.kill = true; } lobs.length = 0;
     for (const p of pools) scene.remove(p.m); pools.length = 0;
+    for (const c of clouds) scene.remove(c.m); clouds.length = 0;
     for (const l of lines) if (l.tele) l.tele.kill = true; lines.length = 0;
     G.dark = 0; if (bar()) bar().hidden = true;
     if (G.arenaPillars) arenaReset(true);
@@ -467,7 +468,8 @@ export function createBosses(G) {
     switch (b.st) {
       case 'trans': wantH = 3.6; b.x = damp(b.x, AC.x, 2, dt); b.z = damp(b.z, AC.z, 2, dt); if ((b.t -= dt) <= 0) { b.st = 'idle'; b.t = 0.8; } break;
       case 'idle': { let mx = 0, mz = 0; if (d < 5) { mx = -dx / d; mz = -dz / d; } else if (d > 8) { mx = dx / d; mz = dz / d; } mx += dz / d * 0.7; mz -= dx / d * 0.7; const sp = 2 + 0.5 * b.phase; b.x += mx * sp * dt; b.z += mz * sp * dt;
-        if ((b.t -= dt) <= 0) next(b, P); break; }
+        if ((b.t -= dt / BR.idleK(b.brain)) <= 0) next(b, P); break; }
+      case 'dustw': wantH = 3.4; b.wing += dt * 10; if ((b.t -= dt) <= 0) { b.tele = null; dustCloud(b.bx, b.bz); G.shake(0.15); sfx('poof'); b.st = 'idle'; b.t = idleT; } break;
       case 'volley': if (!b.f1 && b.t < 0.5) { b.f1 = true; radial(b, b.phase === 3 ? 16 : 12, 0, 5, '#c95b7c', 12, b.y + b.hy - 0.4); } if (!b.f2 && b.t < 0.15) { b.f2 = true; radial(b, b.phase === 3 ? 16 : 12, 0.5, 4, '#c95b7c', 12, b.y + b.hy - 0.4); } if ((b.t -= dt) <= 0) { b.st = 'idle'; b.t = idleT; } break;
       case 'divew': wantH = 3.2; if (b.t > 0.3) { b.dir = toP; reaim(b, b.x, b.y, b.z, b.dir, 14, 2.4, b.t, '#c95b7c'); } if ((b.t -= dt) <= 0) { b.st = 'dive'; b.t = 0.8; b.hitP = false; b.tele = null; sfx('dash'); } break;
       case 'dive': wantH = 0.9; b.x += Math.sin(b.dir) * 13 * dt; b.z += Math.cos(b.dir) * 13 * dt; b.yaw = b.dir;
@@ -489,14 +491,33 @@ export function createBosses(G) {
     M.body.rotation.x = b.st === 'dive' ? 0.5 : b.st === 'rest' ? -0.2 : 0;
     G.dark = damp(G.dark, b.phase === 3 ? 0.88 : 0, 1.5, dt);
   }
+  // the Moth's moves: volleys and spirals of orbs, dives at you, shadow lines (jump them), mites, and Spore Dust (a cloud
+  // that saps the stamina of anyone guarding inside it) against a shield
+  const MMOVES = [
+    { id: 'volley', w: 1, vs: { turtle: 0.4 } },
+    { id: 'dive', w: 0.9, vs: { range: 2.5 } },
+    { id: 'spiral', w: 0.7, when: c => c.phase >= 2, vs: { dodge: 1 } },
+    { id: 'lines', w: 0.8, when: c => c.phase >= 2, vs: { dodge: 2, turtle: 1 } },
+    { id: 'summon', w: 0.45, when: c => c.phase === 2, cd: 10 },
+    { id: 'dust', w: 0.25, vs: { turtle: 6, parry: 0.5 }, cd: 6 },
+  ];
   function next(b, P) {
-    const L = b.phase === 1 ? ['volley', 'dive', 'volley', 'dive'] : b.phase === 2 ? ['spiral', 'lines', 'dive', 'summon', 'volley', 'lines'] : ['lines', 'dive', 'spiral', 'volley', 'dive', 'lines'];
-    const a = L[b.atkI++ % L.length];
+    const a = BR.wantsCloser(b.brain) ? 'dive' : BR.pick(b.brain, MMOVES, { phase: b.phase });
     if (a === 'volley') { b.st = 'volley'; b.t = 0.95; b.f1 = b.f2 = false; b.sa = Math.random() * 6.3; }
     else if (a === 'dive') { b.st = 'divew'; b.t = 0.9; b.dir = Math.atan2(P.x - b.x, P.z - b.z); b.tele = warn(b, 'thrust', 0.9, { size: 2, pt: bpt(b, 0.6, b.hy), decal: ['lane', b.x, b.y, b.z, b.dir, 14, 2.4, 0.9, '#c95b7c'] }); }
     else if (a === 'spiral') { b.st = 'spiral'; b.t = 2.4; b.sa = Math.random() * 6.3; b.sT = 0; }
     else if (a === 'lines') { b.st = 'linesw'; b.t = 1.0; lines.length = 0; const n = b.phase === 3 ? 4 : 3; for (let k = 0; k < n; k++) { const a2 = k ? Math.random() * Math.PI * 2 : Math.atan2(P.x - b.x, P.z - b.z) + Math.PI / 2, len = 12, cx = P.x + (k ? (Math.random() - 0.5) * 4 : 0), cz = P.z + (k ? (Math.random() - 0.5) * 4 : 0), sx = cx - Math.sin(a2) * len / 2, sz = cz - Math.cos(a2) * len / 2; lines.push({ x: sx, z: sz, a: a2, len, tele: G.tele.markLane(sx, groundY(sx, sz), sz, a2, len, 1.1, 1.0, '#c95b7c') }); } sfx('sweepT'); }   // shadow lines that slash along the ground: jump them
     else if (a === 'summon') { b.st = 'summon'; b.t = 0.7; }
+    else if (a === 'dust') { b.st = 'dustw'; b.t = 0.75; b.bx = P.x; b.bz = P.z; b.tele = G.tele.mark(P.x, groundY(P.x, P.z), P.z, 0, 2.8, 6.3, 0.75, '#d9a0c0'); sfx('whoosh', 0.3); }
+  }
+  // Spore Dust: a lingering cloud. Guarding inside it saps stamina fast (and stops it coming back); moving through is fine
+  const cloudMat = () => new THREE.MeshBasicMaterial({ color: '#d9a0c0', transparent: true, opacity: 0.22, depthWrite: false });
+  function dustCloud(x, z) { const m = new THREE.Mesh(new THREE.CircleGeometry(2.8, 20).rotateX(-Math.PI / 2), cloudMat()); m.position.set(x, groundY(x, z) + 0.08, z); m.renderOrder = 3; scene.add(m); clouds.push({ m, x, z, r: 2.8, t: 5.5, told: false }); }
+  function updClouds(dt, P) {
+    for (let i = clouds.length - 1; i >= 0; i--) { const c = clouds[i]; c.t -= dt; if (c.t <= 0) { scene.remove(c.m); c.m.material.dispose(); clouds.splice(i, 1); continue; }
+      c.m.material.opacity = Math.min(0.22, c.t * 0.1);
+      if (Math.random() < dt * 14) particles.dust.spawn({ x: c.x + (Math.random() - 0.5) * c.r * 1.6, y: c.m.position.y + Math.random() * 1.6, z: c.z + (Math.random() - 0.5) * c.r * 1.6, vy: 0.3, drag: 1, life: 1.4, size: 0.5, grow: 1.5, a: 0.35, col: new THREE.Color('#d9a0c0') });
+      if (P.guarding && Math.hypot(P.x - c.x, P.z - c.z) < c.r) { P.stam.v = Math.max(0, P.stam.v - 28 * dt); P.stam.wait = Math.max(P.stam.wait, 0.3); if (!c.told) { c.told = true; G.num(P.x, P.y + 2.6, P.z, 'spores sap your guard', false, '#d9a0c0'); } } }
   }
 
 
@@ -507,10 +528,22 @@ export function createBosses(G) {
     b.burnT = 8; b.wasBurning = true; G.num(b.x, b.y + 5, b.z, 'ARMOUR ABLAZE', true, '#ff9a4a'); G.flash(b.x, b.y + 2.5, b.z, '#ff8a3a', 14, 0.5); sfx('boom'); G.shake(0.35); G.slowmo(0.35, 0.4);
     particles.burst(b.x, b.y + 2.4, b.z, 30, ['#ff7a2a', '#ffb04a', '#2e2a1c'], { s1: 6, up: 3, size: 0.1, l1: 0.9 });
   }
+  // the Warden's moves: root lanes and thorn volleys at range, the vine sweep up close, burrowing to reach you, and the
+  // Bramble Bind (roots that grab you from the ground) against a shield
+  const WMOVES = [
+    { id: 'roots', w: 1, vs: { range: 1, dodge: 0.5 } },
+    { id: 'volley', w: 0.8, vs: { range: 1.2, turtle: 0.6 } },
+    { id: 'sweep', w: 0.7, when: c => c.d < 6, vs: { pressure: 2.5, dodge: 0.5, passive: 0.5 } },
+    { id: 'burrow', w: 0.6, when: c => c.phase === 2, vs: { range: 3 } },
+    { id: 'seed', w: 0.45, when: c => c.phase === 2, cd: 8 },
+    { id: 'bind', w: 0.25, when: c => c.d < 10, vs: { turtle: 7, parry: 0.5 }, cd: 4 },
+  ];
   function wardenNext(b, P, d) {
-    const L = b.phase === 2 ? ['roots', 'burrow', 'volley', 'seed', 'roots', 'sweep', 'burrow', 'volley'] : ['roots', 'volley', 'sweep', 'roots', 'volley'];
-    let n = L[b.atkI++ % L.length]; if (n === 'sweep' && d > 6) n = 'roots'; if (d < 4.5 && n !== 'burrow' && n !== 'seed' && Math.random() < 0.5) n = 'sweep';
-    if (n === 'roots') { b.st = 'rootsw'; b.t = 1.0; lines.length = 0; const toP = Math.atan2(P.x - b.x, P.z - b.z), spread = b.phase === 2 ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.32, 0, 0.32];
+    let n = BR.wantsCloser(b.brain) ? (b.phase === 2 ? 'burrow' : 'bind') : BR.pick(b.brain, WMOVES, { d, phase: b.phase });
+    if (d < 4.5 && (n === 'roots' || n === 'volley') && Math.random() < 0.3) n = 'sweep';   // crowded: it swats
+    if (n === 'bind') { b.st = 'bindw'; b.t = 0.85; b.bx = P.x + (P.vx || 0) * 0.25; b.bz = P.z + (P.vz || 0) * 0.25;
+      b.tele = G.tele.mark(b.bx, groundY(b.bx, b.bz), b.bz, 0, 1.7, 6.3, 0.85, '#b6d86a'); warn(b, 'peril', 0.85, { size: 2.4, pt: bpt(b, 0, 3.4) }); sfx('roots'); }   // Bramble Bind: jump it or dash out
+    else if (n === 'roots') { b.st = 'rootsw'; b.t = 1.0; lines.length = 0; const toP = Math.atan2(P.x - b.x, P.z - b.z), spread = b.phase === 2 ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.32, 0, 0.32];
       for (const o of spread) { const a = toP + o, len = 15; lines.push({ x: b.x + Math.sin(a) * 1.4, z: b.z + Math.cos(a) * 1.4, a, len, tele: G.tele.markLane(b.x + Math.sin(a) * 1.4, b.y, b.z + Math.cos(a) * 1.4, a, len, 1.5, 1.0, '#b6d86a') }); } sfx('roots'); b.tele = warn(b, 'sweep', 1.0, { size: 2.4 }); }
     else if (n === 'volley') { b.st = 'volleyw'; b.t = 0.8; b.f1 = false; b.sa = Math.random() * 6.3; warn(b, 'strike', 0.42, { el: 2, size: 2, pt: bpt(b, 0, 2.4) }); }
     else if (n === 'sweep') { b.st = 'sweepw'; b.t = 1.0; b.tele = warn(b, 'sweep', 1.0, { size: 2.6, decal: ['add', b.x, b.y, b.z, 0, 5.4, 6.3, 1.0, '#b6d86a'] }); }
@@ -526,7 +559,12 @@ export function createBosses(G) {
     if (!under && b.st !== 'emerge') b.yaw += clamp(angDiff(toP, b.yaw), -1.4 * dt, 1.4 * dt);
     let arm = 0;
     switch (b.st) {
-      case 'walk': if (b.phase === 2 && d > 6) { b.x += Math.sin(b.yaw) * 0.9 * dt; b.z += Math.cos(b.yaw) * 0.9 * dt; } if ((b.t -= dt) <= 0) wardenNext(b, P, d); break;
+      case 'walk': if (b.phase === 2 && d > 6) { b.x += Math.sin(b.yaw) * 0.9 * dt; b.z += Math.cos(b.yaw) * 0.9 * dt; } if ((b.t -= dt / BR.idleK(b.brain)) <= 0) wardenNext(b, P, d); break;
+      case 'bindw': arm = 0.9; if (Math.random() < 0.7) particles.puff(b.bx + (Math.random() - 0.5) * 2.4, groundY(b.bx, b.bz), b.bz + (Math.random() - 0.5) * 2.4, 1, '#6a5a44', { s: 1 });
+        if ((b.t -= dt) <= 0) { b.tele = null; G.shake(0.35); sfx('vine');
+          for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28; spike(b.bx + Math.sin(a) * 1.1, b.bz + Math.cos(a) * 1.1, k * 0.01); } spike(b.bx, b.bz, 0);
+          if (Math.hypot(P.x - b.bx, P.z - b.bz) < 1.7 && hurt(18, b.bx, b.bz, A(b, 'peril', { low: true })) && G.lastDefence === 'hit') { P.stunT = Math.max(P.stunT || 0, 1.0); P.vx = P.vz = 0; G.num(P.x, P.y + 2.6, P.z, 'BOUND', true, '#b6d86a'); }
+          b.st = 'walk'; b.t = 1.2; } break;
       case 'rootsw': arm = 0.7; if ((b.t -= dt) <= 0) {
         let hitP = false;
         for (const L of lines) { const ex = Math.sin(L.a), ez = Math.cos(L.a); for (let k = 0; k < 11; k++) spike(L.x + ex * k * 1.4 + (Math.random() - 0.5) * 0.4, L.z + ez * k * 1.4 + (Math.random() - 0.5) * 0.4, k * 0.035);
@@ -690,6 +728,7 @@ export function createBosses(G) {
     for (let i = lobs.length - 1; i >= 0; i--) { const l = lobs[i]; l.t += dt; if (l.t < 0) { l.m.visible = false; continue; } l.m.visible = true; const u = Math.min(1, l.t / l.dur);
       const x = lerp(l.x0, l.x1, u), z = lerp(l.z0, l.z1, u), y = lerp(l.y0, groundY(l.x1, l.z1), u) + Math.sin(u * Math.PI) * 5; l.m.position.set(x, y, z); l.m.rotation.x += dt * 6;
       if (u >= 1) { scene.remove(l.m); lobs.splice(i, 1); particles.burst(x, y, z, 14, ['#ff7a2a', '#ffb04a', '#3a2a22'], { s1: 5, size: 0.1 }); if (Math.hypot(P.x - x, P.z - z) < 1.4) hurt(16, x, z, A(B, 'strike', { el: 0, proj: true })); pool(x, z, 1.1); } }
+    updClouds(dt, P);
     // lava pools: hurt unless crusted over by frost
     for (let i = pools.length - 1; i >= 0; i--) { const p = pools[i]; p.t -= dt; p.tick -= dt; if (p.t <= 0) { scene.remove(p.m); pools.splice(i, 1); continue; }
       p.m.material.opacity = Math.min(0.95, p.t); if (!p.cooled) p.m.material.emissiveIntensity = 1.8 + Math.sin(performance.now() * 0.004 + p.x) * 0.6; if (!p.cooled && Math.random() < dt * 3) particles.add.spawn({ x: p.x + (Math.random() - 0.5) * p.r, y: p.m.position.y, z: p.z + (Math.random() - 0.5) * p.r, vy: 1, life: 0.6, size: 0.07, col: new THREE.Color('#ffb04a') });
