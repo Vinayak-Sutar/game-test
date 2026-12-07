@@ -146,7 +146,10 @@ export function createSkills(G, { P, targets }) {
   }
   const bigHit = n => { if (n) { sfx('hit', true); } return n; };
   // spells share these helpers (actors/spells.js)
-  const SW = createSpellRuns({ G, P, V, FX, particles, world, knight, targets, ess, get K() { return K; }, anim, once: (k, t) => once(k, t), drive: (s, d) => drive(s, d), infuse, screen, bigHit });
+  // spell seals (logic/gear.js spellK): the power and cost of the spell being cast, set at each cast
+  let spellPow = 1, spellCost = 1, readySlot = 4;
+  const sealK = A => (G.spellK ? G.spellK(A.school) : { power: 1, cost: 1 });
+  const SW = createSpellRuns({ G, P, V, FX, particles, world, knight, targets, ess, pw: () => spellPow, costK: () => spellCost, get K() { return K; }, anim, once: (k, t) => once(k, t), drive: (s, d) => drive(s, d), infuse, screen, bigHit });
 
   /* ---------- the skills ---------- */
   const RUN = {
@@ -559,13 +562,14 @@ export function createSkills(G, { P, targets }) {
     { const g = G.gearFor ? G.gearFor(A) : true; if (g !== true) { G.skillDenied && G.skillDenied(slot, g); return false; } }   // bow skills need a bow, sword skills a sword (pulled out of the other slot if there)
     if (K && !(spell && K.t >= K.cancel)) return false;   // a spell can cut the recovery of whatever ran before it (weave spells into skills)
     if (P.hp <= 0 || P.dashT > 0 || P.plunge || P.zip || P.ghost) return false;
-    if (spell && !ess.can(A.cost)) { G.skillDenied && G.skillDenied(slot, 'ess'); return false; }
+    const sk = spell ? sealK(A) : null;
+    if (spell && !ess.can(A.cost * sk.cost)) { G.skillDenied && G.skillDenied(slot, 'ess'); return false; }
     if (!spell && G.stam && !G.stam.can()) { G.stam.deny(); return false; }   // sword and bow skills cost stamina (spells cost Essence)
     if (K) end();
     if (!spell && !A.bow && knight.sheathed) knight.setSheathed(false, false);
     let yaw = pickYaw(inp, id); const el = spell ? (A.el ?? P.elem) : P.elem;
     K = { id, slot, type: A.type, src: inp.skillSrc || 'kb', auto: inp.skillSrc === 'touch' || !!inp.skillAuto, held: true, t: 0, yaw, el, col: spell && A.el == null ? SCHOOLS[A.school].col : ELEM[el].col, hit: new Map(), ev: new Set(), armor: false, cancel: Infinity, vx: 0, vz: 0, damp: 25, lift: 0 };
-    if (spell) { [K.tx, K.tz] = pickPoint(inp, id, yaw); if (K.tx !== P.x || K.tz !== P.z) K.yaw = yaw = Math.atan2(K.tx - P.x, K.tz - P.z); ess.spend(A.cost); if (A.el != null) P.elem = A.el; }   // casting attunes the element
+    if (spell) { [K.tx, K.tz] = pickPoint(inp, id, yaw); if (K.tx !== P.x || K.tz !== P.z) K.yaw = yaw = Math.atan2(K.tx - P.x, K.tz - P.z); ess.spend(A.cost * sk.cost); spellPow = sk.power; spellCost = sk.cost; readySlot = slot; if (A.el != null) P.elem = A.el; }   // casting attunes the element · the seal hand recasts this one
     P.yaw = yaw; P.atk = null; P.drawing = false; P.draw = 0; P.autoRel = false; P.queued = false; P.buf = 0; P.bowBuf = 0; P.combatT = 0; P.skill = K;
     K.upper = !!RUN[id].upper; K.bow = !!RUN[id].bow;
     if (!spell && G.stam) G.stam.spend('skill');
@@ -613,7 +617,7 @@ export function createSkills(G, { P, targets }) {
   function setSlot(where, i, id) { const ok = assign(lo, where, i, id, ABILITIES); if (ok) save(); return ok; }
   function clearWheel(i) { lo.wheel[i] = null; save(); }
   function resetCd() { for (const k in cd) cd[k] = 0; ess.fill(); }
-  return { cast, update, onHurt, onMeleeHit, setSlot, clearWheel, resetCd, cancel: end, get slots() { return lo.skills; }, get loadout() { return lo; }, refId, cd, ess, get active() { return K; },
+  return { get readySlot() { return readySlot; }, cast, update, onHurt, onMeleeHit, setSlot, clearWheel, resetCd, cancel: end, get slots() { return lo.skills; }, get loadout() { return lo; }, refId, cd, ess, get active() { return K; },
     spells: SW, gainEss: n => ess.gain(n), resetWorld: () => SW.reset(),
     frac: id => (cd[id] > 0 ? cd[id] / (ABILITIES[id].cd * (G.skillCdK ? G.skillCdK() : 1)) : 0) };
 }

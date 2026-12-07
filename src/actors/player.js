@@ -333,6 +333,9 @@ export function createPlayer(G) {
   syncHands(GEAR.DEFAULT_HANDS);
   G.onHands = h => syncHands(h);
   G.leftFam = () => H.fL; G.handsNow = () => H;
+  // spell seals: how strong and how dear spells are with what is held; casts come out of the seal's hand
+  G.spellK = school => GEAR.spellK(H.R, H.L, school);
+  G.castHand = v => (GEAR.sealHand(H.R, H.L) === 'r' && knight.handR ? knight.handR(v) : knight.handL(v));
   const setHands = h => (G.setHands ? G.setHands(h) : syncHands(h));
   // swap one hand to its other slot: a quick draw from where the item rides (not mid-swing, mid-draw or mid-skill)
   function swapHand(side) {
@@ -450,7 +453,7 @@ export function createPlayer(G) {
     if (H.fL !== 'bow') inp = { ...inp, drawHeld: false, fire: false, loose: false };
     if (H.fL === 'shield') inp = { ...inp, guard: inp.guard || inp.leftHeld, guardPress: inp.guardPress || inp.leftPress };   // shield: right click blocks / parries
     if (H.fL === 'sword') inp = { ...inp, offPress: inp.leftPress, offHeld: inp.leftHeld };   // a sword in the left hand: right click slashes with it
-    if (H.fR !== 'sword') inp = { ...inp, rightPress: inp.attackPress, attackPress: false, attackHeld: false };   // a seal in the right hand casts instead (see updSeal)
+    if (H.fR !== 'sword') inp = { ...inp, rightPress: inp.attackPress, rightHeld: inp.attackHeld, attackPress: false, attackHeld: false };   // a seal in the right hand casts instead (see updSeal)
     // knocked down / guard broken: no control (from a knockdown, a dash after a moment = a get-up roll)
     if (P.knockT > 0 || P.stunT > 0) {
       const roll = P.knockT > 0 && inp.dash && P.knockT < 0.75;
@@ -486,6 +489,11 @@ export function createPlayer(G) {
     P.assist = P.drawing && P.autoRel ? P.assistLock : inp.aimTarget || null;
     P.moveIn = Math.hypot(inp.mx, inp.mz) > 0.3; if (P.moveIn) P.mvYaw = Math.atan2(inp.mx, inp.mz);
     const want = Math.atan2(P.ax - P.x, P.az - P.z), loop = G.chargeLoop();
+    // a seal's hand button casts the ready spell (the last one cast); held = keeps a charge or channel going
+    { const sr = H.fR === 'seal', sl = H.fL === 'seal';
+      const press = (sr && inp.rightPress) || (sl && inp.leftPress), held = (sr && inp.rightHeld) || (sl && inp.leftHeld);
+      if (press && inp.skill == null && G.skills) { inp = { ...inp, skill: G.skills.readySlot, skillSrc: 'kb' }; P.sealHeld = true; }
+      if (P.sealHeld) { if (held && P.skill) inp = { ...inp, skillHeld: true }; else if (!held) P.sealHeld = false; } }
     if (G.skills) inp = G.skills.update(dt, inp);   // weapon skills: casts, runs the active one, blocks what it overrides
 
     // how long the stick has been held, and the facing from before (a step dash keeps that facing, not the half-turn)

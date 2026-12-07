@@ -47,7 +47,8 @@ export function createSpellRuns(c) {
   const B = { kindle: 0, ward: 0, wardHits: 0, mend: 0, wardShell: null };   // buffs on the Knight
   const add = o => { live.push(o); return o; };
   const hv = new THREE.Vector3();
-  const hand = () => (knight.handL ? knight.handL(hv) : hv.set(P.x, P.y + 1.3, P.z));
+  const hand = () => (G.castHand ? G.castHand(hv) : knight.handL ? knight.handL(hv) : hv.set(P.x, P.y + 1.3, P.z));   // the seal's hand (left by default)
+  const pw = () => (c.pw ? c.pw() : 1);   // a spell seal's power on this cast (logic/gear.js spellK)
   const isBig = t => !t.enemy || !t.ref.es || (t.ref.T && t.ref.T.heavy && t.ref.T.heavy < 0.5) || t.ref.type === 'mud';
   const col = el => (el != null ? ELEM[el].col : '#b48cff');
   const aimY = t => (t.y || 0) + Math.min(1.2, (t.h || 1.8) * 0.55);
@@ -64,7 +65,7 @@ export function createSpellRuns(c) {
       set.add(t.ref); n++;
       if (o.pre) o.pre(t);
       const kx = dx || Math.sin(o.yaw || 0), kz = dz || Math.cos(o.yaw || 0);
-      t.hit(dmg, kx, kz, knock, { spell: true, el: o.el, area: !!o.area, proj: !!o.proj, slam: !!o.slam, height: t.enemy ? (t.ref.ly || 0) : 0, launch: o.launch || 0, heavy: !!o.heavy, skill: o.id });
+      t.hit(Math.round(dmg * pw()), kx, kz, knock, { spell: true, el: o.el, area: !!o.area, proj: !!o.proj, slam: !!o.slam, height: t.enemy ? (t.ref.ly || 0) : 0, launch: o.launch || 0, heavy: !!o.heavy, skill: o.id });
       V.sparks(t.x, aimY(t), t.z, o.sparks ?? 6, { cols: [o.col || col(o.el), '#ffffff'], s0: 3, s1: 9, up: 2, life: 0.35, w: 0.03 });
       if (o.onHit) o.onHit(t);
     }
@@ -78,7 +79,7 @@ export function createSpellRuns(c) {
   // o: x y z vx vy vz r col el dmg knock pierce g life mesh trail onHit(t) onEnd(x, y, z) pre(t)
   function shot(o) {
     const m = o.mesh || new THREE.Mesh(GEO.ball, glowMat(o.col, 3)); if (!o.mesh) m.scale.setScalar(o.r || 0.2); m.position.set(o.x, o.y, o.z); scene.add(m);
-    const S = { ...o, m, t: 0, hits: new Set(), left: o.pierce || 1 };
+    const S = { ...o, m, t: 0, hits: new Set(), left: o.pierce || 1, dmg: Math.round((o.dmg || 0) * pw()) };
     return add({ update(dt) {
       S.t += dt; S.vy = (S.vy || 0) - (S.g || 0) * dt; S.x += S.vx * dt; S.y += S.vy * dt; S.z += S.vz * dt; m.position.set(S.x, S.y, S.z);
       if (S.spin) m.rotation.x += dt * S.spin; else if (S.face) m.lookAt(S.x + S.vx, S.y + S.vy, S.z + S.vz);
@@ -299,7 +300,7 @@ export function createSpellRuns(c) {
       if (k.t >= W && !k.done) {
         if (!live) { k.done = true; k.dt0 = k.t; }
         else {
-          ess.drain(S.drain * dt);
+          ess.drain(S.drain * (c.costK ? c.costK() : 1) * dt);
           // steer the stream toward the cursor / crosshair / stick
           const aim = k.src === 'kb' && P.ax != null ? Math.atan2(P.ax - P.x, P.az - P.z) : P.moveIn ? P.mvYaw : k.yaw; k.yaw += angDiff(aim, k.yaw) * (1 - Math.exp(-5 * dt));
           const p = hand(), fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
