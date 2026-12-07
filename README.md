@@ -4,11 +4,11 @@ A 3D (Three.js) top-down action-adventure sandbox for discovering the game's mec
 Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-test/`
 
 ## Controls (PC)
-- **Move** WASD · **Strike** left click (3-hit combo, hold = charged spin; steer swings mid-attack with WASD)
-- **Bow** right click only: tap = quick shot (a fast snap draw, works anywhere, no target needed) · hold = draw (a thin aim line on the ground; its cone closes as the draw fills) · release to shoot; release when the string flashes white = perfect shot (×1.7, pierces 2). Taps fire at a steady rhythm (about 3 a second, one tap buffered) with a light kick and no camera movement; the camera's aim focus (draw zoom, the view sliding toward the landing point, the third-person over-the-shoulder close-in) only starts once a draw is held about a quarter second, and holds steady through follow-up held shots. Left click stays the sword. Dev panel *Mouse bow* also offers a Where Winds Meet style scheme (hold right to aim, left click to shoot). While drawing, the **mouse wheel raises or lowers the bow**: wheel down aims at the ground (down to right by your feet; frost on water there makes an ice road you can walk out on), wheel up lobs: the arrow flies a real ballistic arc (over walls, or steeply onto the water right in front of you) with a dotted arc preview and landing mark (Dev panel: full / first part only / off). Hovering an enemy aims at it. Bow taps during a swing are buffered and cancel its recovery · **Elements** 1–4
+- **Move** WASD · **Right hand** left click · **Left hand** right click (what each does depends on the item: see *Hands* below) · **Strike** (a sword in the right hand) left click (3-hit combo, hold = charged spin; steer swings mid-attack with WASD)
+- **Bow** (a left-hand item) right click: tap = quick shot (a fast snap draw, works anywhere, no target needed) · hold = draw (a thin aim line on the ground; its cone closes as the draw fills) · release to shoot; release when the string flashes white = perfect shot (×1.7, pierces 2). Taps fire at a steady rhythm (about 3 a second, one tap buffered) with a light kick and no camera movement; the camera's aim focus (draw zoom, the view sliding toward the landing point, the third-person over-the-shoulder close-in) only starts once a draw is held about a quarter second, and holds steady through follow-up held shots. Left click stays the sword. Dev panel *Mouse bow* also offers a Where Winds Meet style scheme (hold right to aim, left click to shoot). While drawing, the **mouse wheel raises or lowers the bow**: wheel down aims at the ground (down to right by your feet; frost on water there makes an ice road you can walk out on), wheel up lobs: the arrow flies a real ballistic arc (over walls, or steeply onto the water right in front of you) with a dotted arc preview and landing mark (Dev panel: full / first part only / off). Hovering an enemy aims at it. Bow taps during a swing are buffered and cancel its recovery · **Elements** 1–4
 - **Jump** Space — in the air: click = **air slash** (a quick cut with a little hang, 2 per jump); keep holding the click = **plunge** (reverse-grip down-thrust: hands lift at the apex, drive straight down blade-first, kneel into a shockwave that cracks the ground; damage grows with the fall height; dash cancels the landing), Shift = air dash, drawing the bow slows your fall. Ground attacks (charges, slams, ground lines, lunges, fire) can be jumped over.
 - **Dash** goes the way you push the stick / keys. Roaming, the Knight turns into it and lunges; in combat (locked on, bow up, mid-swing or just after, or within ~2 s of fighting while standing his ground) he keeps facing his foe and **side-steps** (leans into it, lead leg reaching, arms out for balance) or **hops back** (feet off the ground, blade up on guard), a little shorter than the lunge; diagonals blend the two. With no direction it lunges forward.
-- **Dash key** tap Shift · **Sprint** hold Shift (after the dash) · **Walk** hold Ctrl · **Spawn** B (enemies, bosses, god mode) · **Map** M · **Ghost** the HUD *Gh* button (or the Dev panel) · **Dev panel** ` · zoom with the wheel · Esc menu
+- **Dash key** tap Shift · **Sprint** hold Shift (after the dash) · **Walk** hold Ctrl · **Swap hands** Y = right hand, B = left hand (each hand has two slots) · **Spawn** P (enemies, bosses, god mode) · **Map** M · **Ghost** the HUD *Gh* button (or the Dev panel) · **Dev panel** ` · zoom with the wheel · Esc menu
 - **Tools** pick: hold **Tab** and flick toward one, let go (tap Tab = previous tool) · use: **E** — tap = throw at the nearest foe (it follows them), hold = aim with the reticle, let go = throw; right-click or dash cancels
 - **Guard** hold Q (tap it just before a blow lands = deflect) · **Flask** 5 · **Next element** V · **View** N switches Isometric ↔ Third person · **Lock on** T or middle-click · **Sheathe / draw** H
 - **Weapon skills** R · F · C · X (clicking a slot on the bar also casts) · **Spells** 1 · 2 · 3 · 4, always · **Z** (tap) flips R F C X to the spell page and back, like the touch *Sk / Sp* button (the bar shows which page is up) · **Ability wheel** hold **G**, flick toward a slot, let go (tap G = cast the last wheel pick again; time slows while it is open) · **K** or the HUD *Skills* button opens the **Grimoire**
@@ -17,12 +17,47 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - Touch: left thumb moves (analog: a light push walks, a full push runs; hold **Dash** to sprint), **Strike**, **Jump**, **Dash** buttons, **Bow** (a ring shows around it while held): drag to aim and draw a flat shot; **hold still** to draw at the nearest target (left stick steers), then **slide up to raise the bow into a lob, or down to shoot at the ground near you**; tap = quick shot (straight ahead if nothing is near). Four **skill buttons** arc around Strike: tap = cast (aims at the lock-on target or the nearest foe), drag = aim (a ground marker shows the skill's area), drag back onto the button and let go = cancel. The small **Sk / Sp** button beside them flips the four buttons between skills and spells; **hold it and drag** to open the ability wheel.
 
 ## Controls (gamepad, standard layout)
-- **Left stick** move (analog: light push walks, full push runs) · **Right stick** aim · **RT** bow (tap = quick shot, hold = draw; with the right stick centred it aims along your movement, else at the nearest target)
+- **Left stick** move (analog: light push walks, full push runs) · **Right stick** aim · **RT** the left-hand item (bow: tap = quick shot, hold = draw; with the right stick centred it aims along your movement, else at the nearest target)
 - **RB** guard (tap just before a blow = deflect) · while drawing the bow, **RB (hold) + right stick up/down** = set the trajectory (up = lob, down = at the ground near you; direction stays put)
-- **X** strike (hold = charged spin; in the air: tap = air slash, hold = plunge) · **A** jump · **B** dash (hold = sprint) · **D-pad left** drink a flask · **D-pad right** next element · **hold D-pad up + right stick** pick a tool (tap = previous) · **Y** use the tool (tap = nearest foe, hold + right stick = aim, the push sets the distance; B cancels)
-- **R3** lock on (flick the right stick to switch target) · **D-pad down** sheathe / draw (when not drawing the bow) · in third person the **right stick turns the camera**
+- **X** the right-hand item, e.g. strike (hold = charged spin; in the air: tap = air slash, hold = plunge) · **A** jump · **B** dash (hold = sprint) · **D-pad right / left** swap the right / left hand · **D-pad down** tap = drink a flask, hold = sheathe / draw · **L3** next element · **hold D-pad up + right stick** pick a tool (tap = previous) · **Y** use the tool (tap = nearest foe, hold + right stick = aim, the push sets the distance; B cancels)
+- **R3** lock on (flick the right stick to switch target) · in third person the **right stick turns the camera**
 - **Start** menu / enter the sandbox · **Back** map
 - **Hold LT + X / Y / B / A** = weapon skills 1–4 · **hold LB + X / Y / B / A** = spells 1–4 (while a trigger is held those buttons do nothing else; the diamond at the bottom right shows that page) · **hold LB + right stick** = the ability wheel (let go to cast; tap LB = the last wheel pick again)
+
+## Hands (right / left items, Elden Ring-inspired)
+Each hand holds its own item and has **two slots**; swapping flips that hand to its other slot (Y / B, D-pad right / left, or the small ⇄ buttons on touch). Set the four slots in **Character → Equipment** (Right hand 1/2, Left hand 1/2; each picker shows the item's stats). The default is today's Knight: tulwar in the right hand, recurve bow in the left with a round shield one swap away. Rules in `src/logic/gear.js`.
+
+| Item | Hand | Right-hand button (left click / X / Strike) | Left-hand button (right click / RT / touch left button) |
+|---|---|---|---|
+| Sword (tulwar, khanda, longsword, gada) | either | combo, hold = heavy, air slash, plunge | off-hand slash (mirrored 3-hit chain) |
+| Bow (longbow, recurve, greatbow) | left only | — | tap = quick shot, hold = draw, perfect release |
+| Shield (buckler, round, tower) | left only | — | hold = block, tap just before a blow = **parry** |
+| Seal (ember, rime, orbit, thorn, spark) | either | cast the ready spell (the last spell you cast) | cast the ready spell |
+
+- **Swords differ:** tulwar fast · khanda harder, more balance damage · longsword longer reach · gada slow, heavy, breaks balance fast.
+- **Dual wield:** a sword in each hand chains right–left–right–left and ends in a two-blade cut. Hold the left-hand button and strike = **flurry** (both blades, big balance damage). Guard with crossed blades.
+- **Guard (Q / RB / Guard)** always uses the best guard you hold: shield > crossed blades > one blade > bare hands or a seal.
+
+| Guard | Stamina per blocked point | Gets through | Deflect / parry window | Sweep | Slam | Walk while guarding |
+|---|---|---|---|---|---|---|
+| Tower Shield | 0.35 | nothing | 0.10 s | blocked | blocked (half damage) | slow |
+| Round Shield | 0.5 | 10% of thrusts | 0.16 s | stumble | knockdown | — |
+| Buckler | 0.7 | 10% strikes, 30% thrusts | 0.24 s | knockdown | knockdown | quick |
+| Crossed blades | 0.7 | 10% strikes, 25% thrusts | 0.20 s | knockdown | knockdown | — |
+| One blade | 0.8 | 30% of thrusts | 0.18 s | knockdown | knockdown | — |
+| Bare / seal | 1.0 | 30% | 0.12 s | knockdown | knockdown | — |
+
+- Elemental blows chip 20% through shields; perils go through every guard.
+- **Parry** (a shield's deflect) breaks a lot of balance and leaves the foe open for 1 s. **Guard counter:** strike right after a block (0.7 s) or a parry (1 s) for a heavy swing with extra damage and balance damage (more behind a shield).
+- **Seals:** without one, spells hit at 75% and cost 125%; with a seal, 100% power at 85% cost; a seal of the spell's own school (Ember = Pyromancy, Rime = Frost, Orbit = Gravity, Thorn = Wild, Spark = Storm) hits at 125%; a seal in each hand gives the better one +10%. Keys 1–4 still cast any spell.
+- **Skills need gear:** bow skills need a bow in a left slot and sword skills need a sword; if it is the stowed item the skill swaps it out for you, otherwise it says "needs a bow / sword".
+- Known first-version gaps: shield and dual animations are first passes; the cast pose still uses the left arm when the seal is in the right hand; swapping plays a sound and updates the hands plate, with no swap animation yet.
+
+**Next: boss dynamics** (the hooks are in: `G.onParry`, `G.lastDefence` 'block' / 'parry', the hit's `hand`, the guard profile):
+- guard-breakers so turtling behind a tower shield has an answer (grabs, slams, elemental blows);
+- ranged pressure and gap-closers against casters;
+- the Duelist reading and baiting parries;
+- the Ashling reading the guard profile instead of just "guarding".
 
 ## Combat: reading foes, stamina, counters
 Fights are meant to be methodical: watch the foe, not the floor. Like Elden Ring, nothing pops up on screen: you read the wind-up pose, what the body and the ground around it do, and the sound; when a blow lands, a thin motion trail shows where it went. Every enemy and boss attack is one of five kinds, each with one tell on the body and one best answer (rules in `src/logic/combat.js`, tells in `src/actors/tells.js`):

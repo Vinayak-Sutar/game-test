@@ -312,7 +312,7 @@ function setView(m, quiet) {
   if (!VIEWS[m]) m = 'iso';
   if (m === 'third') { TP.yaw = P.yaw + Math.PI; TP.pitch = 0.12; }
   S.camMode = m; viewMode = m; ST.save(); dev.sync && dev.sync();
-  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? (input.touch ? 'drag the right side to look · hold Bow to draw, drag it to aim' : 'mouse to look · right click: hold to draw, release to shoot · ' + K.name('lock') + ' to lock on · ' + K.name('guard') + ' guard') : input.touch ? 'View button for third person' : K.name('view') + ' for third person');
+  if (!quiet) toast('View: ' + VIEWS[m], m === 'third' ? (input.touch ? 'drag the right side to look · hold Bow to draw, drag it to aim' : 'mouse to look · right click: the left-hand item (bow: hold to draw) · ' + K.name('lock') + ' to lock on · ' + K.name('guard') + ' guard') : input.touch ? 'View button for third person' : K.name('view') + ' for third person');
 }
 function updCamera(dt) {
   if (viewMode !== (S.camMode || 'iso')) setView(S.camMode || 'iso', viewMode === null);
@@ -570,9 +570,9 @@ for (const el of [$('#hud'), $('#map'), $('#dev'), $('#menu'), $('#spawnMenu')])
 
 /* ---------- input → player intent ---------- */
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hitP = new THREE.Vector3(), hv = new THREE.Vector3();
-// gamepad: standard mapping. A 0 jump · B 1 dash · X 2 strike · Y 3 next element · LB 4 prev element ·
-// RB 5 hold = set the bow's trajectory with the right stick · RT 7 bow · Back 8 map · Start 9 menu ·
-// D-pad up 12 holds the tool ring · down 13 sheathes · D-pad left/right 14/15 element · LB 4 spells / the wheel · LT 6 skills
+// gamepad: standard mapping. A 0 jump · B 1 dash · X 2 right-hand item · Y 3 use tool · LB 4 spells / the wheel · LT 6 skills ·
+// RB 5 guard (hold while drawing = set the bow's trajectory with the right stick) · RT 7 left-hand item · Back 8 map · Start 9 menu ·
+// L3 10 next element · D-pad up 12 holds the tool ring · down 13 tap = flask, hold = sheathe · left/right 14/15 swap the left / right hand
 const gpPrev = [];
 function gpHit(i) { const gp = input.gp, on = !!(gp && gp.buttons[i] && gp.buttons[i].pressed), was = gpPrev[i]; gpPrev[i] = on; return on && !was; }
 function gpDown(i) { const gp = input.gp; return !!(gp && gp.buttons[i] && gp.buttons[i].pressed); }
@@ -608,7 +608,7 @@ function readIntent() {
   const atkNow = (!input.touch && !bowLmb && (input.mouse.l || input.mouse.lTap)) || K.down('strike') || input.atkHeld || gAtk;
   out.attackPress = (atkNow && !readIntent.prevAtk) || !!input.atkTap; out.attackHeld = atkNow; readIntent.prevAtk = atkNow || (bowLmb && input.mouse.l);
   if (!input.touch && K.hit('element')) out.elem = (P.elem + 1) % 4;   // V: next element (the HUD's element buttons can be clicked too)
-  // guard: Q (PC) · RB (gamepad, when the bow isn't drawn) · the touch Guard button. Flask: 5 · D-pad left · touch flask
+  // guard: Q (PC) · RB (gamepad, when the bow isn't drawn) · the touch Guard button. Flask: 5 · D-pad down tap · touch flask
   const rbBow = !!(gp && gpDown(5) && (gDraw || P.drawing));
   const guardNow = (!input.touch && K.down('guard')) || !!input.guardHeld || !!(gp && gpDown(5) && !rbBow && !padSkill && !padSpell);
   out.guard = guardNow; out.guardPress = (guardNow && !readIntent.prevGuard) || !!input.guardTap; readIntent.prevGuard = guardNow;
