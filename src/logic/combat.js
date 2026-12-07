@@ -48,6 +48,7 @@ export const deflectWindow = (g, base = DEFLECT.win) => Math.max(DEFLECT.min, ba
 // → { out, dmg (taken), stam (stamina spent), catch? (element the blade takes), parry?, stagger? }
 //   out: 'pierce' | 'perfectDodge' | 'dodged' | 'jumped' | 'deflect' | 'guard' | 'guardBreak' | 'knockdown' | 'hit'
 //   parry: the deflect was a shield parry (the foe is left open for a riposte) · stagger: blocked, with a stumble
+export const GB = { cost: 2.5, boss: 1.5 };   // guard-breaker stamina multiplier · how much more a boss's blow weighs on a guard
 const BLADE = { cost: STAM.guardK, chip: { thrust: 0.3 }, win: DEFLECT.win, sweep: 'knockdown', slam: 'knockdown', slamK: 0.7 };
 export function resolveHit(atk, d) {
   const k = atk.kind || 'strike', dmg = atk.dmg || 0;
@@ -63,11 +64,12 @@ export function resolveHit(atk, d) {
     if (deflecting && (k === 'strike' || k === 'thrust')) return { out: 'deflect', dmg: 0, stam: -STAM.deflectRefund, catch: G.shield ? null : atk.el ?? null, parry: !!G.shield };
     const how = k === 'sweep' ? G.sweep : k === 'slam' ? G.slam : 'guard';
     if (how === 'knockdown') return { out: 'knockdown', dmg: Math.round(dmg * (deflecting ? 0.5 : k === 'slam' ? G.slamK : 1)), stam: 0 };
-    const heavy = k === 'slam' ? 1.5 : 1, cost = dmg * G.cost * heavy, st = d.stamina ?? STAM.max;
+    // atk.heavy: a big body's blows weigh on the guard (bosses ×1.5) · atk.gb: a guard-breaker (×2.5, staggers any guard)
+    const heavy = (k === 'slam' ? 1.5 : 1) * (atk.heavy || 1) * (atk.gb ? GB.cost : 1), cost = dmg * G.cost * heavy, st = d.stamina ?? STAM.max;
     if (cost >= st) return { out: 'guardBreak', dmg: Math.round(dmg * 0.5), stam: st };
     const chip = (G.chip[k] || 0) + (G.shield && atk.el != null ? 0.2 : 0);
     const r = { out: 'guard', dmg: Math.round(dmg * chip), stam: cost };
-    if (how === 'stagger') r.stagger = true;
+    if (how === 'stagger' || atk.gb) r.stagger = true;
     return r;
   }
   return { out: k === 'slam' || k === 'sweep' ? 'knockdown' : 'hit', dmg, stam: 0 };

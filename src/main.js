@@ -32,6 +32,7 @@ import { createWheel } from './ui/wheel.js';
 import { createGrimoire } from './ui/grimoire.js';
 import { createKeymap } from './ui/keymap.js';
 import { ITEMS as GEAR_ITEMS } from './logic/gear.js';
+import * as BRAIN from './logic/bossbrain.js';
 import { createEnemies, ENEMY_TYPES } from './actors/enemies.js';
 import { createBosses } from './actors/bosses.js';
 import { createElemental } from './actors/elemental.js';
@@ -777,7 +778,7 @@ function updAmbient(dt) {
 let last = performance.now(), T = 0, ema = 16, bad = 0, good = 0, fpsAcc = 0, fpsN = 0;
 function autoQuality(ms, dt) {
   ema = lerp(ema, ms, 0.05); fpsAcc += ms; fpsN++;
-  if (fpsN >= 30) { const f = $('#fpsOut'); if (f) f.textContent = `${(1000 / (fpsAcc / fpsN)).toFixed(0)} fps · ${tierName} · ${renderer.info.render.calls} draws · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris` + (G.bosses.active && !G.bosses.active.dead ? ` · boss ${Math.max(0, Math.round(G.bosses.active.hp))}/${G.bosses.active.max} (phase ${G.bosses.active.phase})` : '') + (G.enemies.list.length ? ` · ${G.enemies.list.filter(e => !e.dead).length} foes (${G.enemies.list.filter(e => !e.dead).map(e => Math.round(e.hp)).join('/')} hp)` : ''); fpsAcc = fpsN = 0; }
+  if (fpsN >= 30) { const f = $('#fpsOut'); if (f) f.textContent = `${(1000 / (fpsAcc / fpsN)).toFixed(0)} fps · ${tierName} · ${renderer.info.render.calls} draws · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris` + (G.bosses.active && !G.bosses.active.dead ? ` · boss ${Math.max(0, Math.round(G.bosses.active.hp))}/${G.bosses.active.max} (phase ${G.bosses.active.phase})` + (G.bosses.active.brain ? ` · reads: ${BRAIN.readout(G.bosses.active.brain)}` : '') : '') + (G.enemies.list.length ? ` · ${G.enemies.list.filter(e => !e.dead).length} foes (${G.enemies.list.filter(e => !e.dead).map(e => Math.round(e.hp)).join('/')} hp)` : ''); fpsAcc = fpsN = 0; }
   if (S.quality !== 'auto' || state !== 'play') return;
   const i = TIER_ORDER.indexOf(tierName);
   if (ema > 24) { bad += dt; good = 0; if (bad > 3 && i > 0) { tierName = TIER_ORDER[i - 1]; bad = 0; applyTier(); } }

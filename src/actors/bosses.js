@@ -18,7 +18,8 @@ import * as THREE from 'three';
 import { clamp, lerp, damp, angDiff } from '../core/util.js';
 import { sfx } from '../core/audio.js';
 import { rimify } from './tells.js';
-import { createBalance, addBalance, tickBalance, hitBalance, backfires, CRIT, BREAK_T } from '../logic/combat.js';
+import { createBalance, addBalance, tickBalance, hitBalance, backfires, CRIT, BREAK_T, GB } from '../logic/combat.js';
+import * as BR from '../logic/bossbrain.js';
 
 const AC = { x: 86, z: 32 }, LEASH = 14.5;
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, flatShading: true, ...extra });
@@ -160,6 +161,7 @@ export function createBosses(G) {
     const D = DEF[kind], M = D.model(), y = groundY(AC.x, AC.z);
     B = { kind, D, M, x: AC.x, z: AC.z - 2, y, hy: D.rise ? -5 : 12, burnT: 0, decoy: null, decoyT: 0, side: 1, yaw: 0, hp: D.hp, max: D.hp, r: D.r, phase: 1, st: 'intro', t: 2.2, flash: 0, pop: 0, dead: false, deathT: 0,
       bal: createBalance('boss'), cnt: 0, cool: 0, coolT: 0, shell: true, shellT: 0, litT: 0, frostT: -9, atkI: 0, sa: 0, sT: 0, f1: false, f2: false, dir: 0, chain: false, hitP: false, wing: 0, landed: false, wkT: 0 };
+    B.brain = BR.createBrain(); B.seen = { dash: false, drink: false };   // logic/bossbrain.js: how the player fights this boss
     B.rim = rimify(M.mats); M.g.position.set(B.x, y + B.hy, B.z); scene.add(M.g);
     arenaReset(true);
     bar().hidden = false; bar().querySelector('b').textContent = D.name;
@@ -183,6 +185,7 @@ export function createBosses(G) {
     const b = B; if (!b || b.dead || b.st === 'intro') return;
     let k = 1, note = null;
     const el = meta.el;
+    if (b.brain) BR.observe(b.brain, meta.melee ? 'melee' : 'ranged');   // what the player hits it with
     // BACKFIRE: the opposite element into its charge (Frost into the Golem's magma fist, Glow into the Warden's spores)
     const ch = b.charge, chEl = ch && !ch.kill && ch.t <= ch.dur ? ch.o.el : null, bf = el != null && backfires(chEl, el);
     if (bf) { ch.kill = true; b.charge = null; if (b.tele) { b.tele.kill = true; b.tele = null; } }
@@ -311,7 +314,7 @@ export function createBosses(G) {
   // Bosses hit ~25% harder than before, but every attack is one of the five kinds (logic/combat.js) with its tell (actors/tells.js) and its counter.
   const BK = 1.25;
   const hurt = (dmg, x, z, a) => G.hurtPlayer(Math.round(dmg * BK), x, z, a);
-  const A = (b, kind, o = {}) => ({ kind, src: b, ...o });
+  const A = (b, kind, o = {}) => ({ kind, src: b, heavy: GB.boss, ...o });   // a boss's blow weighs on a guard (logic/combat.js GB)
   // where a boss's tell shows: f ahead of it, u above its feet, following it as it turns
   const bpt = (b, f, u) => () => { const a = b.dir ?? b.yaw; return [b.x + Math.sin(a) * f, b.y + (b.hy || 0) + u, b.z + Math.cos(a) * f]; };
   const warn = (b, kind, dur, o = {}) => { const h = G.tells.warn(b, kind, dur, o); if (o.el != null) b.charge = h; return h; };   // an elemental charge can backfire
@@ -576,7 +579,7 @@ export function createBosses(G) {
   function spawnDecoy(b, P) {
     const M = duelistModel(); scene.add(M.g);
     let x = P.x - (b.x - P.x), z = P.z - (b.z - P.z); const r = Math.hypot(x - AC.x, z - AC.z); if (r > LEASH - 1) { x = AC.x + (x - AC.x) / r * (LEASH - 1); z = AC.z + (z - AC.z) / r * (LEASH - 1); }
-    b.decoy = { M, x, z, y: groundY(x, z), yaw: Math.atan2(P.x - x, P.z - z), st: 'walk', t: 1.4, hy: 0, side: -b.side, atkI: 2, ci: 0, isDecoy: true };
+    b.decoy = { brain: b.brain, M, x, z, y: groundY(x, z), yaw: Math.atan2(P.x - x, P.z - z), st: 'walk', t: 1.4, hy: 0, side: -b.side, atkI: 2, ci: 0, isDecoy: true };
     for (const o of [b, b.decoy]) particles.burst(o.x, o.y + 1.5, o.z, 24, ['#2a2630', '#7fe6ff', '#e6e0d4'], { s1: 5, up: 2, size: 0.1, l1: 0.8 });
     G.num(b.x, b.y + 4.4, b.z, 'SPLIT!', true, '#7fe6ff'); sfx('poof'); G.shake(0.3);
   }
@@ -601,6 +604,13 @@ export function createBosses(G) {
     b.M.eye.color.set('#000'); b.M.eye.emissive.set(b.litT > 0 ? '#ffe27a' : '#7fe6ff');
   }
 
+  // the brain watches: guarding up close, keeping away, dashing, drinking a flask in reach; the gear sets a floor
+  function watch(b, dt, P) {
+    const H = G.handsNow ? G.handsNow() : null, d = playerDist(P), S = b.seen;
+    BR.tick(b.brain, dt, { guarding: P.guarding, dist: d, gear: H ? { guard: H.guard, ranged: H.fL === 'bow' || H.fL === 'seal' || H.fR === 'seal' } : {} });
+    const dashing = P.dashT > 0; if (dashing && !S.dash) BR.observe(b.brain, 'dash'); S.dash = dashing;
+    const drinking = P.drinkT > 0; if (drinking && !S.drink && d < 7) BR.observe(b.brain, 'heal'); S.drink = drinking;
+  }
   function update(dt, P) {
     LP = P;
     // root spikes: burst up, hold, sink
@@ -624,7 +634,7 @@ export function createBosses(G) {
       if (b.hy <= (b.kind === 'moth' ? 2.6 : 0) && b.hy >= (b.kind === 'moth' ? 2.6 : 0) - 0.01 && !b.landed) { b.landed = true; G.shake(0.8); sfx('hit', true); particles.puff(b.x, b.y, b.z, 24, '#8a8478', { s: 4 }); }
       if ((b.t -= dt) <= 0) { b.st = b.kind === 'moth' ? 'idle' : 'walk'; b.t = 1; }
     } else if (P.hp > 0) {
-      tickBalance(b.bal, dt, false);
+      tickBalance(b.bal, dt, false); watch(b, dt, P);
       if (b.st === 'broken') updBroken(b, dt); else if (b.kind === 'thorn') updThorn(b, dt, P); else if (b.kind === 'golem') updGolem(b, dt, P); else if (b.kind === 'warden') updWarden(b, dt, P); else if (b.kind === 'duelist') updDuelist(b, dt, P); else updMoth(b, dt, P);
     }
     const r = Math.hypot(b.x - AC.x, b.z - AC.z); if (r > LEASH) { b.x = AC.x + (b.x - AC.x) / r * LEASH; b.z = AC.z + (b.z - AC.z) / r * LEASH; }

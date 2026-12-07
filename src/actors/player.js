@@ -7,6 +7,7 @@ import { createArchery, tppSpeed, pitchFor, arrowStep, BOW } from './archery.js'
 import { STAM, createStamina, canAct, spend, refund, tickStamina, createGuard, guardPress, guardRelease, tickGuard, deflectWindow, resolveHit, CRIT, FLASK, BAL } from '../logic/combat.js';
 import { PS } from './skills.js';
 import * as GEAR from '../logic/gear.js';
+import * as BRAIN from '../logic/bossbrain.js';
 
 const AIR_HOLD = 0.18;   // in the air: a tap slashes, holding this long turns it into the plunge
 const FOCUS_T = 0.22, FOCUS_LINGER = 0.55, QUICK_CD = 0.22;   // aim focus: camera effects only for a draw held this long (lingers after a held shot) · quick-shot cadence
@@ -384,6 +385,7 @@ export function createPlayer(G) {
     const r = resolveHit(atk, { dashing, dashAge: P.dashAge, dashToward, airH: P.h, guarding: P.guarding, guardAge: P.guardS.age, win: deflectWindow(P.guardS, H.G.win), guard: H.G, stamina: P.stam.v, front });
     const awayX = P.x - fx, awayZ = P.z - fz, al = Math.hypot(awayX, awayZ) || 1;
     G.lastDefence = r.out;
+    { const br = atk.src && atk.src.brain; if (br) BRAIN.observe(br, r.out === 'guard' ? (H.G.shield ? 'block' : 'guard') : r.out === 'deflect' ? (r.parry ? 'parry' : 'deflect') : r.out === 'dodged' || r.out === 'perfectDodge' || r.out === 'pierce' ? 'dodge' : ''); }   // a boss learns how you answer it
     switch (r.out) {
       case 'perfectDodge': case 'pierce':
         if (!P.pdDone) {   // once per dash: a beat of slow time, the dash's stamina back, and the next blow is a critical
