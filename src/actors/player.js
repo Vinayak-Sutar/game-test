@@ -18,6 +18,7 @@ const SWING = {
   3: { t: [0.16, 0.1, 0.4], range: 2.6, arc: 1.7, dmg: 22, knock: 7, a: [1.6, -0.35], roll: Math.PI / 2, step: 0.9 },
   heavy: { t: [0, 0.24, 0.4], range: 3.0, arc: 6.3, dmg: 34, knock: 9, a: [0, Math.PI * 2], roll: 0, step: 0.3 },
   air: { t: [0.05, 0.08, 0.18], range: 2.4, arc: 3.4, dmg: 14, knock: 4, a: [-1.5, 1.5], roll: 0, step: 0.25 },
+  flurry: { t: [0.14, 0.2, 0.36], range: 2.6, arc: 5.2, dmg: 28, knock: 6, a: [-2.4, 2.4], roll: 0, step: 0.6 },   // dual wield: both blades in an X
   plunge: { t: [0.06, 9, 0.3], range: 0, arc: 0, dmg: 0, knock: 0, a: [0, 0], roll: 0, step: 0 },   // strike phase lasts until landing
 };
 
@@ -129,15 +130,17 @@ export function createPlayer(G) {
   }
 
   /* ---------- stamina ---------- */
-  const COST = { 1: STAM.swing, 2: STAM.swing, 3: STAM.swing3, air: STAM.air, heavy: 0, skill: STAM.skill, dash: STAM.dash, jump: STAM.jump };
+  const COST = { 1: STAM.swing, 2: STAM.swing, 3: STAM.swing3, air: STAM.air, heavy: 0, flurry: STAM.heavy, skill: STAM.skill, dash: STAM.dash, jump: STAM.jump };
   function denyStam() { if (P.stamDeny <= 0.1) { sfx('thunk'); } P.stamDeny = 0.45; }
   G.stam = { can: () => canAct(P.stam), spend: k => spend(P.stam, COST[k] ?? k), deny: denyStam, refill: () => { P.stam.v = P.stam.max; P.stam.winded = 0; } };
   G.refillFlasks = () => { P.flasks = FLASK.n; };
 
   /* ---------- sword ---------- */
-  function startSwing(kind) {
+  // hand: 'r' the sword hand · 'l' the off hand (mirrored swing) · 'b' both blades. seq / si: the combo chain it is part of
+  const DUAL = [[1, 'r'], [1, 'l'], [2, 'r'], [2, 'l'], [3, 'b']], OFF = [[1, 'l'], [2, 'l'], [3, 'l']];
+  function startSwing(kind, hand = 'r', seq = null, si = 0) {
     const cost = COST[kind] || 0; if (cost && !spend(P.stam, cost)) { denyStam(); P.queued = false; P.buf = 0; return false; }
-    const S = SWING[kind]; P.atk = { kind, t: 0, ph: 0, hit: new Set(), S, smeared: false, charge: 0 };
+    const S = SWING[kind]; P.atk = { kind, t: 0, ph: 0, hit: new Set(), S, smeared: false, charge: 0, hand, seq, si };
     const lk = G.lockTarget && G.lockTarget(), lkOk = lk && Math.hypot(lk.x - P.x, lk.z - P.z) < 8;
     const aimYaw = lkOk ? Math.atan2(lk.x - P.x, lk.z - P.z) : P.moveIn ? P.mvYaw : Math.atan2(P.ax - P.x, P.az - P.z); let best = null, score = 1e9;
     if (G.enemies) for (const e of G.enemies.list) {
@@ -147,6 +150,7 @@ export function createPlayer(G) {
     P.yaw = best ? best.yaw : aimYaw;
     P.atk.lunge = best ? Math.max(0, Math.min(1.4, best.d - 1.3)) : 0;   // close the gap so swings connect
     P.queued = false; P.drawing = false; P.draw = 0; P.buf = 0;
+    return true;
   }
   function swingHits() {
     const A = P.atk, W = A.hand === 'l' ? H.swL : H.sw, S = { ...A.S, range: A.S.range * W.reachK }, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw); let landed = 0;
@@ -160,8 +164,8 @@ export function createPlayer(G) {
       const kin = G.skills && G.skills.spells.kindled;   // Kindle Blood: the blade burns and bites harder
       const crit = P.critT > 0 || A.crit;   // a hit right after a perfect dodge (or a riposte) is a critical
       const el = P.catchT > 0 ? P.catchEl : kin ? 0 : undefined;   // a caught element rides the blade
-      const dmg = Math.round(S.dmg * W.dmgK * (A.gc ? 1.25 : 1) * (kin ? 1.3 : 1) * (crit ? (A.crit || CRIT.afterDodge) : 1));
-      t.hit(dmg, dx || fx, dz || fz, S.knock, { melee: true, heavy: A.kind === 'heavy' || A.gc, finisher: A.kind === 3, el, crit, swing: A.kind, balK: W.balK, hand: A.hand || 'r', ...(A.gc ? { bal: BAL.gcounter * (H.G.shield ? 1.4 : 1), counter: 'deflect' } : {}) });
+      const dmg = Math.round(S.dmg * W.dmgK * (A.hand === 'b' && A.kind === 3 ? 1.3 : 1) * (A.gc ? 1.25 : 1) * (kin ? 1.3 : 1) * (crit ? (A.crit || CRIT.afterDodge) : 1));
+      t.hit(dmg, dx || fx, dz || fz, S.knock, { melee: true, heavy: A.kind === 'heavy' || A.kind === 'flurry' || A.gc, finisher: A.kind === 3 || A.kind === 'flurry', dual: A.hand === 'b', el, crit, swing: A.kind, balK: W.balK, hand: A.hand || 'r', ...(A.gc ? { bal: BAL.gcounter * (H.G.shield ? 1.4 : 1), counter: 'deflect' } : {}) });
       if (crit) { G.num(t.x, (t.y || 0) + 2.4, t.z, 'CRITICAL', true, '#fff0c0'); G.hitstop(0.1); }
       landed++;
       particles.burst(t.x - dx / (d || 1) * t.r, P.y + 1.1, t.z - dz / (d || 1) * t.r, 10, ['#fff', '#ffe2b8'], { s1: 6, size: 0.07, l1: 0.3 });
@@ -181,8 +185,8 @@ export function createPlayer(G) {
       // press = an air slash right away (2 per jump, a little hang); keep holding ~0.18 s and it becomes the plunge
       // (see updPlunge: stall at the apex, then a committed dive and a slam)
       if (inp.attackPress && !P.plunge && P.vaultT > 0) { P.atk = null; startPlunge(); P.plunge.vault = true; P.vaultT = 0; G.num(P.x, P.y + 2.6, P.z, 'VAULT', false, '#ffe2b8'); return; }
-      if (inp.attackPress && !P.plunge) {
-        if ((P.airSlash || 0) < 2 && !(P.atk && P.atk.ph < 2)) { startSwing('air'); P.airSlash = (P.airSlash || 0) + 1; P.vy = Math.max(P.vy * 0.35, 1.0); }
+      if ((inp.attackPress || inp.offPress) && !P.plunge) {
+        if ((P.airSlash || 0) < 2 && !(P.atk && P.atk.ph < 2)) { startSwing('air', inp.attackPress ? 'r' : 'l'); P.airSlash = (P.airSlash || 0) + 1; P.vy = Math.max(P.vy * 0.35, 1.0); }
         P.airHoldT = 0;
       }
       if (P.airHoldT != null && !P.plunge) { if (inp.attackHeld) { P.airHoldT += dt; if (P.airHoldT >= AIR_HOLD) { P.airHoldT = null; P.atk = null; startPlunge(); } } else P.airHoldT = null; }
@@ -202,10 +206,23 @@ export function createPlayer(G) {
       P.gcT = 0; P.guarding = false; guardRelease(P.guardS); if (startSwing(3) !== false) { P.atk.gc = true; P.atk.t = P.atk.S.t[0] * 0.5; sfx('whoosh'); G.num(P.x, P.y + 2.5, P.z, 'COUNTER', false, '#ffe2b8'); }
       return;
     }
+    // dual wield: hold the off-hand button and strike = the flurry (both blades)
+    if (inp.attackPress && H.dual && inp.offHeld && P.dashT <= 0) {   // (it cuts the off hand's wind-up, or follows the swing in progress)
+      P.buf = 0; P.bufL = 0;
+      if (!P.atk || P.atk.ph >= 2 || (P.atk.hand === 'l' && P.atk.ph < 1.3)) { startSwing('flurry', 'b'); return; }
+      if (P.atk.kind !== 'flurry' && !P.atk.charging) P.queued = 'f';
+    }
     if (inp.attackPress) P.buf = BUFFER;
-    if (P.buf > 0) {
-      if (!P.atk && P.dashT <= 0) startSwing(1);
-      else if (P.atk && (P.atk.kind === 1 || P.atk.kind === 2 || P.atk.kind === 3 || P.atk.kind === 'heavy') && !P.atk.charging) { P.queued = true; P.buf = 0; }   // after the finisher or a heavy it starts a new combo
+    if (inp.offPress) P.bufL = BUFFER;
+    P.bufL = Math.max(0, (P.bufL || 0) - dt);
+    const chainable = P.atk && (P.atk.kind === 1 || P.atk.kind === 2 || P.atk.kind === 3 || P.atk.kind === 'heavy' || P.atk.kind === 'flurry') && !P.atk.charging;
+    if (P.buf > 0) {   // the sword hand: one blade = the 1-2-3 combo; dual = right, left, right, left, both
+      if (!P.atk && P.dashT <= 0) { if (H.dual) startSwing(1, 'r', DUAL, 0); else startSwing(1); }
+      else if (chainable) { P.queued = 'r'; P.buf = 0; }   // after the finisher or a heavy it starts a new combo
+    }
+    if (P.bufL > 0) {   // the off hand's own slashes
+      if (!P.atk && P.dashT <= 0) { startSwing(1, 'l', OFF, 0); P.bufL = 0; }
+      else if (chainable) { P.queued = 'l'; P.bufL = 0; }
     }
     P.downT = inp.attackHeld ? P.downT + dt : 0;
     if (inp.attackHeld && P.downT > 0.32 && (!P.atk || (P.atk.ph >= 2 && !P.queued)) && P.dashT <= 0 && !inp.drawHeld && !P.drawing) {
@@ -235,8 +252,15 @@ export function createPlayer(G) {
     }
     // combo chain as soon as the strike ends (cancel recovery) if queued
     // (the finisher and the heavy keep a short held impact beat first, then a press starts the combo again)
-    const endsCombo = A.kind === 3 || A.kind === 'heavy';
-    if (P.queued && A.ph >= (endsCombo ? 2.3 : 2.15)) { if (!startSwing(endsCombo ? 1 : A.kind + 1) && A.t >= w + s + r) P.atk = null; }
+    const endsCombo = A.kind === 3 || A.kind === 'heavy' || A.kind === 'flurry';
+    if (P.queued && A.ph >= (endsCombo ? 2.3 : 2.15)) {
+      const want = P.queued === 'l' ? OFF : H.dual ? DUAL : null;
+      let ok;
+      if (P.queued === 'f') ok = startSwing('flurry', 'b');
+      else if (want) { const i = A.seq === want && A.si + 1 < want.length && !endsCombo ? A.si + 1 : 0; ok = startSwing(want[i][0], want[i][1], want, i); }
+      else ok = startSwing(endsCombo ? 1 : A.kind + 1);
+      if (!ok && A.t >= w + s + r) P.atk = null;
+    }
     else if (A.t >= w + s + r) P.atk = null;
     else if (P.moveIn && A.ph >= 2.4) P.atk = null;   // moving cuts the late recovery: walk out of a swing instead of standing locked in it
   }
@@ -303,7 +327,7 @@ export function createPlayer(G) {
   function syncHands(h) {
     HANDS = GEAR.validate(h); const a = GEAR.active(HANDS);
     Object.assign(H, { R: a.R, L: a.L, fR: GEAR.famOf(a.R), fL: GEAR.famOf(a.L), guard: GEAR.guardOf(a.R, a.L) });
-    H.G = GEAR.GUARDS[H.guard]; H.sw = GEAR.swordStats(a.R); H.swL = GEAR.swordStats(a.L);
+    H.G = GEAR.GUARDS[H.guard]; H.sw = GEAR.swordStats(a.R); H.swL = GEAR.swordStats(a.L); H.dual = H.fR === 'sword' && H.fL === 'sword';
     if (H.fL !== 'bow' && P.drawing) { P.drawing = false; P.draw = 0; P.autoRel = false; }
   }
   syncHands(GEAR.DEFAULT_HANDS);
@@ -425,6 +449,7 @@ export function createPlayer(G) {
     if (P.swapT > 0) inp = { ...inp, attackPress: false, attackHeld: false, drawHeld: false, fire: false, leftPress: false, leftHeld: false };
     if (H.fL !== 'bow') inp = { ...inp, drawHeld: false, fire: false, loose: false };
     if (H.fL === 'shield') inp = { ...inp, guard: inp.guard || inp.leftHeld, guardPress: inp.guardPress || inp.leftPress };   // shield: right click blocks / parries
+    if (H.fL === 'sword') inp = { ...inp, offPress: inp.leftPress, offHeld: inp.leftHeld };   // a sword in the left hand: right click slashes with it
     if (H.fR !== 'sword') inp = { ...inp, rightPress: inp.attackPress, attackPress: false, attackHeld: false };   // a seal in the right hand casts instead (see updSeal)
     // knocked down / guard broken: no control (from a knockdown, a dash after a moment = a get-up roll)
     if (P.knockT > 0 || P.stunT > 0) {
@@ -486,11 +511,11 @@ export function createPlayer(G) {
     // sheathe / draw: toggle (H, touch, R3); attacking draws instantly; out of combat it sheathes itself
     P.combatT = (P.combatT || 0) + dt;
     if (inp.sheathe && !P.atk && !P.plunge && P.dashT <= 0 && !P.drawing) { knight.setSheathed(!knight.sheathed, true); P.combatT = knight.sheathed ? 99 : 0; }
-    if (knight.sheathed && (inp.attackPress || (P.air && inp.attackPress))) {
+    if (knight.sheathed && (inp.attackPress || inp.offPress)) {
       knight.setSheathed(false, false); P.combatT = 0; sfx('draw');
       if (knight.bladeTip) { knight.bladeTip.getWorldPosition(tipV); particles.burst(tipV.x, tipV.y, tipV.z, 6, ['#ffffff', '#fff0d8'], { s1: 3, size: 0.05, l1: 0.2 }); }
     }
-    if (inp.attackPress || P.atk || P.drawing || P.hurtT > 0) P.combatT = 0;
+    if (inp.attackPress || inp.offPress || P.atk || P.drawing || P.hurtT > 0) P.combatT = 0;
     if (!knight.sheathed && !knight.sheathing && P.combatT > 7 && !P.atk && !P.drawing && !P.air && !P.plunge && !G.enemies.list.some(e => !e.dead && Math.hypot(e.x - P.x, e.z - P.z) < 14) && !(G.bosses.active && !G.bosses.active.dead)) knight.setSheathed(true, true);
     P.buf = Math.max(0, P.buf - dt);
     if (P.dashT <= 0 && !(P.plunge && P.plunge.ph === 'land') && !P.skill) updSword(dt, inp); else if (inp.attackPress) P.buf = BUFFER;
@@ -616,8 +641,8 @@ export function createPlayer(G) {
     knight.root.position.set(P.x, P.y, P.z);
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, throwK: P.throwT > 0 ? 1 - P.throwT / 0.32 : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail, upper: P.atk.upper }
-        : P.guarding || P.deflectT > 0 ? { kind: 'skill', pose: H.G.shield ? PS.shield : PS.guard, ph: P.deflectT > 0 ? 1 + (1 - P.deflectT / 0.2) : Math.min(2, P.guardS.age < 0.08 ? 1 + P.guardS.age / 0.08 : 2), charge: 0, upper: true, glow: P.deflectT > 0 ? 1 : 0 } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.catchT > 0 ? ELEM[P.catchEl].col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: ((G.lockTarget && G.lockTarget()) || (P.atk && P.atk.upper) || P.guarding) && spd > 0.4 && (!P.atk || P.atk.upper) ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
+      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, hand: P.atk.hand, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail, upper: P.atk.upper }
+        : P.guarding || P.deflectT > 0 ? { kind: 'skill', pose: H.G.shield ? PS.shield : H.dual ? PS.cross : PS.guard, ph: P.deflectT > 0 ? 1 + (1 - P.deflectT / 0.2) : Math.min(2, P.guardS.age < 0.08 ? 1 + P.guardS.age / 0.08 : 2), charge: 0, upper: true, glow: P.deflectT > 0 ? 1 : 0 } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.catchT > 0 ? ELEM[P.catchEl].col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: ((G.lockTarget && G.lockTarget()) || (P.atk && P.atk.upper) || P.guarding) && spd > 0.4 && (!P.atk || P.atk.upper) ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const tppAim = !!P.aimPt, lobbing = P.drawing && !tppAim && Math.abs(P.elev || 0) > 0.03;
     const pm = G.pathMode ? G.pathMode() : 'faint', PATH = { clear: { a: 0.85, landA: 1 }, faint: { a: 0.28, landA: 0.35 } }[pm];   // third person: the flight path, as clear / faint / off

@@ -64,12 +64,23 @@ const POSES = {
     follow: P_({ ty: 0.5, tp: 0.1, hy: -0.14, lf: -0.45, lfk: 0.5, lb: 0.45, lbk: 0.35, ax: -1.45, ay: 0.9, ae: -0.3, ox: -1.2, oy: -0.9, oz: 0.6 }) },
 };
 POSES.air = POSES[1];
+// dual flurry: both blades raised crossed on one side, then flung out in an X across the front
+POSES.flurry = { coil: P_({ ty: -0.7, tp: 0.05, hy: -0.08, lf: -0.4, lfk: 0.4, lb: 0.3, lbk: 0.3, ax: -2.3, ay: -0.8, ae: -1.2, ox: -2.3, oy: 0.8, oz: 0.1, oe: -1.2 }),
+  hit: P_({ ty: 0.15, tp: 0.32, hy: -0.18, lf: -0.9, lfk: 0.75, lb: 0.6, lbk: 0.35, ax: -1.35, ay: 1.45, ae: -0.08, ox: -1.35, oy: -1.45, oz: 0.1, oe: -0.08 }),
+  follow: P_({ ty: 0.2, tp: 0.28, hy: -0.16, lf: -0.85, lfk: 0.7, lb: 0.55, lbk: 0.35, ax: -1.2, ay: 1.7, ae: -0.3, ox: -1.2, oy: -1.7, oz: 0.1, oe: -0.3 }) };
 POSES.plunge = { coil: P_({ tp: -0.2, ax: -2.9, ay: 0.1, ae: -0.9, ox: -2.5, oy: -0.2, oz: 0.2, lf: -1.0, lfk: 1.4, lb: -0.6, lbk: 1.5 }),
   hit: P_({ tp: 0.75, ax: -0.15, ay: 0.05, ae: -0.02, ox: -0.5, oy: -0.2, oz: 0.3, lf: -0.6, lfk: 1.2, lb: -0.2, lbk: 1.3 }),
   follow: P_({ tp: 0.6, hy: -0.25, ax: -0.2, ae: -0.1, ox: -0.6, lf: -1.0, lfk: 1.0, lb: 0.6, lbk: 0.6 }) };
 // Proportions (a grown warrior, not a chibi): leg bone lengths, the hip height they give, the head scale.
 // (Armour is fitted to the body mesh, see fitarmour.js, so nothing is stretched to fit.)
 const THIGH = 0.48, SHIN = 0.44, HIP_H = THIGH + SHIN + 0.11, HEAD_S = 0.95;
+// the off hand's swings: the same poses mirrored (torso turns the other way, legs swap, arms trade places); 'b' = both
+// blades: the off arm copies the sword arm
+const MIRROR = new WeakMap(), BOTH = new WeakMap();
+const mirrorOne = q => ({ ...q, ty: -q.ty, lf: q.lb, lfk: q.lbk, lb: q.lf, lbk: q.lfk, ax: q.ox, ay: -q.oy, ae: q.oe, ox: q.ax, oy: -q.ay, oz: 0.1, oe: q.ae });
+const bothOne = q => ({ ...q, ox: q.ax, oy: -q.ay, oz: 0.1, oe: q.ae });
+const handPose = (K, hand) => { if (hand !== 'l' && hand !== 'b') return K; const M = hand === 'l' ? MIRROR : BOTH, f = hand === 'l' ? mirrorOne : bothOne;
+  if (!M.has(K)) { const o = {}; for (const k in K) o[k] = K[k] && typeof K[k] === 'object' ? f(K[k]) : K[k]; M.set(K, o); } return M.get(K); };
 const SHIELD_CARRY = { x: -0.55, y: -0.95, z: 0.25, e: -1.45 };   // left arm while carrying a shield
 const mixPose = (a, b, t) => { const o = {}; for (const k in POSE0) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const easeOut = t => 1 - (1 - t) ** 3, easeInOut = t => t * t * (3 - 2 * t);
@@ -230,7 +241,8 @@ export function buildKnight() {
   function updTrail(dt, on, col, life = TLIFE) {
     for (const h of trail) h.age += dt;
     while (trail.length && (trail[trail.length - 1].age > life || trail.length > TN)) trail.pop();
-    if (on) { sword.updateWorldMatrix(true, false); vIn.set(0, 0.55, 0).applyMatrix4(sword.matrixWorld); vTip.set(0, 1.22, 0).applyMatrix4(sword.matrixWorld); trail.unshift({ a: vIn.clone(), b: vTip.clone(), age: 0 }); if (trail.length > TN) trail.pop(); trailMat.uniforms.uCol.value.set(col || '#fff0d8'); }
+    const src = S.trailL ? swordL : sword; if (src !== S.trailSrc) { S.trailSrc = src; trail.length = 0; }   // an off-hand swing trails the left blade
+    if (on) { src.updateWorldMatrix(true, false); vIn.set(0, 0.55, 0).applyMatrix4(src.matrixWorld); vTip.set(0, 1.22, 0).applyMatrix4(src.matrixWorld); trail.unshift({ a: vIn.clone(), b: vTip.clone(), age: 0 }); if (trail.length > TN) trail.pop(); trailMat.uniforms.uCol.value.set(col || '#fff0d8'); }
     const P = trailGeo.attributes.position, A = trailGeo.attributes.a, n = trail.length;
     trailMesh.visible = n > 1;
     for (let i = 0; i < TN; i++) { const h = trail[Math.min(i, n - 1)]; if (!h) break; const k = 1 - h.age / life, f = 1 - i / Math.max(1, n - 1);
@@ -612,6 +624,8 @@ void main(){
       // sword hand: sheathed, it rests near the hilt at the left hip; drawn, the blade is held low and ready across the body
       arms[0].sh.rotation.set(lerp(arms[0].sh.rotation.x, lerp(-0.28, -0.5, arm), k), lerp(arms[0].sh.rotation.y, lerp(0.45, 0.3, arm), k), lerp(arms[0].sh.rotation.z, lerp(-0.12, -0.18, arm) - br, k)); arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, lerp(-1.05, -0.75, arm), k);
       arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -0.08, k), arms[1].sh.rotation.y, lerp(arms[1].sh.rotation.z, 0.22 + br, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.5, k); }
+    if (offFam === 'sword' && !sheathed && !S.shAnim && S.idleK > 0.01 && !S.jumpArms) { const k = S.idleK;   // dual: the off blade is held low and ready too
+      arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, -0.5, k), lerp(arms[1].sh.rotation.y, -0.3, k), lerp(arms[1].sh.rotation.z, 0.18, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, -0.75, k); }
     if (offFam === 'shield' && !S.jumpArms) { const k = st.air ? 0.4 : 0.85;   // a shield is carried in front of the body, forearm across, not swung
       arms[1].sh.rotation.set(lerp(arms[1].sh.rotation.x, SHIELD_CARRY.x, k), lerp(arms[1].sh.rotation.y, SHIELD_CARRY.y, k), lerp(arms[1].sh.rotation.z, SHIELD_CARRY.z, k)); arms[1].el.rotation.x = lerp(arms[1].el.rotation.x, SHIELD_CARRY.e, k); }
     if (S.jumpArms) {
@@ -639,7 +653,7 @@ void main(){
     // --- melee: full-body coil → strike → follow-through → recover (ph 0..1..2..3) ---
     mats.blade.emissive.setRGB(0, 0, 0); let trailOn = false; S.hop = 0;
     if (st.atk && !(a > 0.5)) {
-      const K = st.atk.pose || POSES[st.atk.kind] || POSES[1], ph = st.atk.ph, ch = st.atk.charge || 0;
+      const K = handPose(st.atk.pose || POSES[st.atk.kind] || POSES[1], st.atk.hand), ph = st.atk.ph, ch = st.atk.charge || 0; S.trailL = st.atk.hand === 'l';
       const base = { ty: torso.rotation.y, tp: torso.rotation.x, hy: 0, lf: legs[1].hip.rotation.x, lfk: legs[1].knee.rotation.x, lb: legs[0].hip.rotation.x, lbk: legs[0].knee.rotation.x,
         ax: arms[0].sh.rotation.x, ay: arms[0].sh.rotation.y, ae: arms[0].el.rotation.x, ox: arms[1].sh.rotation.x, oy: arms[1].sh.rotation.y, oz: arms[1].sh.rotation.z, oe: arms[1].el.rotation.x };
       let Q, spin = 0, glow = 0;

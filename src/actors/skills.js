@@ -60,6 +60,10 @@ const PS = {
   shield: { coil: pz({ ty: -0.3, tp: 0.15, hy: -0.18, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.0, ay: 0.25, ae: -1.6, ox: -1.25, oy: -0.55, oz: 0.15, oe: -1.55 }),
     hit: pz({ ty: -0.55, tp: 0.2, hy: -0.2, lf: -0.6, lfk: 0.65, lb: 0.45, lbk: 0.4, ax: -1.0, ay: 0.3, ae: -1.6, ox: -1.5, oy: -0.25, oz: 0.1, oe: -0.75 }),
     follow: pz({ ty: -0.3, tp: 0.15, hy: -0.18, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.0, ay: 0.25, ae: -1.6, ox: -1.25, oy: -0.55, oz: 0.15, oe: -1.55 }) },
+  // crossed blades (dual wield): both blades up and crossed in front of the chest
+  cross: { coil: pz({ ty: -0.1, tp: 0.12, hy: -0.16, lf: -0.45, lfk: 0.55, lb: 0.35, lbk: 0.35, ax: -1.3, ay: 0.75, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.1, oe: -1.5 }),
+    hit: pz({ ty: -0.15, tp: 0.16, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.45, ay: 0.55, ae: -1.2, ox: -1.45, oy: -0.55, oz: 0.1, oe: -1.2 }),
+    follow: pz({ ty: -0.1, tp: 0.12, hy: -0.16, lf: -0.45, lfk: 0.55, lb: 0.35, lbk: 0.35, ax: -1.3, ay: 0.75, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.1, oe: -1.5 }) },
   guard: { coil: pz({ ty: -0.35, tp: 0.12, hy: -0.16, lf: -0.45, lfk: 0.55, lb: 0.35, lbk: 0.35, ax: -1.35, ay: 0.55, ae: -1.45, ox: -1.25, oy: -0.7, oz: 0.3 }),
     hit: pz({ ty: -0.4, tp: 0.15, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.4, ay: 0.6, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.3 }),
     follow: pz({ ty: -0.4, tp: 0.15, hy: -0.2, lf: -0.5, lfk: 0.6, lb: 0.4, lbk: 0.4, ax: -1.4, ay: 0.6, ae: -1.5, ox: -1.3, oy: -0.75, oz: 0.3 }) },
