@@ -335,6 +335,7 @@ export function createPlayer(G) {
   G.leftFam = () => H.fL; G.handsNow = () => H;
   // spell seals: how strong and how dear spells are with what is held; casts come out of the seal's hand
   G.spellK = school => GEAR.spellK(H.R, H.L, school);
+  G.sealSide = () => GEAR.sealHand(H.R, H.L);
   G.castHand = v => (GEAR.sealHand(H.R, H.L) === 'r' && knight.handR ? knight.handR(v) : knight.handL(v));
   const setHands = h => (G.setHands ? G.setHands(h) : syncHands(h));
   // swap one hand to its other slot: a quick draw from where the item rides (not mid-swing, mid-draw or mid-skill)
@@ -649,7 +650,7 @@ export function createPlayer(G) {
     knight.root.position.set(P.x, P.y, P.z);
     if (knight.stepEvt) { const e = knight.stepEvt; knight.stepEvt = null; if (spd > 4.5) particles.puff(e.x, e.y, e.z, spd > 6.5 ? 3 : 1, '#9a8a70', { s: spd > 6.5 ? 1.1 : 0.6 }); }   // dust on footfalls when running / sprinting
     knight.update({ dt, ground: gy, air: P.air ? { vy: P.vy, t: P.airT || 0, h: P.h, run: P.jumpRun || 0, jumped: !!P.jumped } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV || 0, moving: spd / SPEED } : null, move: P.air ? 0 : P.move, speed: P.air ? 0 : spd, aim: aiming, aimYaw: P.aimYaw, yaw: P.yaw, draw: P.draw, perfect: P.draw >= 1 && P.fullT <= PERFECT_WIN, dashT: 0, roll: 0, dash: P.dashT > 0 ? 1 - P.dashT / DASH_T : 0, dashRel: P.dashRel || 0, throwK: P.throwT > 0 ? 1 - P.throwT / 0.32 : 0, rel: P.relT > 0 ? 1 - P.relT / REL_T : 0, hurt: P.hurtT > 0 ? P.hurtT / 0.4 : 0,
-      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, hand: P.atk.hand, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail, upper: P.atk.upper }
+      atk: P.atk && !P.plunge ? { kind: P.atk.kind, ph: P.atk.ph, charge: P.atk.charge, pose: P.atk.pose, hand: P.atk.hand, mirror: P.atk.mirror, spin: P.atk.spin, glow: P.atk.glow, trail: P.atk.trail, upper: P.atk.upper }
         : P.guarding || P.deflectT > 0 ? { kind: 'skill', pose: H.G.shield ? PS.shield : H.dual ? PS.cross : PS.guard, ph: P.deflectT > 0 ? 1 + (1 - P.deflectT / 0.2) : Math.min(2, P.guardS.age < 0.08 ? 1 + P.guardS.age / 0.08 : 2), charge: 0, upper: true, glow: P.deflectT > 0 ? 1 : 0 } : null, lift: P.skill ? P.skill.lift : 0, trailLife: P.skill ? 0.22 : undefined, plunge: P.plunge ? { ph: P.plunge.ph, t: P.plunge.t } : null, charges: G.chargeLoop() ? P.charges : 0, trailCol: P.skill ? P.skill.col : P.catchT > 0 ? ELEM[P.catchEl].col : P.atk && P.atk.kind === 'heavy' ? ELEM[P.elem].col : '#fff0d8', elemCol: ELEM[P.elem].col, wind: G.wind, whip, squash: P.squash, canFire: P.fireCd <= 0, heightAt: world.heightAt, mvYaw: Math.atan2(P.vx, P.vz), strafe: ((G.lockTarget && G.lockTarget()) || (P.atk && P.atk.upper) || P.guarding) && spd > 0.4 && (!P.atk || P.atk.upper) ? angDiff(Math.atan2(P.vx, P.vz), P.yaw) : null, elev: P.drawing ? P.elev || 0 : P.relT > 0 ? P.shotElev || 0 : 0 });
     // bow charge ring: fills while drawing, flashes white for the perfect window, dulls if held too long
     const tppAim = !!P.aimPt, lobbing = P.drawing && !tppAim && Math.abs(P.elev || 0) > 0.03;

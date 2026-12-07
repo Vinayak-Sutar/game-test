@@ -653,7 +653,7 @@ void main(){
     // --- melee: full-body coil → strike → follow-through → recover (ph 0..1..2..3) ---
     mats.blade.emissive.setRGB(0, 0, 0); let trailOn = false; S.hop = 0;
     if (st.atk && !(a > 0.5)) {
-      const K = handPose(st.atk.pose || POSES[st.atk.kind] || POSES[1], st.atk.hand), ph = st.atk.ph, ch = st.atk.charge || 0; S.trailL = st.atk.hand === 'l';
+      const K = handPose(st.atk.pose || POSES[st.atk.kind] || POSES[1], st.atk.mirror ? 'l' : st.atk.hand), ph = st.atk.ph, ch = st.atk.charge || 0; S.trailL = st.atk.hand === 'l';
       const base = { ty: torso.rotation.y, tp: torso.rotation.x, hy: 0, lf: legs[1].hip.rotation.x, lfk: legs[1].knee.rotation.x, lb: legs[0].hip.rotation.x, lbk: legs[0].knee.rotation.x,
         ax: arms[0].sh.rotation.x, ay: arms[0].sh.rotation.y, ae: arms[0].el.rotation.x, ox: arms[1].sh.rotation.x, oy: arms[1].sh.rotation.y, oz: arms[1].sh.rotation.z, oe: arms[1].el.rotation.x };
       let Q, spin = 0, glow = 0;
@@ -826,6 +826,14 @@ void main(){
       arms[0].el.rotation.x = lerp(arms[0].el.rotation.x, -1.45, w); torso.rotation.y += 0.25 * w; head.rotation.x += 0.1 * w;
       if (q >= 0.5 && !A.swapped) { A.swapped = true; if (weaponBox) (A.to ? sheath : sword).add(weaponBox); if (offBox && offFam === 'sword') (A.to ? sheathR : swordL).add(offBox); rebuildGhosts(); }
       if (q >= 1) S.shAnim = null;
+    }
+    if (S.swAnim) {   // swapping a hand: reach to where the item rides (over the shoulder to the back, or down to the belt), the new one comes out at the midpoint
+      const A = S.swAnim; A.t += dt; const q = Math.min(1, A.t / A.dur), w = Math.sin(q * Math.PI), i = A.side === 'r' ? 0 : 1, s = i ? 1 : -1, arm = arms[i];
+      const T = A.hip ? { x: 0.5, y: 0, z: s * 0.3, e: -0.85 } : { x: -2.75, y: s * -0.35, z: s * 0.25, e: -2.0 };
+      arm.sh.rotation.set(lerp(arm.sh.rotation.x, T.x, w), lerp(arm.sh.rotation.y, T.y, w), lerp(arm.sh.rotation.z, T.z, w)); arm.el.rotation.x = lerp(arm.el.rotation.x, T.e, w);
+      torso.rotation.y += s * 0.22 * w; head.rotation.y -= s * 0.12 * w;
+      if (q < 0.5) { if (i) swordL.visible = shieldL.visible = false; else sword.visible = false; }
+      if (q >= 1) S.swAnim = null;
     }
     { const tr = transition(st); inert.apply(dt, S.noInert ? 0 : tr); }
     groundFeet(st);
@@ -1077,7 +1085,9 @@ void main(){
   setSheathed(true, false);   // roaming look: the weapon starts at the hip
   // hands (logic/gear.js): the loadout's active items in the hands, the others stowed
   const setHands = h => equip(handsLook(h));
-  const api = { bones: BONES, get fit() { return fit; }, setHands, get offFam() { return offFam; }, bladeTipL, handR: v => arms[0].el.localToWorld(v.set(0, -0.34, 0.02)), setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
+  // the swap animation (called after setHands: the stowed slot now holds what was just put away)
+  const swapAnim = side => { const away = side === 'r' ? look.stowR : look.stowL; S.swAnim = { side, t: 0, dur: 0.32, hip: famOf(away) === 'seal' }; };
+  const api = { bones: BONES, get fit() { return fit; }, setHands, swapAnim, get offFam() { return offFam; }, bladeTipL, handR: v => arms[0].el.localToWorld(v.set(0, -0.34, 0.02)), setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
     setBaseScale: s => { baseScale = s; applyScale(); }, headPos: v => head.getWorldPosition(v), get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
     dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, handL: v => arms[1].el.localToWorld(v.set(0, -0.34, 0.02)), resetCape: () => { initCape(); inert.reset(); for (const { st } of strips) st.reset(); }, arrowTip: tipM, bladeTip, mats };

@@ -118,7 +118,7 @@ export function createSkills(G, { P, targets }) {
   // pose the Knight: coil (w) → strike (s) → hold → recover (r), from the time lt since this move began
   function anim(set, lt, w, s, hold, r, extra) {
     const ph = lt < w ? lt / w : lt < w + s ? 1 + (lt - w) / s : lt < w + s + hold ? 2 : 2 + Math.min(0.999, (lt - w - s - hold) / r);
-    P.atk = { kind: 'skill', pose: set, ph, charge: 0, hit: NOHIT, S: NOS, ...extra };
+    P.atk = { kind: 'skill', pose: set, ph, charge: 0, hit: NOHIT, S: NOS, mirror: !!(K && K.mirror), ...extra };   // mirror: a spell cast from a seal in the right hand
   }
   const bt = new THREE.Vector3();
   const tip = () => { if (knight.bladeTip) knight.bladeTip.getWorldPosition(bt); else bt.set(P.x, P.y + 1.2, P.z); return bt; };
@@ -571,7 +571,7 @@ export function createSkills(G, { P, targets }) {
     K = { id, slot, type: A.type, src: inp.skillSrc || 'kb', auto: inp.skillSrc === 'touch' || !!inp.skillAuto, held: true, t: 0, yaw, el, col: spell && A.el == null ? SCHOOLS[A.school].col : ELEM[el].col, hit: new Map(), ev: new Set(), armor: false, cancel: Infinity, vx: 0, vz: 0, damp: 25, lift: 0 };
     if (spell) { [K.tx, K.tz] = pickPoint(inp, id, yaw); if (K.tx !== P.x || K.tz !== P.z) K.yaw = yaw = Math.atan2(K.tx - P.x, K.tz - P.z); ess.spend(A.cost * sk.cost); spellPow = sk.power; spellCost = sk.cost; readySlot = slot; if (A.el != null) P.elem = A.el; }   // casting attunes the element · the seal hand recasts this one
     P.yaw = yaw; P.atk = null; P.drawing = false; P.draw = 0; P.autoRel = false; P.queued = false; P.buf = 0; P.bowBuf = 0; P.combatT = 0; P.skill = K;
-    K.upper = !!RUN[id].upper; K.bow = !!RUN[id].bow;
+    K.upper = !!RUN[id].upper; K.bow = !!RUN[id].bow; K.mirror = spell && !!G.sealSide && G.sealSide() === 'r';
     if (!spell && G.stam) G.stam.spend('skill');
     cd[id] = A.cd * (G.skillCdK ? G.skillCdK() : 1);
     if (RUN[id].start) RUN[id].start(K);
