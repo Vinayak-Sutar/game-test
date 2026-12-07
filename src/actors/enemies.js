@@ -454,7 +454,7 @@ export function createEnemies(G) {
     ashling(e, c) {
       const { dt, dist, toP, aggro } = c, M = e.M;
       if (e.st === 'idle' || e.st === 'chase') {
-        if (aggro) { e.st = 'chase'; turn(e, toP, 8, dt); if (dist > 2.3) { c.mvx += Math.sin(e.yaw) * 2.8; c.mvz += Math.cos(e.yaw) * 2.8; } else if (e.cd <= 0) { e.st = 'windup'; e.ak = (e.n = (e.n || 0) + 1) > 1 && Math.random() < (c.P.guarding ? 0.65 : 0.3) ? 'slam' : 'strike'; e.t = e.t0 = e.ak === 'slam' ? rnd(0.85, 1.15) : 0.55; e.dir = toP; e.yaw = toP; e.tele = warn(e, e.ak, e.t, { decal: ['add', e.x, e.y, e.z, e.dir, e.ak === 'slam' ? 2.4 : 3.2, e.ak === 'slam' ? 2.2 : 1.3, e.t] }); sfx('draw'); } }
+        if (aggro) { e.st = 'chase'; turn(e, toP, 8, dt); if (dist > 2.3) { c.mvx += Math.sin(e.yaw) * 2.8; c.mvz += Math.cos(e.yaw) * 2.8; } else if (e.cd <= 0) { e.st = 'windup'; e.ak = (e.n = (e.n || 0) + 1) > 1 && Math.random() < (c.P.guarding ? 0.65 : G.handsNow && G.handsNow().G.shield ? 0.45 : 0.3) ? 'slam' : 'strike'; e.t = e.t0 = e.ak === 'slam' ? rnd(0.85, 1.15) : 0.55; e.dir = toP; e.yaw = toP; e.tele = warn(e, e.ak, e.t, { decal: ['add', e.x, e.y, e.z, e.dir, e.ak === 'slam' ? 2.4 : 3.2, e.ak === 'slam' ? 2.2 : 1.3, e.t] }); sfx('draw'); } }
         else { e.st = 'idle'; goHome(e, c); }
       } else if (e.st === 'windup') { if (e.tele) e.tele.m.position.set(e.x, e.y + 0.06, e.z); if (e.t <= 0) { e.st = 'lunge'; e.t = e.ak === 'slam' ? 0.16 : 0.2; e.hitDone = false; e.thud = false; e.tele = null; sfx('whoosh'); } }
       else if (e.st === 'lunge') {

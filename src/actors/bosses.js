@@ -677,7 +677,7 @@ export function createBosses(G) {
     M.armR.rotation.x = damp(M.armR.rotation.x, T[0], 22, dt); M.armR.rotation.z = damp(M.armR.rotation.z, T[1], 22, dt);
     M.body.rotation.x = damp(M.body.rotation.x, T[2], 12, dt);
     M.armL.rotation.x = damp(M.armL.rotation.x, pose === 'thrust' ? 0.8 : pose === 'guard' ? -0.5 : 0, 12, dt); M.armL.rotation.z = -0.25;
-    M.sword.rotation.x = pose === 'thrust' || pose === 'thrustw' ? 1.57 : 1.3;
+    M.sword.rotation.x = pose === 'thrust' || pose === 'thrustw' ? 1.57 : 1.3; M.sword.rotation.y = 0;
     M.body.position.y = pose === 'crouch' ? -0.25 : 0;
     a.walkT = (a.walkT || 0) + dt * Math.min(12, 2 + walk * 1.5); M.legs.forEach((L, i) => { L.rotation.x = pose === 'kickw' ? (i ? -0.9 * k : 0.2) : pose === 'kick' ? (i ? -1.6 : 0.3) : walk ? Math.sin(a.walkT + i * Math.PI) * 0.5 : pose === 'leap' ? (i ? -0.6 : 0.4) : 0; });   // the kick: right knee up, then a front kick
     M.cape.rotation.x = 0.12 + Math.min(0.9, walk * 0.08 + (pose === 'thrust' || pose === 'leap' ? 0.8 : 0));
@@ -719,6 +719,18 @@ export function createBosses(G) {
     const dashing = P.dashT > 0; if (dashing && !S.dash) BR.observe(b.brain, 'dash'); S.dash = dashing;
     const drinking = P.drinkT > 0; if (drinking && !S.drink && d < 7) BR.observe(b.brain, 'heal'); S.drink = drinking;
   }
+  // when the boss has clearly read a habit (above 0.7), a short body cue says so, with no UI: the Thornback paws the
+  // ground, the Golem's core flares, the Moth's wings shudder, the Warden's roots stir, the Duelist re-grips its sword
+  function cue(b, dt) {
+    const br = b.brain; if (!br) return; b.cued = b.cued || {};
+    for (const h of BR.HABITS) { const v = BR.level(br, h); if (v > 0.7 && !b.cued[h] && h !== 'passive' && h !== 'heal') { b.cued[h] = true; b.cueT = 0.9; } else if (v < 0.4) b.cued[h] = false; }
+    if (!(b.cueT > 0)) return; b.cueT -= dt; const u = Math.max(0, b.cueT) / 0.9, M = b.M, w = Math.sin(performance.now() * 0.03) * u;
+    if (b.kind === 'thorn') { M.body.rotation.z += w * 0.08; if (Math.random() < 0.5) particles.puff(b.x + Math.sin(b.yaw) * 1.3, b.y, b.z + Math.cos(b.yaw) * 1.3, 1, '#8a8478', { s: 1 }); }
+    else if (b.kind === 'golem') M.core.emissiveIntensity += 10 * u;
+    else if (b.kind === 'moth') M.wings.forEach(g => { g.pivot.rotation.z += w * 0.35; });
+    else if (b.kind === 'warden') { if (Math.random() < 0.6) { const a = Math.random() * 6.28; particles.puff(b.x + Math.sin(a) * 2.2, b.y, b.z + Math.cos(a) * 2.2, 1, '#6a5a44', { s: 1.2 }); } }
+    else if (b.kind === 'duelist') M.sword.rotation.y = Math.sin((1 - u) * Math.PI * 2) * 1.2;
+  }
   function update(dt, P) {
     LP = P;
     // root spikes: burst up, hold, sink
@@ -745,6 +757,7 @@ export function createBosses(G) {
     } else if (P.hp > 0) {
       tickBalance(b.bal, dt, false); watch(b, dt, P);
       if (b.st === 'broken') updBroken(b, dt); else if (b.kind === 'thorn') updThorn(b, dt, P); else if (b.kind === 'golem') updGolem(b, dt, P); else if (b.kind === 'warden') updWarden(b, dt, P); else if (b.kind === 'duelist') updDuelist(b, dt, P); else updMoth(b, dt, P);
+      if (b.st !== 'broken') cue(b, dt);
     }
     const r = Math.hypot(b.x - AC.x, b.z - AC.z); if (r > LEASH) { b.x = AC.x + (b.x - AC.x) / r * LEASH; b.z = AC.z + (b.z - AC.z) / r * LEASH; }
     b.y = damp(b.y, groundY(b.x, b.z), 12, dt);

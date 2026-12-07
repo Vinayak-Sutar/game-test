@@ -53,11 +53,7 @@ Each hand holds its own item and has **two slots**; swapping flips that hand to 
 - **Skills need gear:** bow skills need a bow in a left slot and sword skills need a sword; if it is the stowed item the skill swaps it out for you, otherwise it says "needs a bow / sword".
 - **Swapping** is a quick reach: over the shoulder to the back (swords, shields, bows) or down to the belt (seals); the new item comes out mid-reach. Spells come out of the seal's hand, so a right-hand seal casts with the right arm (mirrored pose).
 
-**Next: boss dynamics** (the hooks are in: `G.onParry`, `G.lastDefence` 'block' / 'parry', the hit's `hand`, the guard profile):
-- guard-breakers so turtling behind a tower shield has an answer (grabs, slams, elemental blows);
-- ranged pressure and gap-closers against casters;
-- the Duelist reading and baiting parries;
-- the Ashling reading the guard profile instead of just "guarding".
+**Bosses answer every build:** see *How bosses read you* under Sandbox.
 
 ## Combat: reading foes, stamina, counters
 Fights are meant to be methodical: watch the foe, not the floor. Like Elden Ring, nothing pops up on screen: you read the wind-up pose, what the body and the ground around it do, and the sound; when a blow lands, a thin motion trail shows where it went. Every enemy and boss attack is one of five kinds, each with one tell on the body and one best answer (rules in `src/logic/combat.js`, tells in `src/actors/tells.js`):
@@ -88,7 +84,7 @@ Fights are meant to be methodical: watch the foe, not the floor. Like Elden Ring
 - Assisted shots **lead moving targets**; a quick tap keeps the aim and target it had when pressed. The aim line's dot gets lock ticks on an assisted target.
 
 ## Sandbox: enemies and bosses
-- **Spawn menu (B) / Dev panel:** every enemy on its own, plus groups: 3 Ashlings, 3 Mites, Mixed wave, Chemistry trio (Kindlehog, Mirror Beetle, Mudling), Flyers, Bruisers, One of each, Clear. Standing inside the **Enemy Pens** they appear around the pen centre, elsewhere in front of you. *Enemy HP ×* (Dev panel, 0.25–4) scales new and current foes; *Heal all foes* refills them.
+- **Spawn menu (P) / Dev panel:** every enemy on its own, plus groups: 3 Ashlings, 3 Mites, Mixed wave, Chemistry trio (Kindlehog, Mirror Beetle, Mudling), Flyers, Bruisers, One of each, Clear. Standing inside the **Enemy Pens** they appear around the pen centre, elsewhere in front of you. *Enemy HP ×* (Dev panel, 0.25–4) scales new and current foes; *Heal all foes* refills them.
 - **Bosses:** Thornback, Cinder Golem, Gloom Moth, Bramble Warden, Hollow Duelist; *Boss 100% / 50% / 25% / 10%* sets its health (the phase follows), *Next phase*, *End boss*. The Dev panel line under the settings shows the boss's HP and phase and each foe's HP.
 
 | Enemy | What it does | How to beat it |
@@ -111,6 +107,28 @@ Fights are meant to be methodical: watch the foe, not the floor. Like Elden Ring
 | Hollow Duelist | on guard: frontal sword hits are parried (it ripostes), frontal arrows deflected back. Flank it, break the guard with a heavy or finisher, sword-deflect its orbs back (stagger), or hit it while it is open after a combo or thrust (×1.5). Phase 2: splits into two — one is a decoy (one hit pops it; a Glow hit makes the fake flicker) — and adds a leaping slam. |
 - **Weak points** glow: Thornback's back plates (×1.8 from behind; its face is armoured, ×0.2), the Golem's core once it is cooled (×3 from the front), the Moth's heart while it is exposed. Hitting one flashes it with a short hitstop.
 - Thornback's daze and pillar crash slow time for a moment. Foes and bosses break apart into tumbling shards and rising wisps when they die.
+
+### How bosses read you
+No boss runs a fixed rotation any more. Each keeps a short, fading memory of how you fight it (`src/logic/bossbrain.js`) and weights its next attack toward the answer. It never reacts mid-attack to a button press, and a few seconds after you change style it notices. What your hands hold sets a floor: a tower shield reads as turtling from the first second, a bow or a seal as keeping away. With the Dev panel open, the fps line shows what the boss has read (`reads: tur 0.71 · par 0.00 · …`).
+
+| Habit | What it watches | How bosses answer |
+|---|---|---|
+| Turtle | guarding up close, blocks | grabs and guard-breakers (below); every boss blow costs a guard ×1.5 stamina |
+| Range | staying more than 8 m away, arrows and spells | gap-closers: charges, dives, burrows, thrusts, leaps, the Eruption Step |
+| Parry | deflects and parries | delayed swings (the tell keeps building and peaks at the real release); the Duelist feints and delays more |
+| Dodge | dashing, dodging its blows | sweeps and shadow lines, spirals, tracking attacks |
+| Heal | a flask drunk within 7 m | its next pick is a gap-closer (never an instant punish) |
+| Pressure | relentless melee | a "get off me" move: stomp, hoof sweep, eruption, vine sweep, Backstep Cut |
+| Passive | not hitting it | shorter pauses between attacks |
+
+New moves, one answer each:
+- **Hollow Duelist: Guard-Break Kick** (peril, red flare): it steps in, knee up, and kicks through any guard. If it lands it follows with a cut; dodge it and it is left open. **Backstep Cut**: hops away from a relentless player straight into a counter-thrust.
+- **Thornback: Horn Toss** (peril): head down, then a scoop that throws you in the air. Afterwards it stands with its head up, flank exposed.
+- **Cinder Golem: Magma Fist** (fire strike, guard-breaker): one fist cocked and glowing. Blocked, it costs ×2.5 stamina and staggers even a tower shield; a deflect or parry beats it. **Eruption Step**: a heavy hop onto you from far away (the landing ring shows where), leaving lava.
+- **Bramble Warden: Bramble Bind** (low peril): a green ring under you, then roots burst up and hold you (BOUND). Jump or dash out.
+- **Gloom Moth: Spore Dust**: a pink cloud dropped on you. Guarding inside it saps stamina fast and stops it coming back; just move out.
+- When a boss has clearly read a habit it shows it on its body: the Thornback paws the ground, the Golem's core flares, the Moth's wings shudder, the Warden's roots stir, the Duelist re-grips its sword.
+- Ashlings slam more often against a shield.
 
 ## Elements (arrows)
 | | On enemies | In the world |
