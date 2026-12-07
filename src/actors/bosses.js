@@ -330,12 +330,32 @@ export function createBosses(G) {
   function pool(x, z, r, t = 7) { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 9).rotateX(-Math.PI / 2), poolMat()); m.position.set(x, groundY(x, z) + 0.05, z); m.renderOrder = 2; scene.add(m); pools.push({ m, x, z, r, t, cooled: false, tick: 0 }); }
   function playerDist(P) { return Math.hypot(P.x - B.x, P.z - B.z); }
 
+  // Thornback's moves (logic/bossbrain.js): the charge answers range, the stomp and hoof sweep a crowd, the Horn Toss a shield
+  const TMOVES = [
+    { id: 'charge', w: 1, vs: { range: 2, dodge: 0.3 } },
+    { id: 'stomp', w: 0.8, when: c => c.d < 5, vs: { pressure: 3, turtle: 0.5 } },
+    { id: 'hoof', w: 0.7, when: c => c.phase === 2 && c.d < 4.5, vs: { pressure: 2, dodge: 1 } },
+    { id: 'toss', w: 0.25, when: c => c.d < 4, vs: { turtle: 7, parry: 1 }, cd: 4 },
+  ];
+  function thornNext(b, P, d, toP) {
+    const n = BR.wantsCloser(b.brain) ? 'charge' : BR.pick(b.brain, TMOVES, { d, phase: b.phase });
+    if (n === 'hoof') { b.st = 'hoofw'; b.t = 0.75; b.tele = warn(b, 'sweep', 0.75, { size: 2.2, decal: ['add', b.x, b.y, b.z, 0, 4.2, 6.3, 0.75] }); }
+    else if (n === 'stomp') { b.st = 'stompw'; b.t = 0.8; b.tele = warn(b, 'slam', 0.8, { size: 2, decal: ['add', b.x, b.y, b.z, 0, 3.2, 6.3, 0.8] }); }
+    else if (n === 'toss') { b.st = 'tossw'; b.t = 0.65; b.tele = warn(b, 'peril', 0.65, { size: 2.2, pt: bpt(b, b.r + 0.4, 1.1) }); }   // Horn Toss: head down, then a scoop that throws you
+    else { b.st = 'wind'; b.t = 0.9 + BR.holdT(b.brain); b.dir = toP; b.tele = warn(b, 'thrust', b.t, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, b.t] }); }
+  }
   function updThorn(b, dt, P) {
     const dx = P.x - b.x, dz = P.z - b.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), M = b.M;
-    if (b.st !== 'charge' && b.st !== 'dazed' && b.st !== 'intro') b.yaw += clamp(angDiff(toP, b.yaw), -2.4 * dt, 2.4 * dt);
+    if (b.st !== 'charge' && b.st !== 'dazed' && b.st !== 'intro' && b.st !== 'toss' && b.st !== 'tossr') b.yaw += clamp(angDiff(toP, b.yaw), -2.4 * dt, 2.4 * dt);
     let mv = 0, legK = 0;
     switch (b.st) {
-      case 'walk': mv = b.phase === 2 ? 2.2 : 1.7; legK = 1; if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 1 && d < 4.5) { b.st = 'hoofw'; b.t = 0.75; b.tele = warn(b, 'sweep', 0.75, { size: 2.2, decal: ['add', b.x, b.y, b.z, 0, 4.2, 6.3, 0.75] }); } else if (b.cnt % 3 === 0 && d < 5) { b.st = 'stompw'; b.t = 0.8; b.tele = warn(b, 'slam', 0.8, { size: 2, decal: ['add', b.x, b.y, b.z, 0, 3.2, 6.3, 0.8] }); } else { b.st = 'wind'; b.t = 0.9; b.dir = toP; b.tele = warn(b, 'thrust', 0.9, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, 0.9] }); } } break;
+      case 'walk': mv = b.phase === 2 ? 2.2 : 1.7; legK = 1; if ((b.t -= dt / BR.idleK(b.brain)) <= 0) thornNext(b, P, d, toP); break;
+      case 'tossw': legK = 0.4; if ((b.t -= dt) <= 0) { b.st = 'toss'; b.t = 0.3; b.hitP = false; b.tele = null; sfx('whoosh'); } break;
+      case 'toss': b.x += Math.sin(b.yaw) * 5 * dt; b.z += Math.cos(b.yaw) * 5 * dt;
+        if (!b.hitP && d < b.r + 2.2 && Math.abs(angDiff(toP, b.yaw)) < 0.9) { b.hitP = true;
+          if (hurt(20, b.x, b.z, A(b, 'peril')) && G.lastDefence === 'hit') { P.air = true; P.vy = 10.5; P.airT = 0; P.jumped = false; P.vx += Math.sin(b.yaw) * 6; P.vz += Math.cos(b.yaw) * 6; G.num(P.x, P.y + 2.8, P.z, 'TOSSED', true, '#ff8a6a'); G.shake(0.5); } }
+        if ((b.t -= dt) <= 0) { b.st = 'tossr'; b.t = 0.9; } break;
+      case 'tossr': if ((b.t -= dt) <= 0) { b.st = 'walk'; b.t = 1.1; } break;   // head up, flank exposed: punish it
       case 'wind':
         if (!b.tele) { b.dir = toP; b.tele = warn(b, 'thrust', b.t, { size: 2.2, pt: bpt(b, b.r + 0.3, 2.3), decal: ['lane', b.x, b.y, b.z, toP, 16, 2.6, b.t] }); }   // (a chained charge)
         if (b.t > 0.35) { b.dir = toP; b.yaw = toP; reaim(b, b.x, b.y, b.z, b.dir, 16, 2.6, b.t); }
@@ -366,10 +386,10 @@ export function createBosses(G) {
     // pose
     const tt = performance.now() * 0.001 * (legK ? 6 * legK : 0);
     M.legs.forEach((L, i) => { L.rotation.x = legK ? Math.sin(tt + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.5 : 0; });
-    M.body.rotation.x = b.st === 'wind' ? -0.2 : b.st === 'charge' ? 0.18 : b.st === 'stompw' ? -0.35 * (1 - b.t / 0.8) : b.st === 'hoofw' ? 0.22 * (1 - b.t / 0.75) : 0;
+    M.body.rotation.x = b.st === 'tossw' ? 0.32 * (1 - b.t / 0.65) : b.st === 'toss' ? -0.45 : b.st === 'tossr' ? -0.2 : b.st === 'wind' ? -0.2 : b.st === 'charge' ? 0.18 : b.st === 'stompw' ? -0.35 * (1 - b.t / 0.8) : b.st === 'hoofw' ? 0.22 * (1 - b.t / 0.75) : 0;
     b.spinT = Math.max(0, (b.spinT || 0) - dt); if (b.spinT > 0) b.yaw += dt * 14;   // the hoof sweep spins it round once
     M.body.rotation.z = b.st === 'dazed' ? Math.sin(performance.now() * 0.01) * 0.12 : 0;
-    M.eye.emissiveIntensity = b.st === 'wind' ? 14 : b.st === 'dazed' ? 1 : 5;
+    M.eye.emissiveIntensity = b.st === 'wind' || b.st === 'tossw' ? 14 : b.st === 'dazed' ? 1 : 5;
     M.weakMat.emissiveIntensity = 0.65 + Math.sin(performance.now() * 0.004) * 0.3 + 6 * (b.weakFlash || 0);
   }
   function breakPillar(p) {
@@ -378,6 +398,25 @@ export function createBosses(G) {
     particles.puff(p.col.x, groundY(p.col.x, p.col.z), p.col.z, 14, '#a8a29a', { s: 2.5 });
   }
 
+  // the Golem's moves: the slam and grab up close, the Magma Fist breaks a guard, lobs and the Eruption Step reach you far away
+  const GMOVES = [
+    { id: 'slam', w: 1, when: c => c.d < 4, vs: { turtle: 0.5 } },
+    { id: 'grab', w: 0.35, when: c => c.d < 3.6, vs: { turtle: 4, parry: 1 }, cd: 3 },
+    { id: 'fist', w: 0.25, when: c => c.d < 4.2 && !c.cool, vs: { turtle: 5 }, cd: 4 },
+    { id: 'lob', w: 0.8, when: c => c.d >= 3, vs: { range: 1.5 } },
+    { id: 'step', w: 0.3, when: c => c.d > 6, vs: { range: 3 }, cd: 5 },
+    { id: 'erupt', w: 0.7, when: c => c.phase === 2, vs: { pressure: 2.5, dodge: 1 } },
+  ];
+  function golemNext(b, P, d, cool) {
+    const n = BR.wantsCloser(b.brain) ? (d > 4 ? 'step' : 'grab') : BR.pick(b.brain, GMOVES, { d, phase: b.phase, cool });
+    if (n === 'erupt') { b.st = 'erupt'; b.t = 1.0; b.tele = warn(b, 'slam', 1.0, { el: 0, size: 2.4, pt: bpt(b, 0, 2.2), decal: ['add', b.x, b.y, b.z, 0, 5, 6.3, 1.0, '#ff7a2a'] }); }
+    else if (n === 'grab') { b.st = 'grabw'; b.t = 0.9; b.tele = warn(b, 'peril', 0.9, { size: 2.2, pt: bpt(b, 0.9, 3) }); }
+    else if (n === 'slam') { b.st = 'slamw'; b.t = (cool ? 1.3 : 0.95) + BR.holdT(b.brain); b.slamT = b.t; b.tele = warn(b, 'slam', b.t, { el: cool ? null : 0, size: 2, pt: bpt(b, 0.8, 4.2), decal: ['add', b.x + Math.sin(b.yaw) * 1.6, b.y, b.z + Math.cos(b.yaw) * 1.6, 0, 3, 6.3, b.t] }); }
+    else if (n === 'fist') { b.st = 'fistw'; b.t = 1.0 + BR.holdT(b.brain); b.slamT = b.t; b.tele = warn(b, 'strike', b.t, { el: 0, size: 2.2, pt: bpt(b, 1.0, 3.2) }); }   // Magma Fist: a guard-breaker (deflect it, or dodge)
+    else if (n === 'step') { b.st = 'stepw'; b.t = 0.55; b.lx0 = b.x; b.lz0 = b.z; const a = Math.atan2(P.x - b.x, P.z - b.z), L = Math.max(0, d - 1.6); b.lx1 = b.x + Math.sin(a) * L; b.lz1 = b.z + Math.cos(a) * L;
+      b.tele = G.tele.mark(b.lx1, groundY(b.lx1, b.lz1), b.lz1, 0, 3, 6.3, 0.55 + 0.8, '#ff7a2a'); warn(b, 'slam', 0.55 + 0.8, { el: 0, size: 2.2, pt: bpt(b, 0, 2.4) }); }   // Eruption Step: a heavy hop onto you
+    else { b.st = 'lobw'; b.t = 0.6; warn(b, 'strike', 0.6, { el: 0, size: 1.6, pt: bpt(b, 0.6, 3.6) }); }
+  }
   function updGolem(b, dt, P) {
     const dx = P.x - b.x, dz = P.z - b.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz), M = b.M, cool = b.coolT > 0;
     b.coolT = Math.max(0, b.coolT - dt);
@@ -387,8 +426,17 @@ export function createBosses(G) {
     let arm = 0;
     switch (b.st) {
       case 'walk': if (d > 2.4) { b.x += Math.sin(b.yaw) * 1.3 * slw * dt; b.z += Math.cos(b.yaw) * 1.3 * slw * dt; }
-        if ((b.t -= dt) <= 0) { b.cnt++; if (b.phase === 2 && b.cnt % 3 === 0) { b.st = 'erupt'; b.t = 1.0; b.tele = warn(b, 'slam', 1.0, { el: 0, size: 2.4, pt: bpt(b, 0, 2.2), decal: ['add', b.x, b.y, b.z, 0, 5, 6.3, 1.0, '#ff7a2a'] }); } else if (d < 3.6 && b.cnt % 4 === 2) { b.st = 'grabw'; b.t = 0.9; b.tele = warn(b, 'peril', 0.9, { size: 2.2, pt: bpt(b, 0.9, 3) }); } else if (d < 4) { b.st = 'slamw'; b.t = cool ? 1.3 : 0.95; b.tele = warn(b, 'slam', b.t, { el: cool ? null : 0, size: 2, pt: bpt(b, 0.8, 4.2), decal: ['add', b.x + Math.sin(b.yaw) * 1.6, b.y, b.z + Math.cos(b.yaw) * 1.6, 0, 3, 6.3, b.t] }); } else { b.st = 'lobw'; b.t = 0.6; warn(b, 'strike', 0.6, { el: 0, size: 1.6, pt: bpt(b, 0.6, 3.6) }); } } break;
-      case 'slamw': arm = 1 - b.t / (cool ? 1.3 : 0.95); if ((b.t -= dt) <= 0) {
+        if ((b.t -= dt / BR.idleK(b.brain)) <= 0) golemNext(b, P, d, cool); break;
+      case 'fistw': arm = Math.min(1.15, 1.15 * (1 - b.t / b.slamT)); if (Math.random() < 0.6) particles.add.spawn({ x: b.x + Math.sin(b.yaw) * 1.2, y: b.y + 3.4, z: b.z + Math.cos(b.yaw) * 1.2, vy: 1.5, life: 0.4, size: 0.12, col: new THREE.Color('#ffb04a') });
+        if ((b.t -= dt) <= 0) { b.tele = null; b.x += Math.sin(b.yaw) * 0.8; b.z += Math.cos(b.yaw) * 0.8; sfx('hit', true); G.shake(0.45);
+          const dd = Math.hypot(P.x - b.x, P.z - b.z), front = Math.abs(angDiff(Math.atan2(P.x - b.x, P.z - b.z), b.yaw)) < 1.0;
+          if (dd < 3.4 && front && hurt(20, b.x, b.z, A(b, 'strike', { el: 0, gb: true })) && (G.lastDefence === 'block' || G.lastDefence === 'guard' || G.lastDefence === 'guardBreak')) G.num(P.x, P.y + 2.8, P.z, 'GUARD CRUSHED', true, '#ff8a6a');
+          particles.burst(b.x + Math.sin(b.yaw) * 2, b.y + 1.6, b.z + Math.cos(b.yaw) * 2, 16, ['#ff7a2a', '#ffb04a', '#3a2a22'], { s1: 6, size: 0.1 }); b.st = 'rest'; b.t = 1.1; } break;
+      case 'stepw': arm = 0.3; if ((b.t -= dt) <= 0) { b.st = 'step'; b.t = 0; sfx('whoosh'); pool(b.x, b.z, 1.2); } break;
+      case 'step': { b.t += dt; const u = Math.min(1, b.t / 0.8); b.x = lerp(b.lx0, b.lx1, u); b.z = lerp(b.lz0, b.lz1, u); b.hop = Math.sin(u * Math.PI) * 3;
+        if (u >= 1) { b.hop = 0; b.tele = null; G.shake(0.7); sfx('boom'); particles.puff(b.x, b.y, b.z, 20, '#5a4a40', { s: 3.5 });
+          if (Math.hypot(P.x - b.x, P.z - b.z) < 3) hurt(18, b.x, b.z, A(b, 'slam', { el: 0 })); if (!cool) pool(b.x, b.z, 1.4); b.st = 'rest'; b.t = 1.2; } break; }
+      case 'slamw': arm = 1 - b.t / (b.slamT || (cool ? 1.3 : 0.95)); if ((b.t -= dt) <= 0) {
         b.tele = null; const sx = b.x + Math.sin(b.yaw) * 1.6, sz = b.z + Math.cos(b.yaw) * 1.6; G.shake(0.6); sfx('hit', true); particles.puff(sx, groundY(sx, sz), sz, 18, '#5a4a40', { s: 3 });
         if (Math.hypot(P.x - sx, P.z - sz) < 3) hurt(18, sx, sz, A(b, 'slam', { el: cool ? null : 0 }));
         if (!cool) for (let k = 0; k < 3; k++) { const a = b.yaw + (k - 1) * 0.9; pool(sx + Math.sin(a) * 2, sz + Math.cos(a) * 2, 1.2); }
@@ -404,7 +452,8 @@ export function createBosses(G) {
     }
     if (d < b.r + 0.5 && !cool) hurt(8, b.x, b.z, A(b, 'touch', { el: 0 }));   // heat aura
     M.arms.forEach(A => { A.rotation.x = -arm * 2.6 + (b.st === 'rest' ? 0.6 : Math.sin(performance.now() * 0.003) * 0.1); });
-    M.body.position.y = b.st === 'walk' ? Math.abs(Math.sin(performance.now() * 0.004)) * 0.1 : 0;
+    if (b.st === 'fistw') M.arms[0].rotation.x = 0.2;   // the Magma Fist: one arm cocked high and glowing, the other low
+    M.body.position.y = b.st === 'step' ? (b.hop || 0) : b.st === 'stepw' ? -0.3 : b.st === 'walk' ? Math.abs(Math.sin(performance.now() * 0.004)) * 0.1 : 0;
     const c = cool ? new THREE.Color('#5aa0c8') : new THREE.Color('#ff7a2a'); M.magma.emissive.copy(c); M.magma.emissiveIntensity = cool ? 1.2 : 3.5 + Math.sin(performance.now() * 0.005) * 0.6; M.core.emissive.copy(cool ? new THREE.Color('#8fd8ff') : new THREE.Color('#ffb04a')); M.core.emissiveIntensity = cool ? 9 + Math.sin(performance.now() * 0.012) * 4 + 8 * (b.weakFlash || 0) : 6;
   }
 
