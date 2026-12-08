@@ -405,7 +405,7 @@ export function buildKnight() {
       if (Math.abs(dy) < 0.002) return;
       L.hip.getWorldPosition(hipW); L.knee.getWorldPosition(kneeW); L.ankle.getWorldPosition(ankW);
       mid.addVectors(hipW, ankW).multiplyScalar(0.5); pole.subVectors(kneeW, mid);
-      if (pole.lengthSq() < 1e-5) pole.set(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
+      if (pole.lengthSq() < 1e-5) { const ry = rootYaw(); pole.set(Math.sin(ry), 0, Math.cos(ry)); };
       pole.normalize().multiplyScalar(0.6).add(kneeW);
       const ar = L.ankle.rotation.x; solveLeg(L, ankW.add(gV[0].set(0, dy, 0)), pole, THIGH, SHIN); L.ankle.rotation.x = ar;
     });
@@ -426,6 +426,9 @@ export function buildKnight() {
 
   // Bow follows the left hand and faces the aim; the string's middle and the arrow nock follow the right hand.
   const hL = new THREE.Vector3(), hR = new THREE.Vector3(), restNock = new THREE.Vector3(0, 0, -0.12), grip = new THREE.Vector3(0, 0, 0.06), tmpQ = new THREE.Vector3();
+  // the root's facing, read from its quaternion: while the pose blend runs (inertia.js) it writes the quaternion,
+  // and past 90° the Euler it reads back is the (π, π − yaw, π) twin, so root.rotation.y alone points the wrong way
+  const fwdV = new THREE.Vector3(), rootYaw = () => { fwdV.set(0, 0, 1).applyQuaternion(root.quaternion); return Math.atan2(fwdV.x, fwdV.z); };
   function placeBow(st) {
     const a = S.aimBlend, show = (a > 0.04 || S.rel > 0) && !S.rollHide;
     if (S.noBow) { bow.visible = false; bowBackO.visible = false; arrow.visible = false; return; }
@@ -434,7 +437,7 @@ export function buildKnight() {
     arms[1].el.localToWorld(hL.set(0, -0.34, 0.02)); arms[0].el.localToWorld(hR.set(0, -0.3, 0));
     root.worldToLocal(hL);
     const sc = easeOut(Math.min(1, a * 1.6)) * (S.rel > 0 && a < 0.2 ? 1 - S.rel : 1);   // summon: grows out of the hand
-    bow.position.copy(hL); bow.rotation.order = 'YXZ'; bow.rotation.set(-(S.ev || 0), Math.atan2(Math.sin(st.aimYaw - root.rotation.y), Math.cos(st.aimYaw - root.rotation.y)), 0.08); const rk = S.rel > 0 ? Math.min(1, S.rel) : 0, bend = S.rel > 0 ? -Math.sin(rk * 34) * 0.35 * (1 - rk) * (1 - rk) : easeOut(Math.min(1, st.draw || 0));   // limbs bend with the draw, spring back on release
+    bow.position.copy(hL); bow.rotation.order = 'YXZ'; bow.rotation.set(-(S.ev || 0), (ry => Math.atan2(Math.sin(st.aimYaw - ry), Math.cos(st.aimYaw - ry)))(rootYaw()), 0.08); const rk = S.rel > 0 ? Math.min(1, S.rel) : 0, bend = S.rel > 0 ? -Math.sin(rk * 34) * 0.35 * (1 - rk) * (1 - rk) : easeOut(Math.min(1, st.draw || 0));   // limbs bend with the draw, spring back on release
     const s0 = Math.max(0.001, sc); bow.scale.set(s0, s0 * (1 - bend * 0.06), s0 * (1 + bend * 0.75));
     bow.updateMatrixWorld(true);
     const nock = bow.worldToLocal(hR.clone());
@@ -1090,6 +1093,6 @@ void main(){
   const api = { bones: BONES, get fit() { return fit; }, setHands, swapAnim, get offFam() { return offFam; }, bladeTipL, handR: v => arms[0].el.localToWorld(v.set(0, -0.34, 0.02)), setSheathed, get sheathed() { return sheathed; }, get sheathing() { return !!S.shAnim; }, set noStance(v) { S.noStance = v; }, set noInertia(v) { S.noInert = v; }, get animKey() { return S.trKey; }, equip, get look() { return { ...look }; }, setAppearance, get appearance() { return normAppearance(appearance); },
     setBaseScale: s => { baseScale = s; applyScale(); }, headPos: v => head.getWorldPosition(v), get aura() { return S.aura; }, dbgLegs: () => legs.map(L => [+L.hip.rotation.x.toFixed(2), +L.hip.rotation.z.toFixed(2), +L.knee.rotation.x.toFixed(2)]),
     // sole points of each sabaton (heel, mid, toe) in world space, for grounding checks
-    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, handL: v => arms[1].el.localToWorld(v.set(0, -0.34, 0.02)), resetCape: () => { initCape(); inert.reset(); for (const { st } of strips) st.reset(); }, arrowTip: tipM, bladeTip, mats };
+    dbgFeet: () => { root.updateMatrixWorld(true); return legs.map(L => [[0, -0.078, -0.1], [0, -0.078, 0.05], [0, -0.078, 0.2]].map(([x, y, z]) => L.ankle.localToWorld(new THREE.Vector3(x, y, z)).toArray())); }, root, yaw: rootYaw, capeMesh, trailMesh, ghostGroup, shadow, afterimage, update, setGhost, setSilhouette, flash: () => { S.flash = 1; }, handL: v => arms[1].el.localToWorld(v.set(0, -0.34, 0.02)), resetCape: () => { initCape(); inert.reset(); for (const { st } of strips) st.reset(); }, arrowTip: tipM, bladeTip, mats };
   return api;
 }

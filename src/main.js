@@ -386,7 +386,7 @@ function updCamera(dt) {
   // picture is shifted clear of the panel (beside it on wide screens, above the bottom sheet on phones).
   SHOW.zoom = damp(SHOW.zoom, armoury.zoom === 'head' ? 1 : 0, 4, dt);
   if (armK > 0.005) {
-    const k = armK * armK * (3 - 2 * armK), hs = knight.root.scale.y, kp = knight.root.position, ry = knight.root.rotation.y + SHOW.yaw;
+    const k = armK * armK * (3 - 2 * armK), hs = knight.root.scale.y, kp = knight.root.position, ry = knight.yaw() + SHOW.yaw;
     if (G.armouryOpen) { const el = $('#armoury'); if (el.offsetWidth) { const side = el.offsetHeight > H * 0.62; SHOW.sx = side ? (el.offsetLeft + el.offsetWidth) / 2 : 0; SHOW.sy = side ? 0 : (H - el.offsetTop) / 2; } }   // layout box (the app may be turned for portrait phones)
     knight.headPos(lv); const z = SHOW.zoom, ty = lerp(kp.y + 1.02 * hs, lv.y + 0.14 * hs, z), dist = lerp(4.8, 1.55, z) * hs;
     shT.set(kp.x, ty, kp.z); shP.set(kp.x + Math.sin(ry) * dist, ty + lerp(0.4, 0.05, z) * hs, kp.z + Math.cos(ry) * dist);
