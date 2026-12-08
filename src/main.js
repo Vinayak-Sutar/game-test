@@ -812,6 +812,10 @@ function frame(now) {
         [['l', 'swapL', 'Right click'], ['r', 'swapR', 'Left click']].forEach(([s, k, btn], i) => { const r = rows[i], a = hs[s][hs[s + 'i']], o = hs[s][1 - hs[s + 'i']];
           r.querySelector('kbd').textContent = btn; r.querySelector('b').textContent = nm(a); r.querySelector('s').textContent = o !== 'none' ? K.name(k) + ' ⇄ ' + nm(o) : ''; });
         const lab = { bow: 'Bow', shield: 'Block', sword: 'Slash', seal: 'Cast', none: '—' }[Hn.fL]; $('#aim i').dataset.l = lab;
+        const prev = updHud.handsPrev; updHud.handsPrev = hs;   // the touch loadout bar: what each hand holds, what a tap swaps to
+        for (const [s, id] of [['l', '#swapLB'], ['r', '#swapRB']]) { const b = $(id); if (!b) continue; const a = hs[s][hs[s + 'i']], o = hs[s][1 - hs[s + 'i']];
+          b.querySelector('b').textContent = nm(a); b.querySelector('s').textContent = o !== 'none' ? '⇄ ' + nm(o) : 'no second item'; b.classList.toggle('solo', o === 'none');
+          if (prev && prev[s][prev[s + 'i']] !== a) { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 400); } }
         if (flash) { $('#handsP').classList.add('flash'); setTimeout(() => $('#handsP').classList.remove('flash'), 350); } } } }
   skillbar.update({ page: padSpell ? 1 : padSkill ? 0 : input.touch ? 0 : kbPage, armed: padSkill || padSpell, keys: SLOT_KEYS, pageKey: K.name('page') });
   { const sa = state === 'play' ? skillbar.aiming() : null; G.vfx.aim(sa ? { x: P.x, z: P.z, yaw: screenYaw(sa.vec), shape: ABILITIES[G.skills.refId(sa.slot)].shape, col: ELEM[P.elem].col } : null); }

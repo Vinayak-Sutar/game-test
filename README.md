@@ -25,7 +25,7 @@ Plain ES modules, no build step. Play: `https://vinayak-sutar.github.io/game-tes
 - **Hold LT + X / Y / B / A** = weapon skills 1–4 · **hold LB + X / Y / B / A** = spells 1–4 (while a trigger is held those buttons do nothing else; the diamond at the bottom right shows that page) · **hold LB + right stick** = the ability wheel (let go to cast; tap LB = the last wheel pick again)
 
 ## Hands (right / left items, Elden Ring-inspired)
-Each hand holds its own item and has **two slots**; swapping flips that hand to its other slot (Y / B, D-pad right / left, or the small ⇄ buttons on touch). Set the four slots in **Character → Equipment** (Right hand 1/2, Left hand 1/2; each picker shows the item's stats). The default is today's Knight: tulwar in the right hand, recurve bow in the left with a round shield one swap away. Rules in `src/logic/gear.js`.
+Each hand holds its own item and has **two slots**; swapping flips that hand to its other slot (Y / B, D-pad right / left, or, on touch, the loadout bar under the ☰ menu: each half shows what that hand holds and what a tap swaps to). Set the four slots in **Character → Equipment** (Right hand 1/2, Left hand 1/2; each picker shows the item's stats). The default is today's Knight: tulwar in the right hand, recurve bow in the left with a round shield one swap away. Rules in `src/logic/gear.js`.
 
 | Item | Hand | Right-hand button (left click / X / Strike) | Left-hand button (right click / RT / touch left button) |
 |---|---|---|---|
