@@ -23,7 +23,7 @@ const VS_RIM = `varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; ve
 const RING_FS = `uniform sampler2D uN; uniform float uP, uA, uW, uSeed; uniform vec3 uCol; varying vec2 vUv;
 void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard; float ang = atan(p.y, p.x);
   float n = texture2D(uN, vec2(ang * 0.3 + uSeed, uP * 0.6)).r; float d = r - uP * (0.92 + 0.16 * n);
-  float front = exp(-(d / uW) * (d / uW) * 3.0), core = exp(-pow(d / (uW * 0.28), 2.0));
+  float front = exp(-(d / uW) * (d / uW) * 3.0), dc = d / (uW * 0.28), core = exp(-dc * dc);
   float wake = d < 0.0 ? exp(d / (uW * 2.2)) * 0.35 : 0.0;
   float br = smoothstep(0.25, 0.75, texture2D(uN, p * 0.8 + uSeed - uP * 0.3).g);
   float a = (front * (0.55 + 0.45 * br) + wake * br + core) * uA;
@@ -33,7 +33,7 @@ const SLASH_FS = `uniform sampler2D uN; uniform float uP, uA, uSeed; uniform vec
 void main(){ float head = uP * 1.35; float behind = head - vUv.x; if (behind < 0.0) discard;
   float tail = exp(-behind * 3.2); float n = texture2D(uN, vec2(vUv.x * 1.5 - uP * 1.4 + uSeed, vUv.y * 0.9)).r;
   float prof = smoothstep(0.0, 0.55, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
-  float edge = exp(-pow((1.0 - vUv.y) / 0.12, 2.0));
+  float ey = (1.0 - vUv.y) / 0.12; float edge = exp(-ey * ey);
   float streak = smoothstep(0.35, 0.8, texture2D(uN, vec2(vUv.x * 0.6 + uSeed, vUv.y * 4.0)).b + edge * 0.6);
   float a = tail * prof * (0.35 + streak * 0.9) * uA * (0.75 + n * 0.5);
   float hot = edge * exp(-behind * 7.0);
@@ -41,7 +41,7 @@ void main(){ float head = uP * 1.35; float behind = head - vUv.x; if (behind < 0
 // rising column: uv.x around, uv.y up. Noise scrolls upward, fades at both ends, brighter where it faces the eye
 const PILLAR_FS = `uniform sampler2D uN; uniform float uT, uA, uSeed, uSpeed; uniform vec3 uCol; varying vec2 vUv; varying vec3 vN, vV;
 void main(){ float n = texture2D(uN, vec2(vUv.x * 2.0 + uSeed, vUv.y * 0.8 - uT * uSpeed)).r; float n2 = texture2D(uN, vec2(vUv.x * 5.0 - uSeed, vUv.y * 1.6 - uT * uSpeed * 1.7)).g;
-  float f = abs(dot(vN, vV)); float body = pow(f, 1.5);
+  float f = clamp(abs(dot(vN, vV)), 0.0, 1.0); float body = pow(f, 1.5);
   float h = smoothstep(0.0, 0.08, vUv.y) * pow(1.0 - vUv.y, 1.6);
   float a = h * (body * 0.6 + 0.4) * smoothstep(0.25, 0.75, n * 0.65 + n2 * 0.55) * uA;
   gl_FragColor = vec4(uCol * (0.6 + n2), a); }`;
@@ -55,7 +55,7 @@ void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard
   gl_FragColor = vec4(mix(uCol2, uCol, smoothstep(0.2, 0.9, r)) * (0.6 + v), v * uA); }`;
 // fresnel orb core (fireball, lightning orb, holy motes)
 const CORE_FS = `uniform sampler2D uN; uniform float uT, uA; uniform vec3 uCol, uHot; varying vec2 vUv; varying vec3 vN, vV;
-void main(){ float f = 1.0 - abs(dot(vN, vV)); float n = texture2D(uN, vUv * vec2(2.0, 1.0) + vec2(uT * 0.7, -uT * 1.3)).r;
+void main(){ float f = clamp(1.0 - abs(dot(vN, vV)), 0.0, 1.0); float n = texture2D(uN, vUv * vec2(2.0, 1.0) + vec2(uT * 0.7, -uT * 1.3)).r;
   float core = pow(1.0 - f, 2.5); vec3 c = mix(uCol * (0.6 + n * 0.8), uHot, core);
   gl_FragColor = vec4(c, (core + pow(f, 1.5) * (0.4 + n)) * uA); }`;
 // ribbon (beam, trail): uv.x along, uv.y across. Gaussian profile, a white-hot core
