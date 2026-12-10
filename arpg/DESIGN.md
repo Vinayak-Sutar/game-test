@@ -179,6 +179,25 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 - **Glare pass**: falling rocks, slam rings and long ground waves are dimmer, and a wave ring keeps a thin absolute
   width.
 
+## Milestone 3, push F: the Ash Ascetic and the Storm Sovereign
+
+- **Engine**: `maxPhase` on a move limits it to early phases (the mounted moves); tested.
+- **Parts**: `swordOk(owner)` makes a part unreachable by the sword until it returns true (the rider, until the
+  elephant kneels). Spells and reflected bolts always reach it; the sword shows "OUT OF REACH".
+- **Ash cloud**: `G.ashT` (seconds) closes the view to a circle around the knight (`#ash`, a radial-gradient
+  overlay drawn by the HUD). It is cleared on every region load.
+- **The Ascetic** (`ascetic.js`):
+  - summons up to three wraiths (husks), which fall with him;
+  - the Pyre Ring is a shrinking fire circle around the arena's centre that burns you if you are outside it;
+  - Smoke Step hides his model and makes him untargetable, then he reappears behind you.
+- **The Sovereign** (`sovereign.js`): one entity, untargetable while mounted.
+  - The forelegs and the rider are parts. Breaking a foreleg's poise makes the elephant kneel: a 5 s stagger, the
+    rider lowered and within sword reach.
+  - Phase 2 is the dismount: the elephant model is detached to the scene and walks off. The boss becomes the rider:
+    targetable, with a smaller radius and the foot moveset.
+- **Region 2**: a last stretch past the Vanara gate (the Burning Steps, the High Plateau) with two shrines and two
+  gates.
+
 ## Milestone 3, push E: three warriors, souls-style bars
 
 - **Vitals** (reworked for a top-down view; first tried as Elden Ring-style bars at the top left):

@@ -93,7 +93,7 @@ export function createWorld(G) {
     const L = LAYOUTS[id];
     G.enemies.clear(); G.lock = null; G.hover = null; G.lastTarget = null;
     if (G.level) G.level.dispose();
-    G.level = createLevel(scene, fx, L); st.region = id; st.trial = o.trial || null; st.boss = null; st.exit = null; st.won = false;
+    G.level = createLevel(scene, fx, L); G.ashT = 0; st.region = id; st.trial = o.trial || null; st.boss = null; st.exit = null; st.won = false;
     scene.fog.color.set(L.tint?.fog || '#1b1a26'); scene.background.set(L.tint?.sky || '#15141d');
     st.shrines = L.shrines.map(d => makeShrine(id, d, S.lit.includes(id + ':' + d.id)));
     st.gates = L.gates.filter(d => !S.bosses.includes(d.boss)).map(makeGate);

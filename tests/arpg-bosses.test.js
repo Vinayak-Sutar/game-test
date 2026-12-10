@@ -69,3 +69,10 @@ test('a severed part removes the moves that need it', () => {
   const st = newState(); const ctx = { d: 3, phase: 1, lost: new Set(['headL']) };
   for (let i = 0; i < 20; i++) { st.cds = {}; assert.equal(select(moves, ctx, st).id, 'pounce'); }
 });
+
+test('maxPhase: a mounted move is never chosen after the dismount (phase 2)', () => {
+  const moves = [{ id: 'charge', maxPhase: 1, range: [0, 40], weight: 1 }, { id: 'cut', phase: 2, range: [0, 40], weight: 1 }];
+  const p1 = new Set(), p2 = new Set();
+  for (let i = 0; i < 40; i++) { p1.add(select(moves, ctx({ phase: 1 }), newState()).id); const m = select(moves, ctx({ phase: 2 }), newState()); p2.add(m.id); }
+  assert.deepEqual([...p1], ['charge']); assert.deepEqual([...p2], ['cut']);
+});

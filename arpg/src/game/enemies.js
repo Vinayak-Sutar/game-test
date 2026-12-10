@@ -22,6 +22,8 @@ import { titan } from './bosses/titan.js';
 import { paladin } from './bosses/paladin.js';
 import { ronin } from './bosses/ronin.js';
 import { vanara } from './bosses/vanara.js';
+import { ascetic } from './bosses/ascetic.js';
+import { sovereign } from './bosses/sovereign.js';
 import { manaDrop } from './stats.js';
 import { createParts, partHit } from './bosses/parts.js';
 import { createFoe, resolveHit, root as rootFoe, tickFoe, canAct, canMove, speedK, inFront, COMBO, STATUS_NAME } from './combat.js';
@@ -167,7 +169,7 @@ export const MOVES = {
 
 // bosses: data + models in ./bosses/ (run by the boss runtime)
 const H = { THREE, enemyMat, glowMat, kit, ico, cyl };
-for (const D of [gatekeeper, witch, ravager, colossus, hound, bladewolf, titan, paladin, ronin, vanara]) {
+for (const D of [gatekeeper, witch, ravager, colossus, hound, bladewolf, titan, paladin, ronin, vanara, ascetic, sovereign]) {
   TYPES[D.id] = { name: D.name, accent: D.accent, hp: D.hp, speed: D.speed, r: D.r, xp: D.xp, mass: D.mass, keep: D.keep, boss: true, foe: D.foe, def: D,
     model: D.model ? a => D.model(a, H) : colossusModel };
 }
@@ -325,6 +327,7 @@ export function createEnemies(G) {
     if (o._pf === frameNo && o._pa === amt && o._pe === el && !h.riposte) return null;   // one swing / one blast hits a boss once, however many parts it touches
     o._pf = frameNo; o._pa = amt; o._pe = el;
     const ps = B.parts.find(p => p.id === pe.pid), pd = pe.pd;
+    if (pd.swordOk && h.sword && !pd.swordOk(o)) { if (G.time - (o._oor || -9) > 1.2) { o._oor = G.time; G.num(pe.x, pe.y + 0.5, pe.z, 'OUT OF REACH', { txt: true, col: '#a89a88', small: true }); } return null; }   // a part the sword can't reach (a rider)
     const r = hit(o, { ...h, amt: amt * ps.dmgK, poise: (h.poise ?? amt * 0.3) * (pd.ownerPoise ?? 0), kb: 0, numAt: pe, fromX: h.fromX ?? G.P.x, fromZ: h.fromZ ?? G.P.z });
     o.lastPart = pe; o.lastPartT = G.time;
     if (!r || r.blocked) return r;

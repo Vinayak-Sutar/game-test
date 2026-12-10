@@ -120,6 +120,8 @@ export const LAYOUTS = {
       { id: 'ridge', u: -1, v: 108, r: 10, floor: 'stone', braz: 2 },
       { id: 'temple', u: 5, v: 136, r: 11, floor: 'stone', cols: 6 },
       { id: 'grove', u: 0, v: 164, r: 11 },
+      { id: 'steps', u: -4, v: 196, r: 10, floor: 'stone', braz: 4 },
+      { id: 'plateau', u: 2, v: 224, r: 11, floor: 'stone', cols: 6 },
     ],
     paths: [
       { a: 'landing', b: 'ravine', pts: [[0, 7], [-2, 12], [-5, 15]] },
@@ -128,7 +130,9 @@ export const LAYOUTS = {
       { a: 'shore', b: 'ridge', pts: [[-3, 86], [-3, 94], [-2, 99]] },
       { a: 'ridge', b: 'temple', pts: [[0, 117], [2, 122], [4, 126]] },
       { a: 'temple', b: 'grove', pts: [[4, 146], [2, 150], [1, 154]] },
-      { a: 'grove', b: null, pts: [[0, 174], [0, 182]] },
+      { a: 'grove', b: 'steps', pts: [[0, 174], [0, 182], [-2, 187]] },
+      { a: 'steps', b: 'plateau', pts: [[-3, 205], [0, 210], [2, 214]] },
+      { a: 'plateau', b: null, pts: [[2, 234], [2, 242]] },
     ],
     shrines: [
       { id: 'landing', u: 2.5, v: 2, name: 'The Landing' },
@@ -137,6 +141,8 @@ export const LAYOUTS = {
       { id: 'ridge', u: 2, v: 110, name: 'The Ridge' },
       { id: 'temple', u: 9, v: 139, name: 'The Sunken Temple' },
       { id: 'grove', u: 3, v: 167, name: 'The Grove' },
+      { id: 'steps', u: -1, v: 198, name: 'The Burning Steps' },
+      { id: 'plateau', u: 5, v: 226, name: 'The High Plateau' },
     ],
     gates: [   // as in the valley: beat the boss behind each to pass
       { id: 'hound', boss: 'hound', u: -1.5, v: 37, along: [4, 2] },
@@ -145,6 +151,8 @@ export const LAYOUTS = {
       { id: 'paladin', boss: 'paladin', u: 2, v: 122, along: [2, 5] },
       { id: 'ronin', boss: 'ronin', u: 2, v: 150, along: [-1, 2] },
       { id: 'vanara', boss: 'vanara', u: 0, v: 178, along: [0, 1] },
+      { id: 'ascetic', boss: 'ascetic', u: 0, v: 210, along: [3, 5] },
+      { id: 'sovereign', boss: 'sovereign', u: 2, v: 238, along: [0, 1] },
     ],
     packs: [
       ['husk', -8, 22, 'ravine'], ['husk', -4, 26, 'ravine'], ['shield', -6, 28, 'ravine'], ['wisp', -9, 29, 'ravine'],
@@ -154,6 +162,8 @@ export const LAYOUTS = {
       ['brute', -2, 106, 'ridge'], ['husk', -5, 110, 'ridge'], ['husk', 2, 104, 'ridge'],
       ['shield', 3, 134, 'temple'], ['shield', 7, 134, 'temple'], ['wisp', 5, 140, 'temple'], ['wisp', 1, 138, 'temple'],
       ['skitter', -2, 162, 'grove'], ['skitter', -1, 163, 'grove'], ['skitter', -3, 163, 'grove'], ['brute', 2, 166, 'grove'], ['husk', -4, 168, 'grove'],
+      ['husk', -6, 194, 'steps'], ['husk', -2, 194, 'steps'], ['wisp', -5, 199, 'steps'], ['wisp', -1, 200, 'steps'],
+      ['shield', 0, 222, 'plateau'], ['brute', 4, 222, 'plateau'], ['wisp', 2, 228, 'plateau'], ['skitter', -1, 226, 'plateau'], ['skitter', 0, 227, 'plateau'],
     ],
     spawn: [0, -2],
     tint: { fog: '#1a1e24', sky: '#12161c' },
@@ -193,6 +203,20 @@ export const LAYOUTS = {
     shrines: [], gates: [], packs: [], spawn: [0, -16], bossAt: [0, 5], exit: [0, -21],
     tint: { fog: '#1a2018', sky: '#121810' },
   },
+  arena_ascetic: {
+    name: 'The Burning Ghat', boss: 'ascetic', seed: 109,
+    rooms: [{ id: 'arena', u: 0, v: 0, r: 16, floor: 'stone', braz: 6 }],
+    paths: [{ a: 'arena', b: null, pts: [[0, -15], [0, -20]] }],
+    shrines: [], gates: [], packs: [], spawn: [0, -13], bossAt: [0, 5], exit: [0, -18],
+    tint: { fog: '#24201e', sky: '#1a1614' },
+  },
+  arena_sovereign: {
+    name: 'The Storm Plateau', boss: 'sovereign', seed: 113,
+    rooms: [{ id: 'arena', u: 0, v: 0, r: 21, floor: 'stone', cols: 6, braz: 4 }],
+    paths: [{ a: 'arena', b: null, pts: [[0, -20], [0, -25]] }],
+    shrines: [], gates: [], packs: [], spawn: [0, -18], bossAt: [0, 7], exit: [0, -23],
+    tint: { fog: '#1a1e2a', sky: '#10141e' },
+  },
   arena_titan: {
     name: 'The Drowned Pier', boss: 'titan', seed: 97,
     rooms: [{ id: 'pier', u: 0, v: 0, r: 9.5, floor: 'stone', cols: 4, braz: 2 }],
@@ -217,5 +241,7 @@ export const BOSSES = [
   { id: 'paladin', name: 'The Oathbound Paladin', region: 'arena_paladin', gate: 'paladin', from: 'reaches' },
   { id: 'ronin', name: 'The Crimson Ronin', region: 'arena_ronin', gate: 'ronin', from: 'reaches' },
   { id: 'vanara', name: 'The Vanara Champion', region: 'arena_vanara', gate: 'vanara', from: 'reaches' },
+  { id: 'ascetic', name: 'The Ash Ascetic', region: 'arena_ascetic', gate: 'ascetic', from: 'reaches' },
+  { id: 'sovereign', name: 'The Storm Sovereign', region: 'arena_sovereign', gate: 'sovereign', from: 'reaches' },
 ];
 export const REGION_NAMES = { valley: 'The Valley', reaches: 'The Far Reaches' };

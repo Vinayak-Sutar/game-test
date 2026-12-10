@@ -152,7 +152,7 @@ Beating a boss lights a shrine in its arena and opens the mist behind you.
 ### The Far Reaches (beyond the Colossus)
 
 When the Colossus falls, a second mist opens in its arena. It leads to a new region with three shrines, new packs and
-six more bosses, each behind a mist gate. All of them are also in Trials (grouped by region). Names are placeholders.
+eight more bosses, each behind a mist gate. All of them are also in Trials (grouped by region). Names are placeholders.
 
 Some bosses have **body parts**: heads, hands and the like that you target and hit separately. The part you're hitting
 shows under the boss bar. One swing hits a boss once, however many parts it touches.
@@ -165,6 +165,8 @@ shows under the boss bar. One swing hits a boss once, however many parts it touc
 | **The Oathbound Paladin** (sword, tower shield, light) | uneven sword cuts (a shield bash if you hug him); a hurled spear of light (perfect-Ward it back); circles of light that rise under you one after another (area: step out, the Ward can't stop them); a **gold Prayer**: Spark him or he heals 8%; a shield charge when you keep away | the sword is wreathed in light (longer reach); Crossing Blades fly in from both sides; three circles; a volley of spears | weak to fire; resists storm |
 | **The Crimson Ronin** (red armour, swift) | **Iaido**: he holds his draw for a varying time (0.3–1.4 s), then cuts through you in one dash; fast cut strings; dashes across the arena (sometimes twice); a **gold Counter Stance**: strike him and he parries and cuts back at once, so wait it out or Spark it | **afterimages**: a red ghost replays each cut 0.4 s later; quicker draws; Crimson Flurry (five cuts, then a delayed draw) | weak to frost; resists fire |
 | **The Vanara Champion** (giant ape, gold crown, great mace) | heavy mace swings (the last sometimes delayed); a **red leaping pound** with a wave (jump it); a whirling mace spin that walks you down (gold at the start: Spark it); a hurled boulder; a red lunging grab | **he grows** to 1.5×: slower, far longer reach, harder hits; Earth-Splitter: two leaping pounds, each with a wide wave | weak to storm; resists fire |
+| **The Ash Ascetic** (gaunt ash-smeared sorcerer, bone staff, hand drum) | a caster who keeps away: ember bolts in a fan (Ward them back); a **drum rhythm**, a ground wave on every beat (jump in time); an **ash cloud** that closes your view for a while as he slips away; a **gold summoning** of ash wraiths (Spark it; at most three); a staff sweep and a blink if you hug him | the **Pyre Ring**: fire closes in from the edge (get in close to him); **Smoke Step**: he vanishes and strikes from behind you; five bolts; the last drum beat comes late | weak to frost; resists fire |
+| **The Storm Sovereign** (crowned rider on a white war elephant) | mounted: a **gold trample charge** (Spark it), a rearing stomp with a wave (jump), a trunk sweep, a rear kick; the rider calls **lightning onto you** three times (area: keep moving) and hurls bolts (Ward them back to hit him). **The rider is out of sword reach**: break a **foreleg** and the elephant kneels, then strike or riposte the rider. Spells reach him any time | **he dismounts** and the elephant leaves: on foot with a thunderbolt weapon. Thunder cuts, a gold lightning dash, storm strikes that follow you (five), Storm Nova (area, then a wave) | weak to frost; resists storm (more on foot) |
 
 ## Code map
 

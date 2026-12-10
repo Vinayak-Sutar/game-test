@@ -82,6 +82,7 @@ export function createHUD(G) {
     if (B.t && txt !== B.txt) { B.txt = txt; B.t.textContent = txt; }
   }
   // the arc: shown while stamina is spent (fades a moment after it refills); red when you run dry
+  const ashEl = $('#ash');
   const arc = $('#stamArc'), arcFg = arc.querySelector('.fg'), arcLag = arc.querySelector('.lag'), ARC_L = Math.PI * 22;   // half the ring
   arc.querySelector('.bg').style.strokeDasharray = ARC_L + 2 + ' 999';
   let arcK = 1, arcLagK = 1, arcHold = 0, arcShow = 0;
@@ -153,6 +154,10 @@ export function createHUD(G) {
     setBar(hpB, P.hp, P.maxHp, dt, Math.ceil(Math.max(0, P.hp)) + ' / ' + P.maxHp);
     setBar(mpB, P.mana, P.maxMana, dt, Math.floor(P.mana) + ' / ' + P.maxMana);
     setBar(stB, P.st.v, P.st.max, dt); updArc(dt, camera);
+    // an ash cloud (the Ash Ascetic): your view closes in around you for a while
+    if (G.ashT > 0) { G.ashT -= dt; V.set(P.x, 1, P.z).project(camera); const k = Math.min(1, G.ashT / 0.8, (6 - G.ashT) / 1.2 + 0.2);
+      ashEl.style.setProperty('--ax', (V.x * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ay', (-V.y * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ar', Math.round(150 + (1 - k) * 500) + 'px'); }
+    ashEl.classList.toggle('on', G.ashT > 0);
     if ((hk < 0.3) !== shownHp) { shownHp = hk < 0.3; hpB.el.classList.toggle('low', shownHp); }
     if (G.save) { const L = levelOf(G.save.attrs); xpI.style.width = Math.min(100, G.save.shards / levelCost(L) * 100) + '%'; lvl.textContent = 'Level ' + L; plvl.textContent = 'Level ' + L; }
     fHp.querySelector('.fn').textContent = P.flask.hp; fMp.querySelector('.fn').textContent = P.flask.mp; fHp.classList.toggle('empty', P.flask.hp <= 0); fMp.classList.toggle('empty', P.flask.mp <= 0);
