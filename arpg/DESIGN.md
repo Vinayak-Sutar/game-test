@@ -169,5 +169,25 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
   travel, Trials, the death drop, and the save `rw_save_v1`.
 - **Regions**: `level.js` builds from a layout (`layouts.js`) and disposes it when you leave. Mist gates lead into
   boss arenas.
-- **Next**: part B (the tutorial, "The Proving Path"), then part C (four bosses on a timeline engine).
+
+## Milestone 2, part B: the tutorial
+
+- **The Proving Path** (`tutorial.js`, layout `proving`): six rooms behind rune barriers, with the lessons listed in
+  the README. Spells come from tomes along the way. The tutorial uses its own loadout and restores yours (plus the
+  four spells) when you leave.
+- **Training foes** (`enemies.js`):
+
+  | Foe | Behaviour |
+  |---|---|
+  | Training Dummy | never attacks; immortal, so its health refills |
+  | Sentinel | a stone that throws slow orbs, or red ones |
+  | Trainee | slow attacks in a fixed order: normal, gold, red |
+
+  Any foe can take a fixed move order (`script`) and can be made immortal.
+- **Events**: `G.ev(name, data)` is how the game reports what happened. The tutorial is the first listener; the
+  bosses' reads will use the same hook. Events come from:
+  - the player: `sword`, `riposte`, `perfectWard`, `cast`, `flask`;
+  - enemies: `stagger`, `interrupt`, `foeMove`, `redDodged`;
+  - text pops: `text`.
+- **Next**: part C (four bosses on a timeline engine).
 

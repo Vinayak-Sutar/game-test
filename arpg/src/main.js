@@ -14,6 +14,7 @@ import { createReticle } from './vfx/reticle.js';
 import { createEnemies } from './game/enemies.js';
 import { createWorld } from './game/world.js';
 import { createMenus } from './ui/menus.js';
+import { createTutorial } from './game/tutorial.js';
 import { BOSSES } from './game/layouts.js';
 import { createSpells, SPELLS, SPELL_ORDER } from './game/spells.js';
 import { createPlayer } from './game/player.js';
@@ -70,7 +71,8 @@ const player = createPlayer(G, { x: 0, z: 0 }), P = player.P; G.player = player;
 const spells = createSpells(G); G.spells = spells;
 const world = createWorld(G); G.worldApi = world;
 if (Array.isArray(G.save.learned)) G.learned = new Set(G.save.learned.filter(id => SPELLS[id]));
-const hud = createHUD(G); G.hud = hud; G.num = hud.num;
+const hud = createHUD(G); G.hud = hud; G.num = (x, y, z, v, o) => { if (o && o.txt && G.ev) G.ev('text', v); return hud.num(x, y, z, v, o); };
+const tut = createTutorial(G);
 const menus = createMenus(G); G.openShrine = menus.openShrine;
 world.applyStats(true);
 world.loadRegion(G.save.started ? G.save.rest.region : 'valley', G.save.started ? 'shrine:' + G.save.rest.shrine : 'spawn', { quiet: true });
@@ -143,7 +145,7 @@ function frame() {
   let sim = dt; if (fx.screen.stop > 0) { fx.screen.stop -= dt; sim = dt * 0.06; }
   if (!G.paused) {
     G.time += sim;
-    updAim(); updLock(); player.update(sim); world.update(sim);
+    updAim(); updLock(); player.update(sim); world.update(sim); tut.update(sim);
     enemies.update(sim); spells.update(sim);
     const gate = G.level.gate; if (gate && G.world.won && Math.hypot(P.x - gate.x, P.z - gate.z) < 2.2 && !G.ending) { G.ending = true; hud.banner('Run Complete', 'Back to the camp'); fx.tint('#b47aff', 0.6); fx.pillar(P.x, P.z, { r: 2, h: 20, col: '#b47aff', dur: 1.5 }); setTimeout(() => { G.ending = false; world.travel('valley', 'camp'); }, 2600); }
   }
@@ -165,7 +167,8 @@ function begin(fn) { audioInit(); titleEl.classList.add('gone'); fn && fn(); G.p
 $('#tContinue').hidden = !G.save.started;
 $('#tContinue').onclick = () => begin(() => hud.banner('Riftwalk', 'Read · Bind · Burn · Break'));
 $('#tNew').onclick = () => { if (G.save.started && !confirm('Start a new game? Your level, Shards and lit shrines are lost (your spells and keys stay).')) return;
-  begin(() => { world.newGame(); world.applyStats(true); world.fade(() => world.loadRegion('valley', 'spawn')); }); };
+  begin(() => { world.newGame(); world.applyStats(true); tut.begin(); world.fade(() => world.loadRegion('proving', 'spawn')); }); };
+$('#tTut').onclick = () => begin(() => { tut.begin(); world.fade(() => world.loadRegion('proving', 'spawn')); });
 $('#tSkip').onclick = () => begin(() => { G.save.tutorial = true; world.save(); if (!G.save.started) world.fade(() => world.loadRegion('valley', 'spawn')); });
 $('#tTrials').onclick = () => { const L = $('#tTrialList'); L.hidden = !L.hidden; };
 $('#tTrialList').innerHTML = BOSSES.map(b => `<button class="btn" data-b="${b.id}">${b.name}</button>`).join('');

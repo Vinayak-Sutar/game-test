@@ -53,6 +53,29 @@ export const LAYOUTS = {
     tint: { fog: '#1b1a26', sky: '#15141d' },
   },
 
+  /* ---------------------------------------------------------------- the Proving Path: six small rooms in a line (tutorial.js) */
+  proving: {
+    name: 'The Proving Path', seed: 23,
+    rooms: [
+      { id: 'footing', u: 0, v: 0, r: 8.5, floor: 'dirt', braz: 2 },
+      { id: 'blade', u: 3, v: 21, r: 7.5, floor: 'stone', braz: 2 },
+      { id: 'ward', u: -2, v: 41, r: 8, braz: 2 },
+      { id: 'reading', u: 2, v: 62, r: 8.5, floor: 'stone', braz: 2 },
+      { id: 'weaving', u: -2, v: 83, r: 8.5, braz: 2 },
+      { id: 'resources', u: 0, v: 104, r: 9, floor: 'stone', braz: 2 },
+    ],
+    paths: [
+      { a: 'footing', b: 'blade', pts: [[1.5, 10.5]], w: 3 },
+      { a: 'blade', b: 'ward', pts: [[0.5, 31]], w: 3 },
+      { a: 'ward', b: 'reading', pts: [[0, 51.5]], w: 3 },
+      { a: 'reading', b: 'weaving', pts: [[0, 72.5]], w: 3 },
+      { a: 'weaving', b: 'resources', pts: [[-1, 93.5]], w: 3 },
+      { a: 'resources', b: null, pts: [[0, 113], [0, 120]], w: 3 },
+    ],
+    shrines: [], gates: [], packs: [], spawn: [0, -5], exit2: [0, 118],
+    tint: { fog: '#1a1c24', sky: '#14151c' },
+  },
+
   /* ---------------------------------------------------------------- boss arenas: one stone ring each */
   arena_colossus: {
     name: 'The Ruin Arena', boss: 'colossus',

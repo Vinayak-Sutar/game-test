@@ -19,6 +19,13 @@ void main(){ float n = sin(vUv.x * 11.0 + uT * 1.3) * sin(vUv.y * 8.0 - uT * 0.9
   float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x) * smoothstep(1.0, 0.55, vUv.y) * smoothstep(0.0, 0.05, vUv.y);
   float a = (0.32 + 0.16 * n) * edge * uA; gl_FragColor = vec4(uCol * a, a); }`;
 
+// a shimmering wall of mist (gates, the tutorial's rune barriers)
+export function mistWall(parent, x, z, yaw, col, w = 8, h = 5) {
+  const mat = new THREE.ShaderMaterial({ vertexShader: MIST_VS, fragmentShader: MIST_FS, uniforms: { uT: { value: 0 }, uA: { value: 1 }, uCol: { value: new THREE.Color(col).multiplyScalar(1.3) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, h / 2 - 0.1, z); m.rotation.y = yaw; m.renderOrder = 7; parent.add(m);
+  return { m, mat };
+}
+
 export function newSave() {
   return { v: 1, attrs: newAttrs(), shards: 0, lit: [], rest: { region: 'valley', shrine: 'camp' }, bosses: [], tutorial: false, flaskHp: FLASK.defHp, drop: null, learned: null, started: false };
 }
@@ -27,7 +34,7 @@ export function createWorld(G) {
   const { scene, fx } = G;
   const S = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) { s.attrs = { ...newAttrs(), ...s.attrs }; return s; } } catch (_) {} return newSave(); })();
   G.save = S;
-  const save = () => { S.learned = [...G.learned]; S.slots = G.spellSlots; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (_) {} };
+  const save = () => { const L = G.tut && G.tut.active ? G.tut.saved : { learned: G.learned, slots: G.spellSlots }; S.learned = [...L.learned]; S.slots = L.slots; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (_) {} };
   const st = { region: null, dead: new Set(), shrines: [], gates: [], drop: null, exit: null, trial: null, boss: null, t: 0 };
   G.world = st;
 
@@ -100,6 +107,8 @@ export function createWorld(G) {
     else if (at.startsWith('shrine:')) { const s = st.shrines.find(q => q.id === at.slice(7)); if (s) { const c = toWorld(0, -1); p = { x: s.x + c.x * 1.8, z: s.z + c.z * 1.8 }; } }
     else if (at.startsWith('gate:')) { const [, gid, side] = at.split(':'), d = L.gates.find(q => q.id === gid); if (d) { const g = toWorld(d.u, d.v), a = toWorld(...d.along), l = Math.hypot(a.x, a.z), k = side === 'far' ? 3 : -3; p = { x: g.x + a.x / l * k, z: g.z + a.z / l * k }; } }
     G.placePlayer(p.x, p.z);
+    G.onRegion && G.onRegion(id, L);
+    if (id === 'proving') return;
     if (L.boss && !st.won) G.hud.banner(L.name, ''); else if (!o.quiet) G.hud.banner(L.name, '');
   }
   function litArena(L, fresh) {
@@ -118,12 +127,13 @@ export function createWorld(G) {
   }
   function travel(region, shrine) { fade(() => loadRegion(region, 'shrine:' + shrine)); }
   function respawn() {
+    if (st.region === 'proving' && G.tut) { G.player.respawn(); applyStats(true); fade(() => G.tut.restartRoom()); return; }
     const back = st.trial ? st.trial.from : S.rest;
     st.dead.clear(); G.player.respawn(); applyStats(true);
     fade(() => loadRegion(back.region, back.shrine ? 'shrine:' + back.shrine : 'spawn', { quiet: true }));
   }
   function onDeath() {
-    if (st.trial) return;   // trials cost nothing
+    if (st.trial || st.region === 'proving') return;   // trials and the tutorial cost nothing
     const P = G.P, L = LAYOUTS[st.region]; let x = P.x, z = P.z, region = st.region;
     if (L.boss) { const g = BOSSES.find(b => b.region === st.region), V = LAYOUTS.valley, d = V.gates.find(q => q.id === g.gate); if (d) { const c = toWorld(d.u, d.v), a = toWorld(...d.along), l = Math.hypot(a.x, a.z); x = c.x - a.x / l * 3; z = c.z - a.z / l * 3; region = 'valley'; } }
     S.drop = S.shards > 0 ? { region, x, z, amt: S.shards } : null; S.shards = 0; save();
@@ -158,8 +168,9 @@ export function createWorld(G) {
       if (Math.random() < dt * 20) fx.P.add({ x: D.x + (Math.random() - 0.5), y: 0.2, z: D.z + (Math.random() - 0.5), vy: 1.5, life: 1, size: 0.06, tile: 4, col: '#8affc8', k: 3 });
       if (Math.hypot(P.x - D.x, P.z - D.z) < 1.6 && !P.dead) { S.shards += D.amt; G.num(P.x, 2.6, P.z, '+' + D.amt + ' SHARDS', { txt: true, col: '#8affc8' }); sfx('level'); fx.ring(D.x, D.z, { r: 3, col: '#8affc8', k: 2, dur: 0.5 });
         G.level.scene.remove(D.m); S.drop = null; st.drop = null; save(); } }
+    if (!prompt && G.extraPrompt) prompt = G.extraPrompt();
     G.prompt = prompt;
-    const obj = st.trial ? 'Trial: defeat the boss.' : LAYOUTS[st.region].boss ? (st.won ? 'Rest at the shrine, or leave through the mist.' : 'Defeat the boss.') : st.gates.length ? 'Reach the mist gate at the valley’s end.' : 'The valley is clear. The rift gate waits beyond the last arena.';
+    const obj = st.region === 'proving' ? 'Walk the Proving Path.' : st.trial ? 'Trial: defeat the boss.' : LAYOUTS[st.region].boss ? (st.won ? 'Rest at the shrine, or leave through the mist.' : 'Defeat the boss.') : st.gates.length ? 'Reach the mist gate at the valley’s end.' : 'The valley is clear. The rift gate waits beyond the last arena.';
     if (obj !== st.obj) { st.obj = obj; const el = document.getElementById('obj'); if (el) el.textContent = obj; }
     if (prompt && G.input.interact) prompt.act();
   }

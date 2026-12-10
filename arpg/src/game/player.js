@@ -64,6 +64,7 @@ export function createPlayer(G, spawn) {
       const r = enemies().hit(e, { amt: (heavy ? 40 + 20 * k : S.dmg) * G.dmgK('phys'), el: 'phys', poise: (heavy ? 35 + 15 * k : S.poise) * (G.stats.poiseK || 1), sword: true, heavy, kb: heavy ? 4 + k * 2 : 2, fromX: P.x, fromZ: P.z });
       if (!r) continue; if (r.blocked) blocked++; else { landed++; const h = enemies().head(e) * 0.55; fx.P.sparks(e.x, h, e.z, '#ffe2b0', 10, 7, { size: 0.06 }); fx.P.add({ x: e.x, y: h, z: e.z, life: 0.12, size: 1.1, size1: 1.8, tile: 0, col: '#ffe2b0', k: 2.5, fadeIn: 0.01 }); }
     }
+    if (landed && G.ev) G.ev('sword', { heavy, k, combo: S.slam ? 3 : 0 });
     if (landed) { G.addMana((heavy ? MANA.heavy : MANA.light) * landed); fx.hitstop(heavy ? 0.08 + k * 0.04 : 0.05); fx.shake(heavy ? 0.25 : 0.1); sfx(heavy ? 'crit' : 'hit'); }
     if (blocked && !landed) { P.stunT = Math.max(P.stunT, 0.22); fx.hitstop(0.05); }   // bouncing off a shield
     return landed;
@@ -100,7 +101,7 @@ export function createPlayer(G, spawn) {
           enemies().hit(e, { amt: 45 * G.dmgK('phys'), el: 'phys', riposte: true, sword: true, kb: 6, fromX: P.x, fromZ: P.z });
           fx.P.flash(e.x, H, e.z, '#ffd860', 3, 0.3); fx.P.sparks(e.x, H, e.z, '#ffe8a0', 36, 10, { size: 0.07 }); fx.ring(e.x, e.z, { r: 4, col: '#ffd860', k: 3, dur: 0.45 });
           fx.slash(e.x, H, e.z, { yaw: yaw + 1.2, r: 2.4, arc: 2.6, col: '#ffe8a0', k: 3.4, dur: 0.3 }); fx.light(e.x, 2, e.z, '#ffd860', 40, 10, 0.4);
-          fx.hitstop(0.16); fx.shake(0.45); fx.aberr(0.5); sfx('riposte'); G.addMana(MANA.riposte); G.snapCam && G.snapCam(0.3); } } };
+          fx.hitstop(0.16); fx.shake(0.45); fx.aberr(0.5); sfx('riposte'); G.addMana(MANA.riposte); G.ev && G.ev('riposte'); G.snapCam && G.snapCam(0.3); } } };
   }
   const ripTarget = () => { for (const e of enemies().inRadius(P.x, P.z, 2.6)) if (e.state === 'stagger' && Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), faceYaw())) < 1.3) return e; return null; };
   // which way an attack goes: the locked foe, else the cursor
@@ -117,7 +118,7 @@ export function createPlayer(G, spawn) {
     P.mana -= cost; if (S.cd) { G.cds[id] = S.cd; G.cdTot[id] = S.cd; }
     ctx.yaw = ctx.yaw ?? Math.atan2(ctx.x - P.x, ctx.z - P.z); P.yaw = ctx.yaw;
     const A = spells().start(id, ctx); A.t = 0; A.cost = cost; A.lockT = A.castT + 0.1; A.released = false; A.faceYaw = ctx.yaw; P.action = A; G.hud.flashSlot(slot);
-    return true;
+    G.ev && G.ev('cast', { id, ctx }); return true;
   }
   function tapCtx() { const t = softTarget(); return { target: t, x: t ? t.x : G.aim.x, z: t ? t.z : G.aim.z, yaw: t ? Math.atan2(t.x - P.x, t.z - P.z) : Math.atan2(G.aim.x - P.x, G.aim.z - P.z), deliberate: false }; }
   // where a held cast lands: the cursor (mouse) or the drag direction (touch), clamped to range
@@ -161,7 +162,7 @@ export function createPlayer(G, spawn) {
     G.lastFlaskT = G.time;   // bosses read this
     P.action = { t: 0, dur: FLASK.drinkT, lockT: FLASK.drinkT - 0.15, moveK: FLASK.slow, flask: kind,
       atk: t => ({ kind: 'skill', pose: PS.thrust, ph: phase(t, 0.35, 0.2, 0.3, 0.25), charge: 0, upper: true, glow: 0.2 }),
-      update(dt, t) { if (!done && t >= FLASK.hitT) { done = true; F[kind]--;
+      update(dt, t) { if (!done && t >= FLASK.hitT) { done = true; F[kind]--; G.ev && G.ev('flask', { kind });
         if (kind === 'hp') { G.heal(P.maxHp * FLASK.heal); fx.ring(P.x, P.z, { r: 2.2, col: '#ff5a4a', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#ff7a6a', k: 3 }); } sfx('potion'); }
         else { G.addMana(MANA.flask); G.num(P.x, 2.3, P.z, '+' + MANA.flask, { col: '#7aa8ff' }); fx.ring(P.x, P.z, { r: 2.2, col: '#5a8aff', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#7aa8ff', k: 3 }); } sfx('potion'); } } } };
   }
@@ -178,7 +179,7 @@ export function createPlayer(G, spawn) {
     if (w.perfect) {
       const hx = P.x + Math.sin(P.yaw) * 0.8, hz = P.z + Math.cos(P.yaw) * 0.8; fx.P.flash(hx, 1.2, hz, '#ffe8a0', 2.4, 0.25); fx.P.sparks(hx, 1.2, hz, '#ffe8a0', 26, 9, { size: 0.06 });
       fx.ring(hx, hz, { r: 2.4, col: '#ffd860', k: 3, dur: 0.3 }); fx.hitstop(0.09); fx.shake(0.15); sfx('parry'); say('PERFECT WARD', '#ffe08a', { combo: true });
-      if (!P.wardPaid) { P.wardPaid = true; G.addMana(MANA.wardCost); } G.addMana(MANA.wardPerfect); G.onPerfectWard && G.onPerfectWard(o);
+      if (!P.wardPaid) { P.wardPaid = true; G.addMana(MANA.wardCost); } G.addMana(MANA.wardPerfect); G.onPerfectWard && G.onPerfectWard(o); G.ev && G.ev('perfectWard', { shot: !!o.shot });
       if (o.shot) return { reflect: true };
       if (o.src && !o.src.dead) G.enemies.hit(o.src, { amt: 1, el: 'phys', poise: WARD.perfectPoise, fromX: P.x, fromZ: P.z, noCombo: true });
       return { parry: true };

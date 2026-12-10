@@ -110,13 +110,29 @@ The world is split into regions; only one is loaded at a time.
 - **Boss arenas**: a mist gate at the valley's end leads into the Colossus arena. Beating a boss lights a shrine in its
   arena and opens the way out; the rift gate there ends the run.
 
-More bosses, each behind its own gate, and a tutorial area are coming next.
+- **The Proving Path** (the tutorial): a new game starts here; it can be replayed or skipped from the title screen.
+  Six small rooms, each closed by a rune barrier that opens when its lesson is done:
+
+  | Room | Lesson |
+  |---|---|
+  | Footing | dash through a sweeping flame bar; jump a shockwave |
+  | Blade | combo, charged heavy, break poise, riposte |
+  | Ward | learn Ward; send two orbs back with a perfect Ward; dodge a red orb |
+  | Reading | learn Spark; answer a normal, a gold and a red attack; finish the Trainee |
+  | Weaving | learn Frost Bind and Ember Bolt; Thaw, a circle bind on two dummies, a full-charge bolt |
+  | Resources | earn mana with the sword; drink a mana flask; two real Husks |
+
+  The card at the top shows the steps with the keys of whatever you are playing on (keyboard, controller or touch).
+  Dying restarts the room.
+
+More bosses, each behind its own gate, are coming next.
 
 ## Code map
 
 | Path | What |
 |---|---|
 | `src/main.js` | boot, title, lock-on, camera, loop |
+| `src/game/tutorial.js` | the Proving Path: rooms, lessons, barriers, spell tomes, the instruction card |
 | `src/game/world.js` | regions, shrines, mist gates, Shards and the death drop, the save |
 | `src/game/layouts.js` | region layouts (rooms, paths, shrines, gates, packs) and the boss list |
 | `src/game/stats.js` | attributes, levels, mana and flask numbers (pure; tested in `tests/arpg-stats.test.js`) |

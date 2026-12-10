@@ -70,6 +70,21 @@ function bruteModel(accent) {
   const arms = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * 1.15, 2.3, 0.1); body.add(p); m(cyl(0.17, 0.22, 1.3, 6), skin, 0, -0.62, 0, p); m(ico(0.42), plate, 0, -1.4, 0.1, p).scale.set(1, 0.85, 1); return p; });
   return { g, body, mats, legs, arms, head, h: 3.1 };
 }
+function dummyModel(accent) {   // a straw dummy on a post
+  const { g, body, m, mats } = kit(); const wood = enemyMat('#5a4632'), straw = enemyMat('#a8915a'), cloth = enemyMat('#6a3a30'), eye = glowMat(accent, 3);
+  m(cyl(0.08, 0.1, 1.7), wood, 0, 0.85, 0); m(cyl(0.3, 0.3, 0.12, 6), wood, 0, 0.06, 0);
+  const torso = m(ico(0.38, 1), straw, 0, 1.15, 0); torso.scale.set(1, 1.3, 0.75); const vest = m(ico(0.4, 1), cloth, 0, 1.0, 0); vest.scale.set(1.02, 0.7, 0.8);
+  const head = m(ico(0.22, 1), straw, 0, 1.78, 0); m(new THREE.OctahedronGeometry(0.04), eye, -0.07, 1.8, 0.2); m(new THREE.OctahedronGeometry(0.04), eye, 0.07, 1.8, 0.2);
+  const arms = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * 0.36, 1.4, 0); p.rotation.z = s * 1.2; body.add(p); m(cyl(0.05, 0.05, 0.6, 4), wood, 0, -0.3, 0, p); return p; });
+  return { g, body, mats, legs: [], arms, head, h: 2.0 };
+}
+function sentinelModel(accent) {   // a carved stone that throws orbs
+  const { g, body, m, mats } = kit(); const stone = enemyMat('#5c5864'), dark = enemyMat('#2c2a32'), core = glowMat(accent, 4.5);
+  m(cyl(0.55, 0.7, 0.4, 6), dark, 0, 0.2, 0); const col = m(cyl(0.36, 0.48, 1.6, 6), stone, 0, 1.2, 0);
+  const head = m(new THREE.OctahedronGeometry(0.42), stone, 0, 2.25, 0); head.scale.set(1, 0.8, 1);
+  const orb = m(ico(0.15, 1), core, 0, 2.25, 0.36);
+  return { g, body, mats, legs: [], arms: [], head, orb, h: 2.6 };
+}
 function wispModel(accent) {
   const { g, body, m, mats } = kit(); const robe = enemyMat('#2c2834'), mask = enemyMat('#b8ad9a'), core = glowMat(accent, 4.5);
   const cloak = m(new THREE.ConeGeometry(0.5, 1.5, 7, 1, true), robe, 0, 1.25, 0); cloak.material.side = THREE.DoubleSide;
@@ -110,6 +125,10 @@ export const TYPES = {
   shield: { name: 'Shieldbearer', model: shieldModel, accent: '#ffb84a', hp: 170, speed: 2.4, r: 0.6, xp: 30, mass: 2, keep: 1.9, foe: { poise: 70, blockArc: 2.1, weak: { light: 1.4 } }, moves: ['bash', 'overhead'], guard: true },
   brute: { name: 'Brute', model: bruteModel, accent: '#ff4a2a', hp: 380, speed: 2.2, r: 1.0, xp: 60, mass: 3, elite: true, keep: 2.6, foe: { poise: 140, weak: { cold: 1.4 }, resist: { fire: 0.6 }, rootK: 0.5, burnDps: 12 }, moves: ['sweep', 'slam', 'grab'] },
   wisp: { name: 'Hollow Wisp', model: wispModel, accent: '#6affc8', hp: 70, speed: 3.0, r: 0.45, xp: 16, mass: 0.8, ranged: true, keep: 8, foe: { poise: 20, noRoot: true, weak: { light: 1.5 } }, moves: ['orbs', 'blink'] },
+  // training foes (the Proving Path)
+  dummy: { name: 'Training Dummy', model: dummyModel, accent: '#ffd27a', hp: 160, speed: 0, r: 0.45, xp: 0, mass: 60, keep: 0, still: true, immortal: true, foe: { poise: 45 }, moves: [] },
+  sentinel: { name: 'Sentinel', model: sentinelModel, accent: '#9ad8ff', hp: 999, speed: 0, r: 0.6, xp: 0, mass: 60, ranged: true, keep: 30, immortal: true, foe: { poise: 999, noRoot: true }, moves: ['orbSlow'] },
+  trainee: { name: 'Trainee', model: huskModel, accent: '#9ad07a', hp: 110, speed: 2.4, r: 0.5, xp: 0, mass: 1, keep: 1.7, foe: { poise: 35 }, moves: ['tClaw', 'tLunge', 'tOver'] },
   colossus: { name: 'The Ruin Colossus', model: colossusModel, accent: '#ff7a2a', hp: 2400, speed: 2.0, r: 2.0, dmg: 40, reach: 5, wind: 1.1, xp: 400, mass: 50, boss: true, keep: 4, foe: { poise: 450, rootK: 0.3, burnDps: 20 } },
 };
 // kind: n (normal) · gold (interruptible) · red (unblockable). rec = recovery after the hit (the punish window)
@@ -124,6 +143,12 @@ export const MOVES = {
   slam: { id: 'slam', kind: 'n', wind: 1.1, range: 3.3, dmg: 30, kb: 6, shape: 'circle', r: 2.4, off: 1.9, rec: 1.1, wave: 6.5 },
   grab: { id: 'grab', kind: 'red', wind: 0.75, range: 4.3, minR: 1.6, dmg: 45, kb: 12, shape: 'line', len: 4.8, w: 1.4, rec: 1.2 },
   orbs: { id: 'orbs', kind: 'n', wind: 0.7, range: 12, minR: 3.4, dmg: 14, rec: 0.6, shots: 3 },
+  // training moves: slow, light, long recovery
+  tClaw: { id: 'tClaw', kind: 'n', wind: 0.85, range: 2.4, dmg: 10, shape: 'cone', r: 2.6, arc: 1.5, rec: 1.3, step: 4 },
+  tLunge: { id: 'tLunge', kind: 'gold', wind: 1.4, range: 6, dmg: 12, shape: 'line', len: 5.6, w: 1.6, rec: 1.5, dash: 15, dashT: 0.3 },
+  tOver: { id: 'tOver', kind: 'red', wind: 1.3, range: 2.8, dmg: 14, shape: 'circle', r: 1.7, off: 1.7, rec: 1.6 },
+  orbSlow: { id: 'orbSlow', kind: 'n', wind: 0.9, range: 30, dmg: 8, rec: 0.8, shots: 1, speed: 5.5, life: 4 },
+  orbRed: { id: 'orbRed', kind: 'red', wind: 1.1, range: 30, dmg: 10, rec: 0.8, shots: 1, speed: 6, life: 4 },
   blink: { id: 'blink', kind: 'n', wind: 0.25, range: 3.4, rec: 0.3, blink: true, w: 6 },
 };
 const KIND_COL = { n: '#ff5a2a', gold: '#ffbe3a', red: '#ff1020' };
@@ -173,7 +198,7 @@ export function createEnemies(G) {
     const T = TYPES[type], M = T.model(o.accent || T.accent);
     const e = { type, T, M, x, z, y: 0, yaw: o.yaw ?? Math.random() * 6.28, hp: T.hp * (o.hpK || 1), maxHp: T.hp * (o.hpK || 1), state: o.sleep ? 'sleep' : 'spawn', t: 0, cd: rnd(0.6, 1.4),
       kx: 0, kz: 0, flash: 0, dead: false, diss: 0, walk: Math.random() * 6, room: o.room, pack: o.pack, scale: o.scale || 1, elite: T.elite || o.elite, boss: T.boss, lastHit: -9, hitEl: 'phys', hurtT: 0,
-      c: createFoe(T.foe), home: { x, z, yaw: o.yaw ?? 0 }, strafe: Math.random() < 0.5 ? 1 : -1, mv: null, tele: null, teles: [] };
+      c: createFoe(T.foe), home: { x, z, yaw: o.yaw ?? 0 }, strafe: Math.random() < 0.5 ? 1 : -1, mv: null, tele: null, teles: [], immortal: o.immortal ?? T.immortal, script: o.script, si: 0 };
     M.g.position.set(x, 0, z); M.g.scale.setScalar(e.scale); M.g.rotation.y = e.yaw; scene.add(M.g);
     if (e.state === 'spawn') { e.spawnT = 0.6; M.g.position.y = -M.h * e.scale; fx.P.debris(x, 0.2, z, '#5a5046', 8, 3); fx.P.smoke(x, 0.2, z, '#2a2420', 4, { size: 0.7 }); }
     list.push(e); return e;
@@ -209,10 +234,10 @@ export function createEnemies(G) {
     for (const s of r.procs) { G.num(e.x, H + 0.35, e.z, STATUS_NAME[s], { txt: true, col: EL[s].num }); sfx(s === 'fire' ? 'fireCast' : s === 'cold' ? 'ice' : 'zap', 80); }
     for (const id of r.combos) { comboFx(e, id); G.num(e.x, H + 0.9, e.z, COMBO[id].name, { txt: true, combo: true, col: COMBO[id].col }); }
     if (r.mana) G.addMana(r.mana);
-    if (r.interrupted && (e.state === 'wind' || e.state === 'act' && e.mv?.dash)) {
+    if (r.interrupted && (e.state === 'wind' || e.state === 'act' && e.mv?.dash)) { G.ev && G.ev('interrupt', { e });
       cancelWind(e); if (!r.staggered) { e.state = 'chase'; e.cd = 1.2; c.stun = Math.max(c.stun, 0.5); }
       G.num(e.x, H + 0.6, e.z, 'INTERRUPTED', { txt: true, col: '#ffd27a' }); sfx('crit', 60); fx.hitstop(0.06); fx.P.flash(e.x, H * 0.7, e.z, '#ffd27a', 1.6, 0.2); }
-    if (r.staggered && !wasStaggered) { cancelWind(e); e.state = 'stagger'; e.t = 0; G.num(e.x, H + 1.0, e.z, 'STAGGERED', { txt: true, combo: true, col: '#ffd860' });
+    if (r.staggered && !wasStaggered) { G.ev && G.ev('stagger', { e }); cancelWind(e); e.state = 'stagger'; e.t = 0; G.num(e.x, H + 1.0, e.z, 'STAGGERED', { txt: true, combo: true, col: '#ffd860' });
       fx.ring(e.x, e.z, { r: 2.6 * e.scale, col: '#ffd27a', k: 2.5, dur: 0.45 }); fx.hitstop(0.08); fx.shake(0.2); sfx('slam', 80); }
     if (r.stun && e.state === 'wind') cancelWind(e);
     if (e.hp <= 0) kill(e);
@@ -249,6 +274,7 @@ export function createEnemies(G) {
   function wake(e) { if (e.state !== 'sleep') return; e.state = 'chase'; e.cd = rnd(0.5, 1.2);
     if (e.pack) for (const o of list) if (o !== e && o.pack === e.pack && o.state === 'sleep') { o.state = 'chase'; o.cd = rnd(0.8, 1.8); } }
   function kill(e) {
+    if (e.immortal) { e.hp = e.maxHp; G.num(e.x, head(e) + 0.5, e.z, 'RESTORED', { txt: true, col: '#d8c89a', small: true }); return; }
     cancelWind(e); e.dead = true; e.state = 'dead'; e.t = 0; const c = EL[e.hitEl].col, h = head(e);
     for (const m of e.M.mats) m.userData.u.uEdgeCol.value.set(c).multiplyScalar(1.5);
     fx.P.sparks(e.x, h * 0.5, e.z, c, e.boss ? 80 : 18, e.boss ? 14 : 7, { size: 0.08, life: 1.2 });
@@ -262,7 +288,7 @@ export function createEnemies(G) {
 
   /* ---------------- enemy projectiles (wisp orbs: a perfect Ward sends them back) */
   function shoot(x, y, z, dx, dz, o) {
-    const s = { x, y, z, vx: dx * o.speed, vz: dz * o.speed, t: 0, life: o.life ?? 2.2, dmg: o.dmg, col: o.col, done: false, r: o.r ?? 0.45, src: o.src, friendly: false };
+    const s = { x, y, z, vx: dx * o.speed, vz: dz * o.speed, t: 0, life: o.life ?? 2.2, dmg: o.dmg, col: o.col, done: false, r: o.r ?? 0.45, src: o.src, friendly: false, red: !!o.red, near: 99 };
     s.core = fx.core(s, { col: o.col, r: 0.28, hot: '#ffffff' }); s.trail = fx.trail(s, { col: o.col, w: 0.35, life: 0.18, k: 2 }); s.light = fx.heldLight(o.col, 6, 6);
     shots.push(s); sfx('spit');
   }
@@ -272,23 +298,25 @@ export function createEnemies(G) {
       if (Math.random() < 0.6) fx.P.add({ x: s.x, y: s.y, z: s.z, vx: rnd(-0.5, 0.5), vy: rnd(-0.5, 0.5), vz: rnd(-0.5, 0.5), life: 0.35, size: 0.22, size1: 0.02, tile: 0, col: s.friendly ? '#ffe8b0' : s.col, k: 2.5 });
       const wall = G.level.sdf(s.x, s.z) > 0.5; let end = wall || s.t > s.life;
       if (s.friendly) { const e = nearest(s.x, s.z, 0.5); if (e) { hit(e, { amt: s.dmg * 2.5, el: 'phys', poise: 30, kb: 4, fromX: s.x - s.vx * 0.05, fromZ: s.z - s.vz * 0.05 }); end = true; } }
-      else if (Math.hypot(s.x - P.x, s.z - P.z) < s.r + 0.4 && !P.dead && P.y < 1.6) {
-        const res = G.hurtPlayer(s.dmg, { x: s.x, z: s.z, shot: true, src: s.src });
+      else if ((s.near = Math.min(s.near, Math.hypot(s.x - P.x, s.z - P.z))) < s.r + 0.4 && !P.dead && P.y < 1.6) {
+        const res = G.hurtPlayer(s.dmg, { x: s.x, z: s.z, shot: true, src: s.src, red: s.red }); if (!res && s.red && P.inv > 0) G.ev && G.ev('redDodged');
         if (res && res.reflect) { const sp = Math.hypot(s.vx, s.vz) * 1.4, tg = s.src && !s.src.dead ? s.src : nearest(s.x, s.z, 20); const a = tg ? Math.atan2(tg.x - s.x, tg.z - s.z) : Math.atan2(-s.vx, -s.vz);
           s.vx = Math.sin(a) * sp; s.vz = Math.cos(a) * sp; s.friendly = true; s.t = 0; fx.P.flash(s.x, s.y, s.z, '#ffe8b0', 1.4, 0.15); sfx('zap', 40); }
         else end = true; }
+      if (end && s.red && !s.friendly && s.near >= s.r + 0.4 && s.near < 2.2) G.ev && G.ev('redDodged');
       if (end) { s.done = true; s.light.release(0.2); fx.P.flash(s.x, s.y, s.z, s.col, 0.9); fx.P.sparks(s.x, s.y, s.z, s.col, 12, 5, { size: 0.05 }); shots.splice(i, 1); } }
   }
 
   /* ---------------- AI */
   function face(e, a, dt, rate = 8) { e.yaw += angDiff(a, e.yaw) * (1 - Math.exp(-rate * dt)); }
   function pickMove(e, d) {
+    if (e.script) { const M = MOVES[e.script[e.si % e.script.length]]; if (d > M.range + 0.2 || d < (M.minR || 0)) return null; e.si++; return M; }
     const c = []; let W = 0;
     for (const id of e.T.moves) { const M = MOVES[id]; if (M.noPick || d > M.range + 0.2 || d < (M.minR || 0)) continue; const w = M.w ?? 1; c.push([M, w]); W += w; }
     if (!c.length) return null; let r = Math.random() * W; for (const [M, w] of c) { if ((r -= w) <= 0) return M; } return c[0][0];
   }
   function startMove(e, M) {
-    cancelWind(e); e.state = 'wind'; e.t = 0; e.mv = M; e.hitDone = false;
+    cancelWind(e); e.state = 'wind'; e.t = 0; e.mv = M; e.hitDone = false; e.dashHurt = false; e.dashRep = false;
     const col = KIND_COL[M.kind], f = [Math.sin(e.yaw), Math.cos(e.yaw)];
     if (M.shape === 'cone') e.tele = tele(e.x, e.z, { shape: 'cone', r: M.r, arc: M.arc, yaw: e.yaw, dur: M.wind, follow: e, col });
     if (M.shape === 'line') e.tele = tele(e.x, e.z, { shape: 'line', w: M.w, len: M.len, yaw: e.yaw, dur: M.wind, follow: e, col });
@@ -310,7 +338,7 @@ export function createEnemies(G) {
     let mv = 0, strafe = 0;
     if (e.state === 'chase') {
       if (p.dead) return 0;
-      face(e, toP, dt * turn, 6);
+      face(e, toP, dt * turn * (T.still ? 0 : 1), 6);
       if (T.ranged) { if (d > T.keep + 2) mv = 1; else if (d < T.keep - 3) mv = -0.8; else strafe = e.strafe; }
       else if (d > T.keep + 0.3) mv = 1; else if (e.cd > 0.35) strafe = e.strafe * 0.6;
       if (Math.random() < dt * 0.35) e.strafe *= -1;
@@ -325,10 +353,11 @@ export function createEnemies(G) {
     } else if (e.state === 'act') {
       const M = e.mv;
       if (M.dash && e.t < M.dashT && canMove(c)) { const k = 1 - e.t / M.dashT; e.x += Math.sin(e.yaw) * M.dash * k * dt; e.z += Math.cos(e.yaw) * M.dash * k * dt; if (Math.random() < 0.7) fx.P.smoke(e.x, 0.1, e.z, '#6a6058', 1, { size: 0.5, life: 0.5 });
-        if (!e.hitDone && Math.hypot(p.x - e.x, p.z - e.z) < T.r + 0.9) { e.hitDone = true; G.hurtPlayer(M.dmg, { x: e.x, z: e.z, kb: 5, src: e }); } }
+        if (!e.hitDone && Math.hypot(p.x - e.x, p.z - e.z) < T.r + 0.9) { e.hitDone = true; e.dashHurt = !!(G.hurtPlayer(M.dmg, { x: e.x, z: e.z, kb: 5, src: e }) || {}).hit; } }
       if (M.dash && e.t >= M.dashT && e.tele) { e.tele.cancel = true; e.tele = null; }
       if (M.step && e.t < 0.15 && canMove(c)) { e.x += Math.sin(e.yaw) * M.step * (1 - e.t / 0.15) * dt; e.z += Math.cos(e.yaw) * M.step * (1 - e.t / 0.15) * dt; }
-      if (e.t > M.rec) { const N = M.chain && MOVES[M.chain]; if (N && Math.random() < M.chainP && d < N.range + 0.5) startMove(e, N); else { e.state = 'chase'; e.cd = rnd(1.0, 2.0) * (T.ranged ? 1.3 : 1); } }
+      if (M.dash && e.t >= M.dashT && !e.dashRep) { e.dashRep = true; G.ev && G.ev('foeMove', { e, kind: M.kind, hit: !!e.dashHurt, near: true }); }
+      if (e.t > M.rec) { const N = !e.script && M.chain && MOVES[M.chain]; if (N && Math.random() < M.chainP && d < N.range + 0.5) startMove(e, N); else { e.state = 'chase'; e.cd = rnd(1.0, 2.0) * (T.ranged ? 1.3 : 1); } }
     }
     if (!canMove(c)) { mv = 0; strafe = 0; }
     const sp = T.speed * speedK(c);
@@ -338,9 +367,11 @@ export function createEnemies(G) {
   }
   function actMove(e, d, toP) {
     const T = e.T, M = e.mv, p = G.P, src = e, red = M.kind === 'red';
-    if (M.shots) { const sx = e.x + Math.sin(e.yaw) * 0.6, sz = e.z + Math.cos(e.yaw) * 0.6; for (const off of [-0.2, 0, 0.2]) shoot(sx, 1.5, sz, Math.sin(toP + off), Math.cos(toP + off), { speed: 9, dmg: M.dmg, col: T.accent, src }); return; }
+    if (M.shots) { const sx = e.x + Math.sin(e.yaw) * 0.6, sz = e.z + Math.cos(e.yaw) * 0.6, sy = M.shots === 1 ? Math.min(1.5, e.M.h * 0.6) : 1.5;
+      for (const off of M.shots === 1 ? [0] : [-0.2, 0, 0.2]) shoot(sx, sy, sz, Math.sin(toP + off), Math.cos(toP + off), { speed: M.speed || 9, life: M.life, dmg: M.dmg, col: red ? '#ff3a1a' : T.accent, src, red }); return; }
     if (M.blink) { for (let k = 0; k < 8; k++) { const a = toP + Math.PI + rnd(-1.2, 1.2), x = e.x + Math.sin(a) * 5.5, z = e.z + Math.cos(a) * 5.5; if (G.level.walkable(x, z, 0.6)) { fx.P.smoke(e.x, 0.8, e.z, '#2a2a3a', 6, { size: 0.7 }); fx.P.flash(e.x, 1.4, e.z, T.accent, 1.2, 0.2); e.x = x; e.z = z; fx.P.flash(x, 1.4, z, T.accent, 1.2, 0.2); sfx('blink', 60); break; } } return; }
-    const T2 = e.tele;
+    const T2 = e.tele, hp0 = p.hp;
+    if (G.ev && !M.dash) queueMicrotask(() => G.ev('foeMove', { e, kind: M.kind, hit: p.hp < hp0, near: d < M.range + 1.5 }));
     if (M.shape === 'cone') { fx.slash(e.x, 1.0 * e.scale, e.z, { yaw: e.yaw, r: M.r, arc: M.arc + 0.1, col: red ? '#ff3a2a' : M.kind === 'gold' ? '#ffcf6a' : '#ff6a3a', k: 1.8, dur: 0.24, flip: Math.random() < 0.5 }); sfx('swing', 50);
       if (T2 && inShape(T2, p.x, p.z, 0.3)) G.hurtPlayer(M.dmg, { x: e.x, z: e.z, kb: M.kb ?? 2, red, src }); }
     if (M.shape === 'circle') { const cx = T2 ? T2.g.position.x : e.x, cz = T2 ? T2.g.position.z : e.z; slamFx(cx, cz, M.r, red ? '#ff2a1a' : T.accent);
