@@ -144,6 +144,8 @@ export function createFX(scene, camera) {
     const arc = o.arc ?? 2.6, r1 = o.r ?? 2.6, r0 = r1 * (o.inner ?? 0.45), g = arcGeo(r0, r1, arc);
     const m = new THREE.Mesh(g, shader(SLASH_FS, VS_UV, { uP: 0, uA: 1, uSeed: Math.random() * 10, uCol: col(o.col ?? '#ffe0b0', o.k ?? 2.5) }));
     const piv = new THREE.Group(); piv.position.set(x, y, z); piv.rotation.order = 'YXZ'; piv.rotation.y = (o.yaw ?? 0); piv.rotation.z = o.roll ?? 0; piv.rotation.x = o.pitch ?? 0; piv.add(m);
+    // chop: an overhead swing in the vertical plane of the facing (from above and behind, down to the ground in front)
+    if (o.chop) { piv.rotation.z = Math.PI / 2; piv.rotation.x = o.tilt ?? -0.75; }
     // a0: swing start relative to the facing (sweeping clockwise when flip)
     m.rotation.y = (o.flip ? arc / 2 : -arc / 2); if (o.flip) m.scale.x = -1;
     m.renderOrder = 9;

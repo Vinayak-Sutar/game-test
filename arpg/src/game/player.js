@@ -54,7 +54,7 @@ export function createPlayer(G, spawn) {
   /* ---------------- sword */
   function strikeArc(S, yaw, heavy, k = 0) {
     const hx = P.x + Math.sin(yaw) * 0.6, hz = P.z + Math.cos(yaw) * 0.6, reach = S.reach + (heavy ? 0.3 : 0);
-    if (S.slam || heavy) fx.slash(P.x, 1.6, P.z, { yaw, r: reach + 0.3, arc: 1.2, col: heavy ? '#ffd8a0' : '#ffe2b0', k: heavy ? 3 + k : 2.6, dur: 0.26, pitch: -1.45, inner: 0.3 });
+    if (S.slam || heavy) fx.slash(P.x, 1.4, P.z, { yaw, r: reach + 0.3, arc: 2.3, col: heavy ? '#ffd8a0' : '#ffe2b0', k: heavy ? 3 + k : 2.6, dur: 0.26, chop: true, flip: true, inner: 0.3 });
     else fx.slash(P.x, 1.05, P.z, { yaw, r: reach, arc: S.arc, col: '#ffe2b0', k: 2.4, dur: 0.24, flip: S.flip, roll: S.roll });
     const hits = hitArc(hx, hz, yaw, reach, S.arc);
     if (S.slam || heavy) { const sx = P.x + Math.sin(yaw) * 2.2, sz = P.z + Math.cos(yaw) * 2.2; fx.ring(sx, sz, { r: 2.6 + k, col: '#ffd8a0', k: 2.4, dur: 0.35 }); fx.decal(sx, sz, 'cracks', { r: 1.8 + k * 0.6, add: true, col: '#ffcf8a', k: 1.2, dur: 1.5 });
