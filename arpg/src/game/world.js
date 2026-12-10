@@ -66,8 +66,8 @@ export function createWorld(G) {
     const wall = G.level.addWall(p.x, p.z, yaw, 8.5);
     return { ...def, x: p.x, z: p.z, fx: fx_, fz, m, mat, wall, near: { x: p.x - fx_ * 2.6, z: p.z - fz * 2.6 }, far: { x: p.x + fx_ * 2.6, z: p.z + fz * 2.6 } };
   }
-  function makeExit(L) {   // the way out of a beaten arena: a mist you can pass
-    const p = toWorld(...L.exit), c = toWorld(0, 1), yaw = Math.atan2(c.x, c.z);
+  function makeExit(L, at = L.exit) {   // the way out of a beaten arena: a mist you can pass
+    const p = toWorld(...at), c = toWorld(0, 1), yaw = Math.atan2(c.x, c.z);
     const mat = new THREE.ShaderMaterial({ vertexShader: MIST_VS, fragmentShader: MIST_FS, uniforms: { uT: { value: 0 }, uA: { value: 0 }, uCol: { value: new THREE.Color('#ffe0a0').multiplyScalar(1.2) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 4.5), mat); m.position.set(p.x, 2.2, p.z); m.rotation.y = yaw; m.renderOrder = 7; G.level.scene.add(m);
     return { x: p.x, z: p.z, m, mat, open: false };
@@ -98,6 +98,7 @@ export function createWorld(G) {
     st.shrines = L.shrines.map(d => makeShrine(id, d, S.lit.includes(id + ':' + d.id)));
     st.gates = L.gates.filter(d => !S.bosses.includes(d.boss)).map(makeGate);
     if (L.exit) st.exit = makeExit(L);
+    st.onward = L.onward ? makeExit(L, L.onward.at) : null;   // a beaten arena's way on to the next region
     if (L.boss) { if (o.trial || !S.bosses.includes(L.boss)) spawnBoss(L); else { st.won = true; litArena(L, false); } }
     spawnPacks(L);
     st.drop = S.drop && S.drop.region === id ? makeDrop(S.drop.x, S.drop.z, S.drop.amt) : null;
@@ -135,7 +136,7 @@ export function createWorld(G) {
   function onDeath() {
     if (st.trial || st.region === 'proving') return;   // trials and the tutorial cost nothing
     const P = G.P, L = LAYOUTS[st.region]; let x = P.x, z = P.z, region = st.region;
-    if (L.boss) { const g = BOSSES.find(b => b.region === st.region), V = LAYOUTS.valley, d = V.gates.find(q => q.id === g.gate); if (d) { const c = toWorld(d.u, d.v), a = toWorld(...d.along), l = Math.hypot(a.x, a.z); x = c.x - a.x / l * 3; z = c.z - a.z / l * 3; region = 'valley'; } }
+    if (L.boss) { const g = BOSSES.find(b => b.region === st.region), V = LAYOUTS[g.from || 'valley'], d = V.gates.find(q => q.id === g.gate); if (d) { const c = toWorld(d.u, d.v), a = toWorld(...d.along), l = Math.hypot(a.x, a.z); x = c.x - a.x / l * 3; z = c.z - a.z / l * 3; region = g.from || 'valley'; } }
     S.drop = S.shards > 0 ? { region, x, z, amt: S.shards } : null; S.shards = 0; save();
   }
   function trial(bossId) {
@@ -164,7 +165,9 @@ export function createWorld(G) {
     if (st.exit) { st.exit.mat.uniforms.uT.value = st.t; st.exit.mat.uniforms.uA.value += ((st.exit.open ? 1 : 0) - st.exit.mat.uniforms.uA.value) * Math.min(1, dt * 2);
       if (st.exit.open && Math.hypot(P.x - st.exit.x, P.z - st.exit.z) < 2.6) prompt = { key: 'interact', text: st.trial ? 'Leave the trial' : 'Leave the arena', act: () => {
         if (st.trial) { const f = st.trial.from; fade(() => loadRegion(f.region, f.shrine ? 'shrine:' + f.shrine : 'spawn')); }
-        else { const B = BOSSES.find(b => b.region === st.region); fade(() => loadRegion('valley', 'gate:' + B.gate + ':far')); } } }; }
+        else { const B = BOSSES.find(b => b.region === st.region); fade(() => loadRegion(B.from || 'valley', 'gate:' + B.gate + ':far')); } } }; }
+    if (st.onward) { const o = st.onward, L = LAYOUTS[st.region]; o.open = st.won && !st.trial; o.mat.uniforms.uT.value = st.t; o.mat.uniforms.uA.value += ((o.open ? 1 : 0) - o.mat.uniforms.uA.value) * Math.min(1, dt * 2);
+      if (o.open && Math.hypot(P.x - o.x, P.z - o.z) < 2.6 && !P.dead) prompt = { key: 'interact', text: 'Go on to ' + L.onward.name, act: () => { sfx('blink'); fade(() => loadRegion(L.onward.region, 'spawn')); } }; }
     if (st.drop) { const D = st.drop; D.t += dt; D.m.rotation.y += dt; D.m.material.opacity = 0.6 + Math.sin(D.t * 4) * 0.3;
       if (Math.random() < dt * 20) fx.P.add({ x: D.x + (Math.random() - 0.5), y: 0.2, z: D.z + (Math.random() - 0.5), vy: 1.5, life: 1, size: 0.06, tile: 4, col: '#8affc8', k: 3 });
       if (Math.hypot(P.x - D.x, P.z - D.z) < 1.6 && !P.dead) { S.shards += D.amt; G.num(P.x, 2.6, P.z, '+' + D.amt + ' SHARDS', { txt: true, col: '#8affc8' }); sfx('level'); fx.ring(D.x, D.z, { r: 3, col: '#8affc8', k: 2, dur: 0.5 });

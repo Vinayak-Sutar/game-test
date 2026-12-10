@@ -105,15 +105,78 @@ export const LAYOUTS = {
     name: 'The Ruin Arena', boss: 'colossus',
     rooms: [{ id: 'arena', u: 0, v: 0, r: 17, floor: 'stone', cols: 10, braz: 4 }],
     paths: [{ a: 'arena', b: null, pts: [[0, -16], [0, -21]] }],
-    shrines: [], gates: [], packs: [], spawn: [0, -15], bossAt: [0, 2], exit: [0, -19], rift: true,
+    shrines: [], gates: [], packs: [], spawn: [0, -15], bossAt: [0, 2], exit: [0, -19], rift: true, onward: { region: 'reaches', at: [-7, 12], name: 'the Far Reaches' },
     tint: { fog: '#201820', sky: '#17121a' },
+  },
+
+  /* ---------------------------------------------------------------- the Far Reaches (region 2; placeholder name): past the Colossus */
+  reaches: {
+    name: 'The Far Reaches', seed: 71,
+    rooms: [
+      { id: 'landing', u: 0, v: 0, r: 9, floor: 'stone', braz: 2 },
+      { id: 'ravine', u: -6, v: 24, r: 11, floor: 'dirt' },
+      { id: 'wood', u: 5, v: 50, r: 12 },
+      { id: 'shore', u: -3, v: 76, r: 11, floor: 'dirt', braz: 2 },
+    ],
+    paths: [
+      { a: 'landing', b: 'ravine', pts: [[0, 7], [-2, 12], [-5, 15]] },
+      { a: 'ravine', b: 'wood', pts: [[-4, 34], [0, 38], [4, 40]] },
+      { a: 'wood', b: 'shore', pts: [[4, 61], [1, 65], [-2, 67]] },
+      { a: 'shore', b: null, pts: [[-3, 86], [-3, 94]] },
+    ],
+    shrines: [
+      { id: 'landing', u: 2.5, v: 2, name: 'The Landing' },
+      { id: 'wood', u: 8, v: 53, name: 'The Old Wood' },
+      { id: 'shore', u: 0, v: 79, name: 'The Shore' },
+    ],
+    gates: [   // as in the valley: beat the boss behind each to pass
+      { id: 'hound', boss: 'hound', u: -1.5, v: 37, along: [4, 2] },
+      { id: 'bladewolf', boss: 'bladewolf', u: 1, v: 64, along: [-3, 2] },
+      { id: 'titan', boss: 'titan', u: -3, v: 90, along: [0, 1] },
+    ],
+    packs: [
+      ['husk', -8, 22, 'ravine'], ['husk', -4, 26, 'ravine'], ['shield', -6, 28, 'ravine'], ['wisp', -9, 29, 'ravine'],
+      ['skitter', -1, 12, 'p0'], ['skitter', -2, 13, 'p0'], ['skitter', -0.5, 13.6, 'p0'],
+      ['brute', 5, 52, 'wood'], ['husk', 2, 47, 'wood'], ['husk', 8, 47, 'wood'], ['wisp', 9, 55, 'wood'],
+      ['shield', -4, 73, 'shore'], ['husk', -1, 74, 'shore'], ['wisp', -6, 79, 'shore'],
+    ],
+    spawn: [0, -2],
+    tint: { fog: '#1a1e24', sky: '#12161c' },
+  },
+  arena_hound: {
+    name: 'The Ash Ravine', boss: 'hound', seed: 83,
+    rooms: [{ id: 'arena', u: 0, v: 0, r: 18, floor: 'dirt', braz: 4 }],
+    paths: [{ a: 'arena', b: null, pts: [[0, -17], [0, -22]] }],
+    shrines: [], gates: [], packs: [], spawn: [0, -15], bossAt: [0, 5], exit: [0, -20],
+    tint: { fog: '#22181a', sky: '#181012' },
+  },
+  arena_bladewolf: {
+    name: 'The Moonless Glade', boss: 'bladewolf', seed: 89,
+    rooms: [{ id: 'arena', u: 0, v: 0, r: 17, cols: 6 }],
+    paths: [{ a: 'arena', b: null, pts: [[0, -16], [0, -21]] }],
+    shrines: [], gates: [], packs: [], spawn: [0, -14], bossAt: [0, 5], exit: [0, -19],
+    tint: { fog: '#161a22', sky: '#0f1218' },
+  },
+  arena_titan: {
+    name: 'The Drowned Pier', boss: 'titan', seed: 97,
+    rooms: [{ id: 'pier', u: 0, v: 0, r: 9.5, floor: 'stone', cols: 4, braz: 2 }],
+    paths: [{ a: 'pier', b: null, pts: [[0, -9], [0, -14]] }],
+    lake: { u: 0, v: 13, r: 25 },
+    shrines: [], gates: [], packs: [], spawn: [0, -7], bossAt: [0, 14.5], exit: [0, -12],
+    tint: { fog: '#16202a', sky: '#10161e' },
   },
 };
 
+
 // the bosses and the arenas they wait in (Trials lists these)
+// from: the region whose gate leads in (you leave the arena on the gate's far side)
 export const BOSSES = [
-  { id: 'gatekeeper', name: 'The Gatekeeper', region: 'arena_gatekeeper', gate: 'gatekeeper' },
-  { id: 'witch', name: 'The Lantern Witch', region: 'arena_witch', gate: 'witch' },
-  { id: 'ravager', name: 'The Ravager', region: 'arena_ravager', gate: 'ravager' },
-  { id: 'colossus', name: 'The Ruin Colossus', region: 'arena_colossus', gate: 'colossus' },
+  { id: 'gatekeeper', name: 'The Gatekeeper', region: 'arena_gatekeeper', gate: 'gatekeeper', from: 'valley' },
+  { id: 'witch', name: 'The Lantern Witch', region: 'arena_witch', gate: 'witch', from: 'valley' },
+  { id: 'ravager', name: 'The Ravager', region: 'arena_ravager', gate: 'ravager', from: 'valley' },
+  { id: 'colossus', name: 'The Ruin Colossus', region: 'arena_colossus', gate: 'colossus', from: 'valley' },
+  { id: 'hound', name: 'The Threefold Hound', region: 'arena_hound', gate: 'hound', from: 'reaches' },
+  { id: 'bladewolf', name: 'The Blade-Jaw Wolf', region: 'arena_bladewolf', gate: 'bladewolf', from: 'reaches' },
+  { id: 'titan', name: 'The Drowned Titan', region: 'arena_titan', gate: 'titan', from: 'reaches' },
 ];
+export const REGION_NAMES = { valley: 'The Valley', reaches: 'The Far Reaches' };

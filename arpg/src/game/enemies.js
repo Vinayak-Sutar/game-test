@@ -16,7 +16,11 @@ import { gatekeeper } from './bosses/gatekeeper.js';
 import { witch } from './bosses/witch.js';
 import { ravager } from './bosses/ravager.js';
 import { colossus } from './bosses/colossus.js';
+import { hound } from './bosses/hound.js';
+import { bladewolf } from './bosses/bladewolf.js';
+import { titan } from './bosses/titan.js';
 import { manaDrop } from './stats.js';
+import { createParts, partHit } from './bosses/parts.js';
 import { createFoe, resolveHit, root as rootFoe, tickFoe, canAct, canMove, speedK, inFront, COMBO, STATUS_NAME } from './combat.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -160,7 +164,7 @@ export const MOVES = {
 
 // bosses: data + models in ./bosses/ (run by the boss runtime)
 const H = { THREE, enemyMat, glowMat, kit, ico, cyl };
-for (const D of [gatekeeper, witch, ravager, colossus]) {
+for (const D of [gatekeeper, witch, ravager, colossus, hound, bladewolf, titan]) {
   TYPES[D.id] = { name: D.name, accent: D.accent, hp: D.hp, speed: D.speed, r: D.r, xp: D.xp, mass: D.mass, keep: D.keep, boss: true, foe: D.foe, def: D,
     model: D.model ? a => D.model(a, H) : colossusModel };
 }
@@ -222,12 +226,13 @@ export function createEnemies(G) {
   // back to the start (on the player's respawn): the living return home, full health, asleep
   function resetAll() {
     for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0; G.pickups && G.pickups.clear();
-    for (const e of list) { if (e.dead) continue; e.hp = e.maxHp; e.c = createFoe(e.T.foe); e.x = e.home.x; e.z = e.home.z; e.yaw = e.home.yaw; e.state = 'sleep'; e.tele = null; e.teles = []; e.mv = null; e.kx = e.kz = 0; if (e.boss) e.intro = false; }
+    for (const e of list) { if (e.dead || e.part) continue; e.hp = e.maxHp; e.c = createFoe(e.T.foe); e.x = e.home.x; e.z = e.home.z; e.yaw = e.home.yaw; e.state = 'sleep'; e.tele = null; e.teles = []; e.mv = null; e.kx = e.kz = 0; if (e.boss) e.intro = false; }
   }
 
   /* ---------------- hits: the combat rules + their feedback */
   const head = e => e.M.h * e.scale;
   function hit(e, h) {
+    if (e.part) return hitPart(e, h);
     if (e.dead || e.state === 'spawn' && e.spawnT > 0.3) return null;
     const c = e.c, el = h.el || 'phys', fromX = h.fromX ?? G.P.x, fromZ = h.fromZ ?? G.P.z;
     const guardUp = e.T.foe.blockArc && e.state !== 'act' && e.state !== 'stagger' && e.state !== 'flinch';
@@ -244,7 +249,7 @@ export function createEnemies(G) {
     const H = head(e);
     if (r.blocked) { G.num(e.x, H * 0.85, e.z, 'BLOCKED', { txt: true, col: '#d8c8a8', small: true }); sfx('hit', 60);
       const sx = e.x + Math.sin(e.yaw) * 0.7, sz = e.z + Math.cos(e.yaw) * 0.7; fx.P.sparks(sx, H * 0.5, sz, '#ffd8a0', 14, 6, { size: 0.05 }); fx.P.flash(sx, H * 0.5, sz, '#ffd8a0', 0.8, 0.12); }
-    else G.num(e.x, H * 0.8 + 0.2, e.z, r.dmg, { col: h.riposte ? '#ffd860' : EL[el].num, crit: crit || h.riposte });
+    else G.num(h.numAt ? h.numAt.x : e.x, h.numAt ? h.numAt.y + 0.6 : H * 0.8 + 0.2, h.numAt ? h.numAt.z : e.z, r.dmg, { col: h.riposte ? '#ffd860' : EL[el].num, crit: crit || h.riposte });
     if (r.weak > 1 && !e.weakShown) { e.weakShown = true; G.num(e.x, H + 0.6, e.z, 'WEAK TO ' + EL[el].name.toUpperCase(), { txt: true, col: EL[el].num, small: true }); }
     if (r.weak && r.weak < 1 && !e.resShown) { e.resShown = true; G.num(e.x, H + 0.6, e.z, 'RESISTS ' + EL[el].name.toUpperCase(), { txt: true, col: '#a89a88', small: true }); }
     if (crit || h.riposte) fx.P.add({ x: e.x, y: H * 0.6, z: e.z, life: 0.18, size: 1.4, size1: 2.4, tile: 3, col: EL[el].col, k: 3, fadeIn: 0.01 });
@@ -291,6 +296,47 @@ export function createEnemies(G) {
   // attack turns: at most two melee foes (and two casters) wind up at once; the rest circle and wait
   const MAX_ATK = 2;
   function attackers(e) { let n = 0; for (const o of list) if (o !== e && !o.dead && !o.boss && !!o.T.ranged === !!e.T.ranged && (o.state === 'wind' || o.state === 'act')) n++; return n; }
+  /* ---------------- boss body parts: proxy targets that pass their hits to the boss (bosses/parts.js) */
+  let frameNo = 0;
+  function spawnParts(o) {
+    const D = o.T.def; o.B.parts = createParts(D.parts);
+    for (const pd of D.parts) {
+      const pe = { type: 'part', part: true, boss: true, owner: o, pid: pd.id, pd, x: o.x, z: o.z, y: 1, yaw: 0, hp: 1, maxHp: 1, state: 'part', dead: false, hidden: true, scale: 1,
+        T: { name: o.T.name + ' · ' + (pd.label || pd.id), r: pd.r ?? 1, mass: 999, foe: { poise: 9999 } }, M: { h: 2, mats: [], g: new THREE.Group() }, c: createFoe({ poise: 9999, noRoot: true }), kx: 0, kz: 0 };
+      list.push(pe);
+    }
+  }
+  const tmpV = new THREE.Vector3();
+  function updPart(pe) {
+    const o = pe.owner, B = o.B, ps = B && B.parts && B.parts.find(p => p.id === pe.pid);
+    if (o.dead || !ps || !list.includes(o)) { pe.dead = true; return; }
+    const node = o.M.parts && o.M.parts[pe.pd.node || pe.pid];
+    if (node) { node.getWorldPosition(tmpV); pe.x = tmpV.x; pe.y = tmpV.y; pe.z = tmpV.z; } else { pe.x = o.x; pe.z = o.z; }
+    pe.hidden = ps.severed || o.state === 'sleep' || !o.intro || !!(pe.pd.exposed && !pe.pd.exposed(o));
+    pe.state = o.state === 'stagger' && !pe.hidden && (pe.pd.ripostable ?? true) ? 'stagger' : 'part';
+    if (ps.severed) pe.dead = true;
+  }
+  function hitPart(pe, h) {
+    const o = pe.owner, B = o.B; if (o.dead || pe.hidden || pe.dead || !B || !B.parts) return null;
+    const amt = h.amt || 0, el = h.el || 'phys';
+    if (o._pf === frameNo && o._pa === amt && o._pe === el && !h.riposte) return null;   // one swing / one blast hits a boss once, however many parts it touches
+    o._pf = frameNo; o._pa = amt; o._pe = el;
+    const ps = B.parts.find(p => p.id === pe.pid), pd = pe.pd;
+    const r = hit(o, { ...h, amt: amt * ps.dmgK, poise: (h.poise ?? amt * 0.3) * (pd.ownerPoise ?? 0), kb: 0, numAt: pe, fromX: h.fromX ?? G.P.x, fromZ: h.fromZ ?? G.P.z });
+    o.lastPart = pe; o.lastPartT = G.time;
+    if (!r || r.blocked) return r;
+    const b = partHit(ps, r.dmg / Math.max(0.01, ps.dmgK), (h.poise ?? amt * 0.3) * (h.sword ? 1.2 : 1));
+    fx.P.sparks(pe.x, pe.y, pe.z, '#ffd8a0', 8, 4, { size: 0.05 });
+    if (b.broke) {
+      const txt = b.broke === 'sever' ? (ps.label + ' SEVERED').toUpperCase() : (ps.label + ' BROKEN').toUpperCase();
+      G.num(pe.x, pe.y + 1.2, pe.z, txt, { txt: true, combo: true, col: '#ffd860' }); fx.P.flash(pe.x, pe.y, pe.z, '#ffd27a', 2.2, 0.25); fx.ring(pe.x, pe.z, { r: 2.4, col: '#ffd27a', k: 2.5, dur: 0.4 });
+      fx.hitstop(0.1); fx.shake(0.3); sfx('slam', 80);
+      if (b.broke === 'sever') { const node = o.M.parts && o.M.parts[pd.node || pd.id]; if (node) node.visible = false; fx.P.embers(pe.x, pe.y, pe.z, o.T.accent, 40, 4); pe.dead = true; if (G.lock === pe) G.lock = null; }
+      o.T.def.onPartBreak && o.T.def.onPartBreak(o, ps.id, b.broke, BX);
+      G.ev && G.ev('partBreak', { e: o, id: ps.id, kind: b.broke });
+    }
+    return r;
+  }
   // older skill code and splash damage: a plain hit with derived poise
   function damage(e, amt, o = {}) { const r = hit(e, { amt, el: o.el, kb: o.kb, fromX: o.fromX, fromZ: o.fromZ, poise: o.poise ?? amt * 0.3, build: o.build ?? 0, crit: o.crit, noCombo: o.noCombo }); return r ? r.dmg : 0; }
   function comboFx(e, id) {
@@ -310,6 +356,7 @@ export function createEnemies(G) {
   }
   // Frost Bind: ice grips the feet (no walking, no turning). Returns the time held (0 if it floats).
   function root(e, t) {
+    if (e.part) return e.hidden ? 0 : root(e.owner, t);
     if (e.dead) return 0; const r = rootFoe(e.c, t);
     if (!r) { G.num(e.x, head(e) + 0.4, e.z, 'CANNOT BE HELD', { txt: true, col: '#a8b8c8', small: true }); return 0; }
     const n = e.boss ? 9 : 6, rr = (e.T.r * e.scale) * 0.9 + 0.15;
@@ -440,7 +487,7 @@ export function createEnemies(G) {
     if (e.tele && !M.dash) { e.tele.cancel = true; e.tele = null; }
   }
   function slamFx(x, z, r, c) {
-    fx.ring(x, z, { r: r * 1.5, col: '#ffb070', k: 2.5, dur: 0.5, w: 0.15 }); fx.P.debris(x, 0.2, z, '#5a5046', 18, 7); fx.P.smoke(x, 0.2, z, '#3a3028', 8, { size: 1.1, sp: 2.5, up: 0.5 });
+    fx.ring(x, z, { r: r * 1.5, col: '#ffa060', k: 1.6, dur: 0.5, w: 0.12 }); fx.P.debris(x, 0.2, z, '#5a5046', 18, 7); fx.P.smoke(x, 0.2, z, '#3a3028', 8, { size: 1.1, sp: 2.5, up: 0.5 });
     fx.decal(x, z, 'cracks', { r: r * 1.2, add: true, col: c, k: 1.4, dur: 2.5 }); fx.decal(x, z, 'scorch', { r: r * 1.1, a: 0.5, dur: 5 });
     fx.shake(0.35); fx.ripple(x, 0, z, 0.02, 0.4, 0.2); sfx('slam', 80);
   }
@@ -482,9 +529,9 @@ export function createEnemies(G) {
   }
   function meteorRock(T2) {
     const x = T2.g.position.x, z = T2.g.position.z, r = { x: x + 3, y: 16, z: z + 3, done: false };
-    fx.core(r, { col: '#ff6a20', r: 0.55 }); fx.trail(r, { col: '#ff7a2a', w: 0.9, life: 0.3 });
+    fx.core(r, { col: '#ff6a20', r: 0.45, k: 1.6, hk: 2.2 }); fx.trail(r, { col: '#ff7a2a', w: 0.7, life: 0.25, k: 1.2 });
     fx.every(0.45, (dt, t) => { const k = t / 0.45; r.x = x + 3 * (1 - k); r.y = 16 * (1 - k * k) + 0.3; r.z = z + 3 * (1 - k); fx.P.fire(r.x, r.y, r.z, 0.7, { n: 2 });
-      if (t + dt >= 0.45 && !r.done) { r.done = true; slamFx(x, z, 2.2, '#ff7a2a'); fx.P.flash(x, 0.6, z, '#ff8a3a', 2.2); fx.light(x, 1.5, z, '#ff7a2a', 30, 10, 0.4); const p = G.P; if (inShape(T2, p.x, p.z, 0.2)) G.hurtPlayer(22, { x, z, kb: 4 }); } });
+      if (t + dt >= 0.45 && !r.done) { r.done = true; slamFx(x, z, 2.2, '#ff7a2a'); fx.P.flash(x, 0.6, z, '#ff8a3a', 1.2); fx.light(x, 1.5, z, '#ff7a2a', 12, 8, 0.35); const p = G.P; if (inShape(T2, p.x, p.z, 0.2)) G.hurtPlayer(22, { x, z, kb: 4 }); } });
   }
   function bossAct(e) {
     const p = G.P, T = e.T;
@@ -497,9 +544,10 @@ export function createEnemies(G) {
   /* ---------------- per-frame */
   const tmpP = { x: 0, z: 0 }, GOLD = new THREE.Color('#ff8a10').multiplyScalar(1.5), RED = new THREE.Color('#ff1a10').multiplyScalar(2.4);
   function update(dt) {
-    updTeles(dt); updShots(dt);
+    frameNo++; updTeles(dt); updShots(dt);
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i], M = e.M, c = e.c;
+      if (e.part) { updPart(e); if (e.dead) list.splice(i, 1); continue; }
       if (e.dead) { e.t += dt; e.diss = Math.min(1, e.t / (e.boss ? 2.5 : 0.9)); for (const m of M.mats) m.userData.u.uDiss.value = e.diss;
         e.x += e.kx * dt; e.z += e.kz * dt; e.kx *= Math.exp(-5 * dt); e.kz *= Math.exp(-5 * dt); M.g.position.set(e.x, M.g.position.y, e.z);
         M.body.rotation.x = Math.min(1.2, e.t * 3) * -0.6; if (Math.random() < (e.boss ? 1 : 0.5)) { const h = head(e); fx.P.add({ x: e.x + rnd(-0.4, 0.4) * e.scale, y: rnd(0.2, h), z: e.z + rnd(-0.4, 0.4) * e.scale, vy: rnd(0.5, 2), life: 0.9, size: 0.06, tile: 4, col: EL[e.hitEl].col, k: 4, turb: 4 }); }
@@ -515,9 +563,9 @@ export function createEnemies(G) {
       const mv = step(e, dt);
       // knockback, separation, walls
       e.x += e.kx * dt; e.z += e.kz * dt; const kd = Math.exp(-8 * dt); e.kx *= kd; e.kz *= kd;
-      if (canMove(c)) for (const o of list) { if (o === e || o.dead) continue; const dx = e.x - o.x, dz = e.z - o.z, l = Math.hypot(dx, dz), m = (e.T.r + o.T.r) * 0.9; if (l < m && l > 1e-4) { const push = (m - l) * 0.5 * (o.T.mass / (e.T.mass + o.T.mass)) * 2; e.x += dx / l * push; e.z += dz / l * push; } }
-      { const p = G.P, dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz), m = e.T.r + 0.4; if (l < m && l > 1e-4 && !p.ghost && p.y < 1 && canMove(c)) { e.x = p.x + dx / l * m; e.z = p.z + dz / l * m; } }
-      tmpP.x = e.x; tmpP.z = e.z; G.level.push(tmpP, e.T.r * 0.8); e.x = tmpP.x; e.z = tmpP.z;
+      if (canMove(c) && !e.anchor) for (const o of list) { if (o === e || o.dead || o.part) continue; const dx = e.x - o.x, dz = e.z - o.z, l = Math.hypot(dx, dz), m = (e.T.r + o.T.r) * 0.9; if (l < m && l > 1e-4) { const push = (m - l) * 0.5 * (o.T.mass / (e.T.mass + o.T.mass)) * 2; e.x += dx / l * push; e.z += dz / l * push; } }
+      { const p = G.P, dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz), m = e.T.r + 0.4; if (l < m && l > 1e-4 && !p.ghost && p.y < 1 && canMove(c) && !e.anchor) { e.x = p.x + dx / l * m; e.z = p.z + dz / l * m; } }
+      if (!e.anchor) { tmpP.x = e.x; tmpP.z = e.z; G.level.push(tmpP, e.T.r * 0.8); e.x = tmpP.x; e.z = tmpP.z; }
       // animate: hit flash, or the windup's gold / red glow
       e.flash = Math.max(0, e.flash - dt * 7); e.hurtT = Math.max(0, e.hurtT - dt);
       const kind = e.state === 'wind' && e.mv ? e.mv.kind : null;
@@ -544,10 +592,10 @@ export function createEnemies(G) {
     }
   }
   const alive = () => list.filter(e => !e.dead);
-  function nearest(x, z, maxD = 1e9, skip) { let best = null, bd = maxD; for (const e of list) { if (e.dead || e.state === 'spawn' || skip && skip.has(e)) continue; const d = Math.hypot(e.x - x, e.z - z) - e.T.r * e.scale; if (d < bd) { bd = d; best = e; } } return best; }
-  function inRadius(x, z, r) { return list.filter(e => !e.dead && e.state !== 'spawn' && Math.hypot(e.x - x, e.z - z) < r + e.T.r * e.scale); }
+  function nearest(x, z, maxD = 1e9, skip) { let best = null, bd = maxD; for (const e of list) { if (e.dead || e.hidden || e.untargetable || e.state === 'spawn' || skip && skip.has(e)) continue; const d = Math.hypot(e.x - x, e.z - z) - e.T.r * e.scale; if (d < bd) { bd = d; best = e; } } return best; }
+  function inRadius(x, z, r) { return list.filter(e => !e.dead && !e.hidden && !e.untargetable && e.state !== 'spawn' && Math.hypot(e.x - x, e.z - z) < r + e.T.r * e.scale); }
   function clear() { G.pickups && G.pickups.clear(); for (const e of list) scene.remove(e.M.g); list.length = 0; for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0; }
-  const BX = { G, fx, tele, shoot, spawn, slamFx, face, KIND_COL, sfx, canMove, speedK, head, inShape, meteorRock, list, glint };
+  const BX = { G, fx, tele, shoot, spawn, slamFx, face, KIND_COL, sfx, canMove, speedK, head, inShape, meteorRock, list, glint, spawnParts };
   const BR = createBossRuntime(BX); BX.rt = BR; H.fx = fx; H.G = G;
   return { list, spawn, hit, damage, root, update, alive, nearest, inRadius, wake, clear, tele, resetAll, head, shoot, BR };
 }

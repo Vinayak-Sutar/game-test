@@ -1,6 +1,6 @@
 // Menus: the shrine (level up, flasks, travel, trials) and the Keys panel (rebind every slot and action).
 import { ATTRS, ATTR_INFO, derive, levelOf, levelCost, FLASK } from '../game/stats.js';
-import { BOSSES } from '../game/layouts.js';
+import { BOSSES, REGION_NAMES } from '../game/layouts.js';
 import { SPELLS } from '../game/spells.js';
 import { ACTIONS, NSPELL, GROUP, keyLabel, PAD_FACE } from '../engine/input.js';
 
@@ -39,7 +39,7 @@ export function createMenus(G) {
       body.querySelectorAll('[data-i]').forEach(b => (b.onclick = () => { const s = L[+b.dataset.i]; close(); W().travel(s.region, s.id); }));
     }
     if (tab === 'trials') {
-      body.innerHTML = `<p class="hint">Fight any boss. A trial costs nothing: dying in it drops no Shards, and leaving brings you back here.</p><div class="list">${BOSSES.map(b => `<button class="btn row" data-b="${b.id}">${esc(b.name)} ${G.save.bosses.includes(b.id) ? '<small>defeated</small>' : ''}</button>`).join('')}</div>`;
+      body.innerHTML = `<p class="hint">Fight any boss. A trial costs nothing: dying in it drops no Shards, and leaving brings you back here.</p>${Object.keys(REGION_NAMES).map(r => `<h4 class="rgrp">${esc(REGION_NAMES[r])}</h4><div class="list">${BOSSES.filter(b => b.from === r).map(b => `<button class="btn row" data-b="${b.id}">${esc(b.name)} ${G.save.bosses.includes(b.id) ? '<small>defeated</small>' : ''}</button>`).join('')}</div>`).join('')}`;
       body.querySelectorAll('[data-b]').forEach(b => (b.onclick = () => { close(); W().trial(b.dataset.b); }));
     }
   }

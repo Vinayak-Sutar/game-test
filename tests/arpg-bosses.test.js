@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { timeline, tracking, dueHits, select, follow, phaseOf, newState, tick, rng, READ_CD, PHASE2 } from '../arpg/src/game/bosses/engine.js';
+import { createParts, partHit, partsTick, lostParts, weakestPoise } from '../arpg/src/game/bosses/parts.js';
 
 const ctx = (o = {}) => ({ d: 3, phase: 1, flask: false, cast: false, behindT: 0, closeT: 0, ...o });
 const M = {
@@ -51,4 +52,20 @@ test('strings branch on distance, phase and chance', () => {
 
 test('phase 2 starts at 55%', () => {
   assert.equal(PHASE2, 0.55); assert.equal(phaseOf(0.56), 1); assert.equal(phaseOf(0.55), 2); assert.equal(phaseOf(0.1), 2);
+});
+
+test('parts: damage goes to the boss scaled, poise breaks and refills, a head with health is severed once', () => {
+  const [hand, head] = createParts([{ id: 'hand', poise: 100, dmgK: 0.5 }, { id: 'head', hp: 50, dmgK: 2 }]);
+  assert.equal(partHit(hand, 40, 60).dmg, 20, 'a hand takes half');
+  assert.equal(partHit(hand, 40, 60).broke, 'poise'); assert.equal(hand.poise, 100, 'poise refills after a break');
+  partHit(hand, 10, 30); partsTick([hand], 2); assert.equal(hand.poise, 70, 'no regen within 3 s');
+  partsTick([hand], 2); assert.ok(hand.poise > 70, 'regen after 3 s idle');
+  assert.equal(partHit(head, 20, 0).broke, null); assert.equal(head.hp, 10);
+  assert.equal(partHit(head, 20, 0).broke, 'sever'); assert.equal(partHit(head, 20, 0).broke, null, 'severed only once');
+  assert.ok(lostParts([hand, head]).has('head')); assert.ok(weakestPoise([hand, head]) <= 1);
+});
+test('a severed part removes the moves that need it', () => {
+  const moves = [{ id: 'bite', needs: 'headL', range: [0, 9] }, { id: 'pounce', range: [0, 9] }];
+  const st = newState(); const ctx = { d: 3, phase: 1, lost: new Set(['headL']) };
+  for (let i = 0; i < 20; i++) { st.cds = {}; assert.equal(select(moves, ctx, st).id, 'pounce'); }
 });

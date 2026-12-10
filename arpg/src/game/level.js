@@ -38,6 +38,8 @@ export function createLevel(sceneRoot, fx, L) {
   const roomOf = (x, z) => rooms.find(r => Math.hypot(x - r.x, z - r.z) < r.r);
 
   /* ---------------------------------------------------------------- terrain */
+  // a lake (layout.lake { u, v, r }): the ground outside the walkable area sinks under water instead of rising to cliffs
+  const lake = L.lake ? { ...W(L.lake.u, L.lake.v), r: L.lake.r } : null, inLake = (x, z) => lake && Math.hypot(x - lake.x, z - lake.z) < lake.r;
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (const r of rooms) { minX = Math.min(minX, r.x - r.r); maxX = Math.max(maxX, r.x + r.r); minZ = Math.min(minZ, r.z - r.r); maxZ = Math.max(maxZ, r.z + r.r); }
   const M = 26; minX -= M; maxX += M; minZ -= M; maxZ += M;
@@ -46,6 +48,7 @@ export function createLevel(sceneRoot, fx, L) {
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
     const x = minX + i * STEP, z = minZ + j * STEP, s = sdf(x, z), k = j * (NX + 1) + i; SD[k] = s;
     if (s <= 0) { H[k] = 0; continue; }
+    if (inLake(x, z)) { H[k] = -1.6 * sstep(0, 2.5, s); continue; }
     const [gx, gz] = grad(x, z), facing = gx * TOWARD_CAM[0] + gz * TOWARD_CAM[1];
     const tall = lerp(7.5, 0.7, sstep(-0.15, 0.55, facing)), n = fbm3(x * 0.12, 1, z * 0.12) * 0.5 + 0.5;
     H[k] = tall * sstep(0.2, 4.5, s) * (0.75 + n * 0.5) + sstep(0.5, 3, s) * fbm3(x * 0.4, 2, z * 0.4) * 0.5;
@@ -78,6 +81,11 @@ export function createLevel(sceneRoot, fx, L) {
   tg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   const mat = painterlyMat({ flatShading: true, roughness: 0.95 }, { scale: 0.2, k: 0.8, hue: 1 });
   const ground = new THREE.Mesh(tg, mat); ground.receiveShadow = true; ground.castShadow = true; scene.add(ground);
+  if (lake) {   // the water: a dark, slightly glossy sheet just below the walkable floor
+    const wm = new THREE.MeshStandardMaterial({ color: '#16303a', roughness: 0.18, metalness: 0.25, transparent: true, opacity: 0.88 });
+    const water = new THREE.Mesh(new THREE.CircleGeometry(lake.r + 6, 64).rotateX(-Math.PI / 2), wm); water.position.set(lake.x, -0.28, lake.z); water.receiveShadow = true; scene.add(water);
+    lake.mesh = water;
+  }
   // a dark skirt far below so the edges of the map never show sky
   const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0d0c12' })); skirt.position.y = -0.5; scene.add(skirt);
 
@@ -155,6 +163,6 @@ export function createLevel(sceneRoot, fx, L) {
   }
   const spawn = W(...(L.spawn || [rooms[0].u, rooms[0].v]));
   function dispose() { sceneRoot.remove(scene); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== mat && o.material.dispose) o.material.dispose(); }); mat.dispose(); }
-  return { sdf, push, walkable, roomOf, rooms, colliders, update, spawn, gate, layout: L, groundMat: mat, mat, toward: TOWARD_CAM, W, addWall, dispose, scene };
+  return { sdf, push, walkable, roomOf, rooms, colliders, update, spawn, gate, lake, layout: L, groundMat: mat, mat, toward: TOWARD_CAM, W, addWall, dispose, scene };
 }
 function rnd(a, b, r) { return a + r() * (b - a); }

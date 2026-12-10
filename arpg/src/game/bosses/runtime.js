@@ -6,6 +6,7 @@
 //   per move: start(e, B, X), update(e, B, dt, X), pose (animation), make(phase, rand) → a variant (variable strings)
 import * as THREE from 'three';
 import { timeline, tracking, dueHits, select, follow, newState, tick, PHASE2 } from './engine.js';
+import { partsTick, lostParts } from './parts.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -17,14 +18,16 @@ export function createBossRuntime(X) {
   function init(e) {
     const D = e.T.def;
     e.B = { st: newState(), tl: null, m: null, t: 0, phase: 1, behindT: 0, closeT: 0, waves: [], hazards: [], trans: 0, idleT: 1.4, air: 0, strafe: 1, D };
+    if (D.parts) X.spawnParts(e);
+    if (D.untargetable) e.untargetable = true; if (D.anchor) e.anchor = true;
     D.init && D.init(e, e.B, X);
     return e.B;
   }
-  const ctxOf = (e, B, d) => ({ d, phase: B.phase, flask: !!(P().action && P().action.flask) && d < 11, cast: !!P().casting && d < 8, behindT: B.behindT, closeT: B.closeT });
+  const ctxOf = (e, B, d) => ({ d, phase: B.phase, flask: !!(P().action && P().action.flask) && d < 11, cast: !!P().casting && d < 8, behindT: B.behindT, closeT: B.closeT, lost: B.parts ? lostParts(B.parts) : null });
 
   /* ---------------- starting, ending a move */
   function begin(e, m0) {
-    const B = e.B, m = m0.make ? { ...m0, ...m0.make(B.phase, Math.random) } : m0;
+    const B = e.B, m = m0.make ? { ...m0, ...m0.make(B.phase, Math.random, e, B) } : m0;
     B.m = m; B.tl = timeline(m); B.t = 0; B.aim = null; B.leap = null; e.teles = []; e.state = 'wind'; e.t = 0; e.move = m.id;
     const k0 = m.hits && m.hits[0] ? m.hits[0].kind || 'n' : 'n'; e.mv = { id: m.id, kind: k0, wind: B.tl.firstAt };
     if (k0 === 'red') redFlash(e); else if (k0 === 'gold') sfx('goldwind', 80);
@@ -65,7 +68,7 @@ export function createBossRuntime(X) {
     h.fn && h.fn(e, B, X, h);
   }
   // an expanding ring along the ground: jump it
-  function wave(x, z, R, dmg, speed = 8) { fx.ring(x, z, { r: R, col: '#ffb070', k: 2.8, dur: R / speed, w: 0.05, ease: k => k }); fx.ripple(x, 0, z, 0.04, 0.5, 0.3); X.B.waves.push({ x, z, R, dmg, speed, r: 0, hit: false }); }
+  function wave(x, z, R, dmg, speed = 8) { fx.ring(x, z, { r: R, col: '#ffa060', k: 1.7, dur: R / speed, w: Math.min(0.05, 0.7 / R), ease: k => k }); fx.ripple(x, 0, z, 0.04, 0.5, 0.3); X.B.waves.push({ x, z, R, dmg, speed, r: 0, hit: false }); }
   // burning ground along a line (the Gatekeeper's lit blade)
   function burn(x, z, yaw, len, w, t) { const f = fwd(yaw); X.B.hazards.push({ x, z, f, len, w, t, tick: 0 });
     for (let k = 0; k < len; k += 1.2) fx.decal(x + f[0] * k, z + f[1] * k, 'scorch', { r: 1.1, a: 0.6, dur: t + 1 }); }
@@ -87,7 +90,7 @@ export function createBossRuntime(X) {
     const B = e.B || init(e), D = B.D, p = P();
     if (!e.intro) { e.intro = true; G.bossIntro(e); }
     if (B.tl && e.state !== 'wind' && e.state !== 'act') abort(e);   // staggered, stunned or interrupted
-    tick(B.st, dt); updHazards(dt);
+    tick(B.st, dt); updHazards(dt); if (B.parts) partsTick(B.parts, dt);
     const rel = Math.abs(angDiff(toP, e.yaw)); B.behindT = rel > 2.0 && d < 8 ? B.behindT + dt : 0; B.closeT = d < e.T.r + 1.7 ? B.closeT + dt : 0;
     // phase 2 at 55%: a roar and a push-back wave, then new moves
     if (B.phase === 1 && e.hp / e.maxHp <= PHASE2) { abort(e); B.phase = 2; B.trans = 2; e.state = 'act'; e.mv = { kind: 'n' };
@@ -99,7 +102,7 @@ export function createBossRuntime(X) {
     if (!B.tl) {
       if (p.dead) return 0;
       const turn = canMove(e.c) ? 1 : 0; face(e, toP, dt * turn, D.turn ?? 3);
-      let mv = 0, strafe = 0; if (d > (D.keep ?? 3) + 0.6) mv = 1; else if (d < (D.keep ?? 3) - 1.8 && D.backoff) mv = -0.7; else strafe = B.strafe * 0.5;
+      let mv = 0, strafe = 0; if (D.anchor) { /* rooted in place */ } else if (d > (D.keep ?? 3) + 0.6) mv = 1; else if (d < (D.keep ?? 3) - 1.8 && D.backoff) mv = -0.7; else strafe = B.strafe * 0.5;
       if (Math.random() < dt * 0.4) B.strafe *= -1;
       B.idleT -= dt * spd;
       if (B.idleT <= 0 && turn) { const m = select(D.moves, ctx, B.st); if (m) begin(e, m); else B.idleT = 0.25; }

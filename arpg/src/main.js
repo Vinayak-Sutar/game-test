@@ -16,7 +16,7 @@ import { createPickups } from './game/pickups.js';
 import { createWorld } from './game/world.js';
 import { createMenus } from './ui/menus.js';
 import { createTutorial } from './game/tutorial.js';
-import { BOSSES } from './game/layouts.js';
+import { BOSSES, REGION_NAMES } from './game/layouts.js';
 import { createSpells, SPELLS, SPELL_ORDER } from './game/spells.js';
 import { createPlayer } from './game/player.js';
 import { createHUD } from './ui/hud.js';
@@ -100,7 +100,7 @@ function updAim() {
 }
 function updLock() {
   if (input.lock) { if (G.lock) G.lock = null; else { const t = (!input.touch && enemies.nearest(aim.x, aim.z, 5)) || enemies.nearest(P.x, P.z, 14); if (t) { G.lock = t; sfx('ward', 0); } } }
-  if (G.lock && (G.lock.dead || Math.hypot(G.lock.x - P.x, G.lock.z - P.z) > 22)) G.lock = null;
+  if (G.lock && (G.lock.dead || G.lock.hidden || G.lock.untargetable || Math.hypot(G.lock.x - P.x, G.lock.z - P.z) > 22)) G.lock = null;
   reticle.setLock(G.lock);
 }
 
@@ -173,7 +173,7 @@ $('#tNew').onclick = () => { if (G.save.started && !confirm('Start a new game? Y
 $('#tTut').onclick = () => begin(() => { tut.begin(); world.fade(() => world.loadRegion('proving', 'spawn')); });
 $('#tSkip').onclick = () => begin(() => { G.save.tutorial = true; world.save(); if (!G.save.started) world.fade(() => world.loadRegion('valley', 'spawn')); });
 $('#tTrials').onclick = () => { const L = $('#tTrialList'); L.hidden = !L.hidden; };
-$('#tTrialList').innerHTML = BOSSES.map(b => `<button class="btn" data-b="${b.id}">${b.name}</button>`).join('');
+$('#tTrialList').innerHTML = Object.keys(REGION_NAMES).map(r => `<div class="rgrp">${REGION_NAMES[r]}</div>` + BOSSES.filter(b => b.from === r).map(b => `<button class="btn" data-b="${b.id}">${b.name}</button>`).join('')).join('');
 $('#tTrialList').querySelectorAll('[data-b]').forEach(b => (b.onclick = () => begin(() => world.trial(b.dataset.b))));
 $('#tKeys').onclick = () => menus.openKeys(); $('#keysBtn').onclick = () => menus.openKeys();
 $('#play').hidden = true;

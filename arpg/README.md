@@ -149,6 +149,20 @@ Four bosses, each behind a mist gate on the valley road, and each in Trials. The
 
 Beating a boss lights a shrine in its arena and opens the mist behind you.
 
+### The Far Reaches (beyond the Colossus)
+
+When the Colossus falls, a second mist opens in its arena. It leads to a new region with three shrines, new packs and
+three more bosses, each behind a mist gate. All of them are also in Trials (grouped by region). Names are placeholders.
+
+Some bosses have **body parts**: heads, hands and the like that you target and hit separately. The part you're hitting
+shows under the boss bar. One swing hits a boss once, however many parts it touches.
+
+| Boss | How it fights | Phase 2 | Weak / resists |
+|---|---|---|---|
+| **The Threefold Hound** (three heads) | each head is a part with its own health and its own attacks: the left snaps and lunges, the right seizes (red grab), the centre roars (a push-back blast and a wave) and spits fire orbs (perfect-Ward them back). A gold pounce (Spark it) and a tail sweep if you stay behind. **Sever a head and its attacks are gone**; sever all three and it falls | Threefold Bite strings from the living heads; a fire sweep across the front while the centre head lives | weak to frost; resists fire |
+| **The Blade-Jaw Wolf** (a blade in its jaws) | fast; circles you. Slashes of 2–3 on an uneven rhythm, a whirling spin, a **delayed leaping cleave** (the circle locks late), and a backflip into a gold lunge (Spark it) | the blade glows: slashes send a cutting wind ahead (Ward it back); a triple spin ending in a delayed cleave | weak to fire; resists frost |
+| **The Drowned Titan** (a giant in a lake) | its body is out of reach. A hand rises over you, hangs, and **slams; it then rests on the pier for ~2 s: hit it**. Break a hand and the Titan slumps and **lays its head on the pier**: strike it (a riposte on the head is the big hit). It also sweeps an arm low across the pier (jump), slaps the lake into a wave (jump) and spits stones | parts of the pier flood (step off); Drowning Grasp, a red grab along a line | weak to storm; resists frost |
+
 ## Code map
 
 | Path | What |

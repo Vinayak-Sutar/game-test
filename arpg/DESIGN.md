@@ -155,6 +155,30 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 - **Ward is a spell** (`spells.js`, `guard: true`): put it on any slot and hold that slot. Raising it costs 5 mana; a
   perfect Ward refunds that and adds 8.
 
+## Milestone 3, push D: body parts, three beasts, the Far Reaches
+
+- **Parts** (`bosses/parts.js`, pure, tested). A boss def lists `parts: [{ id, label, node, r, dmgK, poise, hp,
+  ownerPoise, ripostable, exposed(e) }]`. `enemies.js` adds a proxy target per part:
+  - the proxy follows the model node named in `model().parts`;
+  - it is hidden (untargetable) while `exposed()` is false;
+  - a hit on it goes to the boss's health (× `dmgK`, poise × `ownerPoise`) and wears down the part's own poise or
+    health;
+  - a break calls `def.onPartBreak(e, id, 'poise' | 'sever')`;
+  - one swing or blast hits a boss once, however many of its parts it touches.
+
+  Related flags:
+  - `untargetable` bosses are hit only through their parts;
+  - `anchor` bosses are never pushed or moved;
+  - a move with `needs: <part>` stops being chosen once that part is severed.
+- **Lake arenas** (`level.js`): `layout.lake { u, v, r }` sinks the ground outside the walkable area and lays a water
+  sheet over it.
+- **Region 2**: `reaches`. A beaten Colossus arena opens an "onward" mist to it (`layout.onward`). `BOSSES[].from` says
+  which region's gate leads in, so leaving an arena returns you there.
+- **Bosses**: Threefold Hound (`hound.js`), Blade-Jaw Wolf (`bladewolf.js`), Drowned Titan (`titan.js`). Details are
+  in the README.
+- **Glare pass**: falling rocks, slam rings and long ground waves are dimmer, and a wave ring keeps a thin absolute
+  width.
+
 ## After Milestone 2: shield, flinch, mana sources
 
 - **Ward is a real shield** (`combat.js` `wardHit`, `blockCost`). A blocked hit costs stamina, never health. A broken

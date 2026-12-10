@@ -119,7 +119,7 @@ export function createHUD(G) {
       d.innerHTML = `<canvas></canvas><div><div class="t">Later · ${EL[s.el].name}</div><b>${s.name}</b><p>${s.desc}</p></div>`; paintIcon(d.querySelector('canvas'), id); grid.appendChild(d); }
   }
   /* ---------------- boss / target frame */
-  const bossEl = $('#boss'), bossHp = $('#bossHp'), bossLag = $('#bossLag'), bossPo = $('#bossPoise'), tgtEl = $('#tgt'), tName = $('#tgtName'), tHp = $('#tgtHp'), tPo = $('#tgtPoise'), tSt = $('#tgtSt'), tWk = $('#tgtWk');
+  const bossEl = $('#boss'), bossHp = $('#bossHp'), bossLag = $('#bossLag'), bossPo = $('#bossPoise'), bossPart = $('#bossPart'), tgtEl = $('#tgt'), tName = $('#tgtName'), tHp = $('#tgtHp'), tPo = $('#tgtPoise'), tSt = $('#tgtSt'), tWk = $('#tgtWk');
   const tBuild = { fire: $('#bFire'), cold: $('#bCold'), light: $('#bLight') };
   let shownHp = -1, shownMp = -1, lastTgt = null, wkKey = '';
   function target() { const now = G.time; if (G.lock && !G.lock.dead) return G.lock; if (G.hover && !G.hover.dead) return G.hover; if (G.lastTarget && !G.lastTarget.dead && now - G.lastTargetT < 4) return G.lastTarget; return null; }
@@ -160,7 +160,9 @@ export function createHUD(G) {
     for (const [e, b] of bars) if (!seen.has(e)) { b.remove(); bars.delete(e); }
     // boss
     const boss = G.enemies.list.find(e => e.boss && e.intro);
-    if (boss) { bossEl.style.display = 'block'; $('#bossName').textContent = boss.T.name; const k = Math.max(0, boss.hp / boss.maxHp); bossHp.style.transform = `scaleX(${k})`; bossLag.style.transform = `scaleX(${k})`; bossPo.style.width = Math.max(0, (boss.T.def && boss.T.def.legsK ? boss.T.def.legsK(boss) : boss.c.poise / boss.T.foe.poise) * 100) + '%'; bossEl.classList.toggle('stag', boss.state === 'stagger'); bossEl.classList.toggle('p2', !!(boss.B && boss.B.phase === 2));
+    if (boss) { bossEl.style.display = 'block'; $('#bossName').textContent = boss.T.name; const k = Math.max(0, boss.hp / boss.maxHp); bossHp.style.transform = `scaleX(${k})`; bossLag.style.transform = `scaleX(${k})`; const D = boss.T.def; bossPo.style.width = Math.max(0, (D && D.poiseK ? D.poiseK(boss) : D && D.legsK ? D.legsK(boss) : boss.c.poise / boss.T.foe.poise) * 100) + '%';
+      const lp = G.lock && G.lock.part && G.lock.owner === boss ? G.lock : boss.lastPart && G.time - boss.lastPartT < 3 ? boss.lastPart : null;
+      bossPart.textContent = lp ? (lp.pd.label || lp.pid) + (boss.B && boss.B.parts ? (() => { const ps = boss.B.parts.find(p => p.id === lp.pid); return ps && ps.hpMax ? ' · ' + Math.ceil(ps.hp / ps.hpMax * 100) + '%' : ''; })() : '') : ''; bossEl.classList.toggle('stag', boss.state === 'stagger'); bossEl.classList.toggle('p2', !!(boss.B && boss.B.phase === 2));
       if (boss.dead && !boss.barGone) { boss.barGone = true; setTimeout(() => (bossEl.style.display = 'none'), 1500); } }
     else bossEl.style.display = 'none';
     // the target frame: locked foe, else the one under the cursor, else the last one you hit

@@ -37,7 +37,8 @@ export const dueHits = (tl, t0, t1) => tl.hits.filter(h => h.at > t0 && h.at <= 
 const READS = { flask: c => c.flask, cast: c => c.cast, behind: c => c.behindT > 1, hug: c => c.closeT > 0.8 };
 const timedRead = r => r === 'flask' || r === 'cast';
 
-const usable = (m, ctx, st) => (m.phase || 1) <= ctx.phase && !m.chainOnly && !(st.cds[m.id] > 0)
+// needs: a body part the move uses (a severed head's moves are gone: ctx.lost)
+const usable = (m, ctx, st) => (m.phase || 1) <= ctx.phase && !m.chainOnly && !(st.cds[m.id] > 0) && !(m.needs && ctx.lost && ctx.lost.has(m.needs))
   && ctx.d >= (m.range ? m.range[0] : 0) && ctx.d <= (m.range ? m.range[1] : 99);
 
 // choose the next move: a read whose condition holds wins (flask / cast reads share a cooldown); otherwise weighted
