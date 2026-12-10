@@ -28,6 +28,10 @@ export const PS = {
   lunge: { coil: pz({ ty: -0.9, tp: 0.25, hy: -0.28, lf: -0.95, lfk: 1.05, lb: 0.75, lbk: 0.45, ax: -1.05, ay: -0.95, ae: -1.7, ox: -1.1, oy: 0.6, oz: 0.5 }),
     hit: pz({ ty: 0.45, tp: 0.4, hy: -0.32, lf: -1.15, lfk: 0.85, lb: 0.95, lbk: 0.15, ax: -1.6, ay: 0.25, ae: -0.02, ox: 0.5, oy: 0.4, oz: 0.9 }),
     follow: pz({ ty: 0.5, tp: 0.35, hy: -0.3, lf: -1.1, lfk: 0.9, lb: 0.9, lbk: 0.2, ax: -1.55, ay: 0.3, ae: -0.1, ox: 0.45, oy: 0.4, oz: 0.9 }) },
+  // Ward: the seal held out at chest height, braced, sword arm low (held at ph 2 while warding)
+  ward: { coil: pz({ ty: 0.3, tp: 0.04, hy: -0.08, lf: -0.3, lfk: 0.35, lb: 0.32, lbk: 0.3, ax: -0.45, ay: 0.2, ae: -0.75, ox: -1.2, oy: -0.1, oz: 0.2, oe: -0.6 }),
+    hit: pz({ ty: 0.35, tp: 0.08, hy: -0.12, lf: -0.4, lfk: 0.45, lb: 0.38, lbk: 0.35, ax: -0.4, ay: 0.25, ae: -0.8, ox: -1.55, oy: -0.2, oz: 0.12, oe: -0.08 }),
+    follow: pz({ ty: 0.35, tp: 0.08, hy: -0.12, lf: -0.4, lfk: 0.45, lb: 0.38, lbk: 0.35, ax: -0.4, ay: 0.25, ae: -0.8, ox: -1.55, oy: -0.2, oz: 0.12, oe: -0.08 }) },
 };
 // ph: 0..1 coil, 1..2 strike, 2 hold, 2..3 recover — from the time since the move began
 export function phase(lt, w, s, hold, r) { return lt < w ? lt / w : lt < w + s ? 1 + (lt - w) / s : lt < w + s + hold ? 2 : 2 + Math.min(0.999, (lt - w - s - hold) / r); }

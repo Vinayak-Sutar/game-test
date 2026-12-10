@@ -1,15 +1,20 @@
-// HUD: health / mana orbs, the skill bar (painted icons, cooldown sweeps), XP, boss and target bars, floating damage
-// numbers, enemy health bars, toasts, banners, the skill book and the touch buttons.
+// HUD: health / mana orbs, stamina, the sword + four spell quick-slots (painted icons, cooldown sweeps), flasks,
+// the target frame (health, poise, build-up meters, statuses, discovered weaknesses), floating numbers and combo pops,
+// enemy health bars with the RIPOSTE marker, toasts, banners, the Grimoire and the touch buttons.
 import * as THREE from 'three';
 import { SKILLS, SKILL_ORDER } from '../game/skills.js';
+import { SPELLS, SPELL_ORDER } from '../game/spells.js';
 import { EL } from '../game/elements.js';
+import { BUILD_MAX } from '../game/combat.js';
 import { SLOT_KEYS } from '../engine/input.js';
 
 const $ = s => document.querySelector(s);
+const SWORD_ICON = ['#ffe8c0', '#5a4026', 'sword'];
 
 /* ---------------------------------------------------------------- icons, painted on canvas */
 export function paintIcon(cv, id) {
-  const S = cv.width = cv.height = 128, g = cv.getContext('2d'), sk = SKILLS[id]; if (!sk) { g.fillStyle = '#0c0a0e'; g.fillRect(0, 0, S, S); return; }
+  const S = cv.width = cv.height = 128, g = cv.getContext('2d'), sk = id === 'sword' ? { icon: SWORD_ICON } : SPELLS[id] || SKILLS[id];
+  if (!sk) { g.fillStyle = '#0c0a0e'; g.fillRect(0, 0, S, S); g.strokeStyle = '#2a2018'; g.lineWidth = 3; g.setLineDash([8, 8]); g.strokeRect(20, 20, 88, 88); return; }
   const [c1, c2, gl] = sk.icon;
   const bg = g.createRadialGradient(64, 54, 6, 64, 64, 90); bg.addColorStop(0, c2); bg.addColorStop(1, '#07060a'); g.fillStyle = bg; g.fillRect(0, 0, S, S);
   g.strokeStyle = c1; g.fillStyle = c1; g.lineCap = 'round'; g.lineJoin = 'round'; g.shadowColor = c1; g.shadowBlur = 16;
@@ -17,6 +22,8 @@ export function paintIcon(cv, id) {
   const arc = (x, y, r, a0, a1, w = 7) => { g.lineWidth = w; g.beginPath(); g.arc(x, y, r, a0, a1); g.stroke(); };
   const glow = (x, y, r, a = 1) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.35, c1); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = c1; };
   switch (gl) {
+    case 'sword': P([[30, 98], [92, 36]], 9); P([[92, 36], [104, 24]], 5); P([[38, 78], [50, 90]], 8); P([[22, 106], [32, 96]], 10); arc(64, 64, 52, -2.6, -1.9, 4); break;
+    case 'bind': for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, x = 64 + Math.cos(a) * 36, y = 70 + Math.sin(a) * 22; P([[x - 8, y + 8], [x + Math.cos(a) * 6, y - 26], [x + 8, y + 8]], 3, true, true); } g.lineWidth = 4; g.beginPath(); g.ellipse(64, 76, 44, 20, 0, 0, 7); g.stroke(); glow(64, 70, 14, 0.7); break;
     case 'slash': arc(40, 96, 66, -1.45, -0.25, 9); arc(40, 96, 48, -1.4, -0.35, 5); arc(40, 96, 82, -1.3, -0.5, 3); break;
     case 'spin': for (let i = 0; i < 3; i++) { const a = i / 3 * 6.28; arc(64, 64, 38, a, a + 1.4, 8); P([[64 + Math.cos(a + 1.4) * 38, 64 + Math.sin(a + 1.4) * 38], [64 + Math.cos(a + 1.2) * 52, 64 + Math.sin(a + 1.2) * 52]], 6); } glow(64, 64, 18); break;
     case 'orb': { g.globalAlpha = 0.6; P([[30, 98], [56, 72]], 18); g.globalAlpha = 1; glow(72, 58, 34); } break;
@@ -32,92 +39,121 @@ export function paintIcon(cv, id) {
   }
   g.shadowBlur = 0; const v = g.createRadialGradient(64, 64, 40, 64, 64, 92); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = v; g.fillRect(0, 0, S, S);
 }
+const slotId = (G, i) => (i === 0 ? 'sword' : G.spellSlots[i - 1]);
 
 export function createHUD(G) {
   const slotsEl = $('#slots'), slotEls = [];
-  /* ---------------- skill bar */
-  const mkSlot = (i, parent, key) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<canvas></canvas><div class="cd"></div><div class="cdt"></div><span class="key">${key}</span>`; parent.appendChild(d); return d; };
-  const order = [0, 1, 2, 3, 4, 5];
-  order.forEach(i => { if (i === 2) { const s = document.createElement('div'); s.className = 'sep'; slotsEl.appendChild(s); } const d = mkSlot(i, slotsEl, SLOT_KEYS[i]); d.onclick = () => openBook(i); slotEls[i] = d; });
-  { const s = document.createElement('div'); s.className = 'sep'; slotsEl.appendChild(s); const pot = mkSlot(7, slotsEl, 'Q'); pot.id = 'pot'; pot.querySelector('canvas').remove(); pot.insertAdjacentHTML('afterbegin', '<div style="position:absolute;inset:6px;border-radius:50% 50% 45% 45%;background:radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)"></div><div id="potN" style="position:absolute;left:4px;top:2px;font:800 12px Inter;text-shadow:0 0 3px #000"></div>'); pot.onclick = () => G.drinkPotion(); }
-  function paintSlots() { order.forEach(i => paintIcon(slotEls[i].querySelector('canvas'), G.slots[i])); touchBtns.forEach(b => paintIcon(b.el.querySelector('canvas'), G.slots[b.slot])); }
+  /* ---------------- sword + spell bar, flasks */
+  const mkSlot = (parent, key) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<canvas></canvas><div class="cd"></div><div class="cdt"></div><span class="key">${key}</span>`; parent.appendChild(d); return d; };
+  const sep = () => { const s = document.createElement('div'); s.className = 'sep'; slotsEl.appendChild(s); };
+  for (let i = 0; i < 5; i++) { if (i === 1) sep(); const d = mkSlot(slotsEl, SLOT_KEYS[i]); if (i) d.onclick = () => openBook(i); else d.classList.add('sword'); slotEls[i] = d; }
+  sep();
+  const flask = (id, key, grad, fn) => { const d = mkSlot(slotsEl, key); d.id = id; d.classList.add('flask'); d.querySelector('canvas').remove(); d.insertAdjacentHTML('afterbegin', `<div class="fl" style="background:${grad}"></div><div class="fn"></div>`); d.onclick = fn; return d; };
+  const fHp = flask('potHp', 'Q', 'radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)', () => G.drinkPotion());
+  const fMp = flask('potMp', 'R', 'radial-gradient(circle at 40% 35%,#a8c8ff,#2a5ad8 45%,#081a4a)', () => G.drinkMana());
+  function paintSlots() { for (let i = 0; i < 5; i++) paintIcon(slotEls[i].querySelector('canvas'), slotId(G, i)); touchBtns.forEach(b => paintIcon(b.el.querySelector('canvas'), slotId(G, b.slot))); }
+
+  /* ---------------- stamina (a thin bar over the skill bar; flashes when you run dry) */
+  const stam = document.createElement('div'); stam.id = 'stam'; stam.innerHTML = '<b></b><i></i>'; $('#bar').prepend(stam); const stI = stam.querySelector('i'), stB = stam.querySelector('b');
 
   /* ---------------- touch buttons (arc around the right thumb) */
   const tb = $('#tbtns'), touchBtns = [];
-  const TPOS = [[148, 148, true], [70, 160], [80, 86], [150, 66], [6, 116], [20, 40]];
+  const TPOS = [[148, 148, true], [70, 160], [80, 86], [150, 66], [6, 116]];
   TPOS.forEach(([x, y, big], slot) => { const d = document.createElement('div'); d.className = 'tb' + (big ? ' big' : ''); d.style.left = x + 'px'; d.style.top = y + 'px'; d.innerHTML = '<canvas></canvas><div class="cd"></div>'; tb.appendChild(d); G.input.bindTouchButton(d, slot); touchBtns.push({ el: d, slot }); });
-  { const d = document.createElement('div'); d.className = 'tb'; d.style.cssText = 'left:-60px;top:176px;width:48px;height:48px;background:radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)'; d.onpointerdown = e => { e.preventDefault(); G.drinkPotion(); }; tb.appendChild(d); }
-  // jump and dash (dash goes along the stick, or the facing when the stick is idle)
+  for (const [x, y, grad, fn] of [[-60, 176, 'radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)', () => G.drinkPotion()], [-60, 236, 'radial-gradient(circle at 40% 35%,#a8c8ff,#2a5ad8 45%,#081a4a)', () => G.drinkMana()]]) {
+    const d = document.createElement('div'); d.className = 'tb'; d.style.cssText = `left:${x}px;top:${y}px;width:46px;height:46px;background:${grad}`; d.onpointerdown = e => { e.preventDefault(); fn(); }; tb.appendChild(d); }
   for (const [name, x, y, glyph] of [['dash', 100, 4, '»'], ['jump', -62, 100, '⤒']]) { const d = document.createElement('div'); d.className = 'tb act'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.textContent = glyph; tb.appendChild(d); G.input.bindTouchAction(d, name); }
-  /* ---------------- dash charges (pips above the skill bar) */
-  const pips = document.createElement('div'); pips.id = 'dashPips'; $('#bar').prepend(pips); let pipN = -1;
-  function updPips() { const P = G.P, n = P.dashN, k = P.dashK; if (n !== pipN) { pips.innerHTML = '<i></i>'.repeat(P.dashMax); pipN = n; } [...pips.children].forEach((el, i) => { el.className = i < n ? 'on' : ''; el.style.setProperty('--f', i === n ? k : i < n ? 1 : 0); }); }
+  { const d = document.createElement('div'); d.className = 'tb act ward'; d.style.left = '20px'; d.style.top = '36px'; d.textContent = '◈'; tb.appendChild(d); G.input.bindTouchWard(d); }
 
   /* ---------------- orbs, xp */
   const hpO = $('#hpOrb'), mpO = $('#mpOrb'), hpF = hpO.querySelector('.fill'), mpF = mpO.querySelector('.fill'), hpV = hpO.querySelector('.val'), mpV = mpO.querySelector('.val');
-  const xpI = $('#xp i'), lvl = $('#lvl'), plvl = $('#plvl'), potN = () => $('#potN');
+  const xpI = $('#xp i'), lvl = $('#lvl'), plvl = $('#plvl');
   /* ---------------- floating numbers */
   const nums = $('#nums'), pool = [], live = [];
   const V = new THREE.Vector3();
   function num(x, y, z, val, o = {}) {
     let d = pool.pop(); if (!d) { d = document.createElement('div'); nums.appendChild(d); }
-    d.className = 'dn' + (o.crit ? ' crit' : '') + (o.txt ? ' txt' : '') + (o.heal ? ' heal' : ''); d.textContent = typeof val === 'number' ? (o.crit ? val + '!' : val) : val; d.style.color = o.col || '#fff'; d.style.display = '';
-    if (o.small) d.style.fontSize = '13px'; else d.style.fontSize = '';
-    live.push({ d, x: x + (Math.random() - 0.5) * 0.6, y, z: z + (Math.random() - 0.5) * 0.6, t: 0, life: o.txt ? 1.2 : o.crit ? 1.0 : 0.8, crit: o.crit, vx: (Math.random() - 0.5) * 40, txt: o.txt });
+    d.className = 'dn' + (o.crit ? ' crit' : '') + (o.txt ? ' txt' : '') + (o.heal ? ' heal' : '') + (o.combo ? ' combo' : ''); d.textContent = typeof val === 'number' ? (o.crit ? val + '!' : val) : val; d.style.color = o.col || '#fff'; d.style.display = '';
+    d.style.fontSize = o.small ? '12px' : '';
+    live.push({ d, x: x + (o.combo ? 0 : (Math.random() - 0.5) * 0.6), y, z: z + (o.combo ? 0 : (Math.random() - 0.5) * 0.6), t: 0, life: o.combo ? 1.6 : o.txt ? 1.2 : o.crit ? 1.0 : 0.8, crit: o.crit || o.combo, vx: o.combo ? 0 : (Math.random() - 0.5) * 40, txt: o.txt });
     if (live.length > 70) { const o2 = live.shift(); o2.d.style.display = 'none'; pool.push(o2.d); }
   }
-  /* ---------------- enemy bars */
+  /* ---------------- enemy bars (+ the riposte marker on a staggered foe) */
   const bars = new Map();
   /* ---------------- toasts / banner */
   function toast(title, text, col = '#c9a25a') { const d = document.createElement('div'); d.className = 'toast'; d.style.setProperty('--c', col); d.innerHTML = `<b>${title}</b><span>${text}</span>`; $('#toasts').appendChild(d); setTimeout(() => d.remove(), 5200); }
   function banner(h, p) { const b = $('#banner'); b.querySelector('h1').textContent = h; b.querySelector('p').textContent = p || ''; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
-  /* ---------------- skill book */
-  const book = $('#book'), grid = $('#bookGrid'), bslots = $('#bookSlots'); let bookSel = 0;
-  function openBook(slot = bookSel) { bookSel = slot; renderBook(); book.classList.add('open'); G.paused = true; }
+  /* ---------------- the Grimoire: learned spells go into the four quick-slots; the rest are still to be found */
+  const book = $('#book'), grid = $('#bookGrid'), bslots = $('#bookSlots'); let bookSel = 1;
+  function openBook(slot = bookSel) { bookSel = Math.max(1, slot); renderBook(); book.classList.add('open'); G.paused = true; }
   function closeBook() { book.classList.remove('open'); G.paused = false; }
   $('#bookClose').onclick = closeBook; $('#bookBtn').onclick = () => (book.classList.contains('open') ? closeBook() : openBook());
   book.addEventListener('pointerdown', e => { if (e.target === book) closeBook(); });
   function renderBook() {
-    bslots.innerHTML = ''; order.forEach(i => { const d = document.createElement('div'); d.className = 'slot' + (i === bookSel ? ' sel' : ''); d.innerHTML = `<canvas></canvas><span class="key">${SLOT_KEYS[i]}</span>`; paintIcon(d.querySelector('canvas'), G.slots[i]); d.onclick = () => { bookSel = i; renderBook(); }; bslots.appendChild(d); });
+    bslots.innerHTML = ''; for (let i = 1; i < 5; i++) { const d = document.createElement('div'); d.className = 'slot' + (i === bookSel ? ' sel' : ''); d.innerHTML = `<canvas></canvas><span class="key">${SLOT_KEYS[i]}</span>`; paintIcon(d.querySelector('canvas'), slotId(G, i)); d.onclick = () => { bookSel = i; renderBook(); }; bslots.appendChild(d); }
+    { const d = document.createElement('div'); d.className = 'btn'; d.textContent = 'Empty this slot'; d.onclick = () => { G.spellSlots[bookSel - 1] = null; G.saveSlots(); paintSlots(); renderBook(); }; bslots.appendChild(d); }
     grid.innerHTML = '';
-    for (const id of SKILL_ORDER) { const s = SKILLS[id], d = document.createElement('div'); d.className = 'sk' + (G.slots[bookSel] === id ? ' on' : ''); d.style.setProperty('--c', EL[s.el].col);
-      const cost = s.drain ? `${s.drain} mana/s` : s.cost ? `${s.cost} mana` : 'no cost', cd = s.cd ? ` · ${s.cd}s cooldown` : '';
-      d.innerHTML = `<canvas></canvas><div><div class="t">${s.tag}</div><b>${s.name}</b><p>${s.desc}</p><p style="color:#8f826e;font-size:11px">${cost}${cd}</p></div>`; paintIcon(d.querySelector('canvas'), id);
-      d.onclick = () => { const j = G.slots.indexOf(id); if (j >= 0 && j !== bookSel) G.slots[j] = G.slots[bookSel]; G.slots[bookSel] = id; G.saveSlots(); paintSlots(); renderBook(); }; grid.appendChild(d); }
+    for (const id of SPELL_ORDER) { const s = SPELLS[id], learned = G.learned.has(id), d = document.createElement('div'); d.className = 'sk' + (G.spellSlots[bookSel - 1] === id ? ' on' : '') + (learned ? '' : ' locked'); d.style.setProperty('--c', EL[s.el].col);
+      const cost = s.costMax ? `${s.cost}–${s.costMax} mana` : `${s.cost} mana`, cd = s.cd >= 1 ? ` · ${s.cd}s cooldown` : '', how = s.hold ? 'tap: soft lock · hold: aim' : 'tap only';
+      d.innerHTML = `<canvas></canvas><div><div class="t">${s.role} · ${EL[s.el].name}</div><b>${s.name}</b><p>${s.desc}</p><p style="color:#8f826e;font-size:11px">${cost}${cd} · ${s.castT}s cast · ${how}</p></div>`; paintIcon(d.querySelector('canvas'), id);
+      d.onclick = () => { if (!learned) return; const j = G.spellSlots.indexOf(id); if (j >= 0 && j !== bookSel - 1) G.spellSlots[j] = G.spellSlots[bookSel - 1]; G.spellSlots[bookSel - 1] = id; G.saveSlots(); paintSlots(); renderBook(); }; grid.appendChild(d); }
+    const later = document.createElement('div'); later.className = 'later'; later.innerHTML = '<b class="cine">Not yet found</b><span>Greater spells: expensive finishers that cash in a setup. Found at altars and from bosses, later.</span>'; grid.appendChild(later);
+    for (const id of SKILL_ORDER) { const s = SKILLS[id]; if (!s || id === 'rive') continue; const d = document.createElement('div'); d.className = 'sk locked'; d.style.setProperty('--c', EL[s.el].col);
+      d.innerHTML = `<canvas></canvas><div><div class="t">Later · ${EL[s.el].name}</div><b>${s.name}</b><p>${s.desc}</p></div>`; paintIcon(d.querySelector('canvas'), id); grid.appendChild(d); }
   }
-  /* ---------------- boss / target */
-  const bossEl = $('#boss'), bossHp = $('#bossHp'), bossLag = $('#bossLag'), tgtEl = $('#tgt');
-  let shownHp = -1, shownMp = -1;
-  function update(dt, camera) { updPips();
+  /* ---------------- boss / target frame */
+  const bossEl = $('#boss'), bossHp = $('#bossHp'), bossLag = $('#bossLag'), bossPo = $('#bossPoise'), tgtEl = $('#tgt'), tName = $('#tgtName'), tHp = $('#tgtHp'), tPo = $('#tgtPoise'), tSt = $('#tgtSt'), tWk = $('#tgtWk');
+  const tBuild = { fire: $('#bFire'), cold: $('#bCold'), light: $('#bLight') };
+  let shownHp = -1, shownMp = -1, lastTgt = null, wkKey = '';
+  function target() { const now = G.time; if (G.lock && !G.lock.dead) return G.lock; if (G.hover && !G.hover.dead) return G.hover; if (G.lastTarget && !G.lastTarget.dead && now - G.lastTargetT < 4) return G.lastTarget; return null; }
+  function update(dt, camera) {
     const P = G.P;
     const hk = Math.max(0, P.hp / P.maxHp), mk = Math.max(0, P.mana / P.maxMana);
     if (Math.abs(hk - shownHp) > 0.001) { shownHp = hk; hpF.style.height = hk * 100 + '%'; hpV.textContent = Math.ceil(P.hp) + ' / ' + P.maxHp; hpO.classList.toggle('low', hk < 0.3); }
     if (Math.abs(mk - shownMp) > 0.001) { shownMp = mk; mpF.style.height = mk * 100 + '%'; mpV.textContent = Math.floor(P.mana) + ' / ' + P.maxMana; }
-    xpI.style.width = (P.xp / P.xpNext * 100) + '%'; lvl.textContent = 'Level ' + P.level; plvl.textContent = 'Level ' + P.level; const pn = potN(); if (pn) pn.textContent = P.potions;
+    mpO.classList.toggle('combat', P.combatT <= 5);
+    xpI.style.width = (P.xp / P.xpNext * 100) + '%'; lvl.textContent = 'Level ' + P.level; plvl.textContent = 'Level ' + P.level;
+    fHp.querySelector('.fn').textContent = P.flask.hp; fMp.querySelector('.fn').textContent = P.flask.mp; fHp.classList.toggle('empty', P.flask.hp <= 0); fMp.classList.toggle('empty', P.flask.mp <= 0);
+    // stamina: the bar, and a lagging chunk that shows what the last action cost
+    const sk = Math.max(0, P.st.v / P.st.max); stI.style.width = sk * 100 + '%'; const lag = parseFloat(stB.style.width) || 100; stB.style.width = Math.max(sk * 100, lag - dt * 60) + '%'; stam.classList.toggle('ex', P.st.ex > 0);
     $('#hurt').style.boxShadow = `inset 0 0 160px rgba(200,0,0,${Math.max(0, (0.35 - hk) * 2) * (0.6 + 0.4 * Math.sin(G.time * 6))})`;
     // cooldowns + mana
-    order.forEach(i => { const id = G.slots[i], s = SKILLS[id], el = slotEls[i], cd = G.cds[id] || 0, tot = G.cdTot[id] || s?.cd || 1;
+    for (let i = 1; i < 5; i++) { const id = G.spellSlots[i - 1], s = SPELLS[id], el = slotEls[i], cd = G.cds[id] || 0, tot = G.cdTot[id] || s?.cd || 1;
       el.querySelector('.cd').style.setProperty('--p', cd > 0 ? (cd / tot * 100) + '%' : '0%'); el.querySelector('.cdt').textContent = cd > 0.05 ? (cd < 1 ? cd.toFixed(1) : Math.ceil(cd)) : '';
-      el.classList.toggle('nomana', !!s && (s.cost || 0) > P.mana); });
-    touchBtns.forEach(b => { const id = G.slots[b.slot], cd = G.cds[id] || 0, tot = G.cdTot[id] || SKILLS[id]?.cd || 1; b.el.querySelector('.cd').style.setProperty('--p', cd > 0 ? (cd / tot * 100) + '%' : '0%'); });
+      el.classList.toggle('nomana', !!s && s.cost > P.mana); el.classList.toggle('aim', !!P.aiming && P.aiming.slot === i); }
+    touchBtns.forEach(b => { const id = slotId(G, b.slot), cd = G.cds[id] || 0, tot = G.cdTot[id] || SPELLS[id]?.cd || 1; b.el.querySelector('.cd').style.setProperty('--p', cd > 0 ? (cd / tot * 100) + '%' : '0%'); });
     // numbers
     const w = innerWidth, h = innerHeight;
     for (let i = live.length - 1; i >= 0; i--) { const n = live[i]; n.t += dt; const k = n.t / n.life; if (k >= 1) { n.d.style.display = 'none'; pool.push(n.d); live.splice(i, 1); continue; }
       V.set(n.x, n.y + k * 1.2, n.z).project(camera); const sx = (V.x * 0.5 + 0.5) * w + n.vx * k, sy = (-V.y * 0.5 + 0.5) * h - (n.txt ? 0 : Math.sin(Math.min(1, k * 3) * Math.PI / 2) * 30);
       const sc = n.crit ? (k < 0.12 ? 1 + (0.12 - k) * 8 : 1) : (k < 0.1 ? 1.4 - k * 4 : 1), a = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
       n.d.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-50%) scale(${sc})`; n.d.style.opacity = a; }
-    // enemy bars
+    // enemy bars + riposte markers
     const seen = new Set();
-    for (const e of G.enemies.list) { if (e.dead || e.boss || e.state === 'spawn' || e.state === 'sleep' && e.hp >= e.maxHp) continue; if (!(e.hp < e.maxHp || e.elite)) continue; seen.add(e);
-      let b = bars.get(e); if (!b) { b = document.createElement('div'); b.className = 'ebar' + (e.elite ? ' elite' : ''); b.innerHTML = '<i></i>'; nums.appendChild(b); bars.set(e, b); }
-      V.set(e.x, e.M.h * e.scale + 0.45, e.z).project(camera); b.style.transform = `translate(${(V.x * 0.5 + 0.5) * w}px,${(-V.y * 0.5 + 0.5) * h}px)`; b.firstChild.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%'; }
+    for (const e of G.enemies.list) { if (e.dead || e.boss || e.state === 'spawn' || e.state === 'sleep' && e.hp >= e.maxHp) continue; const stag = e.state === 'stagger'; if (!(e.hp < e.maxHp || e.elite || stag)) continue; seen.add(e);
+      let b = bars.get(e); if (!b) { b = document.createElement('div'); b.className = 'ebar' + (e.elite ? ' elite' : ''); b.innerHTML = '<i></i><u></u><em>RIPOSTE</em>'; nums.appendChild(b); bars.set(e, b); }
+      V.set(e.x, e.M.h * e.scale + 0.45, e.z).project(camera); b.style.transform = `translate(${(V.x * 0.5 + 0.5) * w}px,${(-V.y * 0.5 + 0.5) * h}px)`; b.firstChild.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
+      b.children[1].style.width = Math.max(0, e.c.poise / e.T.foe.poise * 100) + '%'; b.classList.toggle('stag', stag); }
     for (const [e, b] of bars) if (!seen.has(e)) { b.remove(); bars.delete(e); }
     // boss
     const boss = G.enemies.list.find(e => e.boss && e.intro);
-    if (boss) { bossEl.style.display = 'block'; $('#bossName').textContent = boss.T.name; const k = Math.max(0, boss.hp / boss.maxHp); bossHp.style.transform = `scaleX(${k})`; bossLag.style.transform = `scaleX(${k})`; if (boss.dead && !boss.barGone) { boss.barGone = true; setTimeout(() => (bossEl.style.display = 'none'), 1500); } }
-    // target under the cursor
-    const t = G.hover; if (t && !t.dead && !t.boss) { tgtEl.style.display = 'block'; $('#tgtName').textContent = t.T.name + (t.elite ? ' (Elite)' : ''); $('#tgtHp').style.width = Math.max(0, t.hp / t.maxHp * 100) + '%'; } else tgtEl.style.display = 'none';
+    if (boss) { bossEl.style.display = 'block'; $('#bossName').textContent = boss.T.name; const k = Math.max(0, boss.hp / boss.maxHp); bossHp.style.transform = `scaleX(${k})`; bossLag.style.transform = `scaleX(${k})`; bossPo.style.width = Math.max(0, boss.c.poise / boss.T.foe.poise * 100) + '%'; bossEl.classList.toggle('stag', boss.state === 'stagger');
+      if (boss.dead && !boss.barGone) { boss.barGone = true; setTimeout(() => (bossEl.style.display = 'none'), 1500); } }
+    else bossEl.style.display = 'none';
+    // the target frame: locked foe, else the one under the cursor, else the last one you hit
+    const t = target();
+    if (t && !t.boss) { tgtEl.style.display = 'block'; const c = t.c;
+      if (t !== lastTgt) { lastTgt = t; tName.textContent = t.T.name + (t.elite ? ' · Elite' : ''); wkKey = null; }
+      tgtEl.classList.toggle('locked', t === G.lock);
+      tHp.style.width = Math.max(0, t.hp / t.maxHp * 100) + '%'; tPo.style.width = Math.max(0, c.poise / t.T.foe.poise * 100) + '%';
+      for (const k in tBuild) tBuild[k].style.width = Math.min(100, c.build[k] / BUILD_MAX * 100) + '%';
+      const st = []; if (c.rooted > 0) st.push('<s class="cold">Rooted</s>'); if (c.frostbite > 0) st.push('<s class="cold">Frostbite</s>'); if (c.burning > 0) st.push('<s class="fire">Burning</s>'); if (c.charged > 0) st.push('<s class="light">Charged</s>'); if (t.state === 'stagger') st.push('<s class="stag">Staggered</s>');
+      const sts = st.join(''); if (tSt.innerHTML !== sts) tSt.innerHTML = sts;
+      const key = [...c.known].join(); if (key !== wkKey) { wkKey = key; const F = t.T.foe; tWk.innerHTML = [...c.known].map(el => { const wv = F.weak?.[el], rv = F.resist?.[el]; return wv ? `<s style="color:${EL[el].num}">Weak: ${EL[el].name}</s>` : rv ? `<s style="color:#a89a88">Resists: ${EL[el].name}</s>` : ''; }).join(''); } }
+    else { tgtEl.style.display = 'none'; lastTgt = null; }
   }
   paintSlots();
-  return { update, num, toast, banner, paintSlots, openBook, closeBook, flashSlot: i => { const el = slotEls[i]; if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }, get bookOpen() { return book.classList.contains('open'); } };
+  return { update, num, toast, banner, paintSlots, openBook, closeBook,
+    flashSlot: (i, bad) => { const el = slotEls[i]; if (!el) return; el.classList.remove('flash', 'bad'); void el.offsetWidth; el.classList.add(bad ? 'bad' : 'flash'); },
+    get bookOpen() { return book.classList.contains('open'); } };
 }

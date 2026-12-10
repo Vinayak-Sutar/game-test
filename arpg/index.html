@@ -8,7 +8,7 @@
 <title>Riftwalk — ARPG prototype</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./src/actors/armour.js":"./src/actors/armour.js?v=3a7fcee377","./src/actors/body.js":"./src/actors/body.js?v=0891acb20a","./src/actors/cloth.js":"./src/actors/cloth.js?v=49a47f08e0","./src/actors/fitarmour.js":"./src/actors/fitarmour.js?v=4ccd06bc7e","./src/actors/fitsets.js":"./src/actors/fitsets.js?v=53ce317d99","./src/actors/human.js":"./src/actors/human.js?v=ffa5ff9f12","./src/actors/inertia.js":"./src/actors/inertia.js?v=b40acec2d0","./src/actors/knight.js":"./src/actors/knight.js?v=3620276918","./src/actors/weapons.js":"./src/actors/weapons.js?v=7c26088a26","./src/core/util.js":"./src/core/util.js?v=032e6ebd70","./src/engine/audio.js":"./src/engine/audio.js?v=f6d7c16dbb","./src/engine/input.js":"./src/engine/input.js?v=93c025bc7b","./src/engine/post.js":"./src/engine/post.js?v=a5a878f97a","./src/game/elements.js":"./src/game/elements.js?v=bedf603f59","./src/game/enemies.js":"./src/game/enemies.js?v=419d33142d","./src/game/level.js":"./src/game/level.js?v=e276e31ef3","./src/game/loot.js":"./src/game/loot.js?v=b69781bc9d","./src/game/poses.js":"./src/game/poses.js?v=9a987a2281","./src/game/skills.js":"./src/game/skills.js?v=c8137817d0","./src/logic/gear.js":"./src/logic/gear.js?v=49e234d2a5","./src/main.js":"./src/main.js?v=ae43118afd","./src/render/armourtex.js":"./src/render/armourtex.js?v=63f23fb30f","./src/render/xray.js":"./src/render/xray.js?v=fdb9055b58","./src/stylelab/kit.js":"./src/stylelab/kit.js?v=6c0893e95c","./src/stylelab/styles.js":"./src/stylelab/styles.js?v=d9f716b1fa","./src/ui/hud.js":"./src/ui/hud.js?v=bbca598f1e","./src/ui/roster.js":"./src/ui/roster.js?v=331d4e5308","./src/ui/update.js":"./src/ui/update.js?v=58c0be27f2","./src/version.js":"./src/version.js?v=f6f7b33218","./src/vfx/fx.js":"./src/vfx/fx.js?v=5cd203bf04","./src/vfx/particles.js":"./src/vfx/particles.js?v=35173cedff","./src/vfx/textures.js":"./src/vfx/textures.js?v=0bb14c58ba"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./src/actors/armour.js":"./src/actors/armour.js?v=3a7fcee377","./src/actors/body.js":"./src/actors/body.js?v=0891acb20a","./src/actors/cloth.js":"./src/actors/cloth.js?v=49a47f08e0","./src/actors/fitarmour.js":"./src/actors/fitarmour.js?v=4ccd06bc7e","./src/actors/fitsets.js":"./src/actors/fitsets.js?v=53ce317d99","./src/actors/human.js":"./src/actors/human.js?v=ffa5ff9f12","./src/actors/inertia.js":"./src/actors/inertia.js?v=b40acec2d0","./src/actors/knight.js":"./src/actors/knight.js?v=3620276918","./src/actors/weapons.js":"./src/actors/weapons.js?v=7c26088a26","./src/core/util.js":"./src/core/util.js?v=032e6ebd70","./src/engine/audio.js":"./src/engine/audio.js?v=eee53817ec","./src/engine/input.js":"./src/engine/input.js?v=53b8fea73b","./src/engine/post.js":"./src/engine/post.js?v=a5a878f97a","./src/game/combat.js":"./src/game/combat.js?v=fb0dfb98f7","./src/game/elements.js":"./src/game/elements.js?v=bedf603f59","./src/game/enemies.js":"./src/game/enemies.js?v=e9a7228f4c","./src/game/level.js":"./src/game/level.js?v=e276e31ef3","./src/game/loot.js":"./src/game/loot.js?v=b69781bc9d","./src/game/player.js":"./src/game/player.js?v=a0651ad196","./src/game/poses.js":"./src/game/poses.js?v=2f18b173e0","./src/game/skills.js":"./src/game/skills.js?v=c8137817d0","./src/game/spells.js":"./src/game/spells.js?v=77dabc072e","./src/logic/gear.js":"./src/logic/gear.js?v=49e234d2a5","./src/main.js":"./src/main.js?v=c5ab6c49a7","./src/render/armourtex.js":"./src/render/armourtex.js?v=63f23fb30f","./src/render/xray.js":"./src/render/xray.js?v=fdb9055b58","./src/stylelab/kit.js":"./src/stylelab/kit.js?v=6c0893e95c","./src/stylelab/styles.js":"./src/stylelab/styles.js?v=d9f716b1fa","./src/ui/hud.js":"./src/ui/hud.js?v=e3e911e3a5","./src/ui/roster.js":"./src/ui/roster.js?v=331d4e5308","./src/ui/update.js":"./src/ui/update.js?v=58c0be27f2","./src/version.js":"./src/version.js?v=911c6fae0e","./src/vfx/fx.js":"./src/vfx/fx.js?v=5cd203bf04","./src/vfx/particles.js":"./src/vfx/particles.js?v=35173cedff","./src/vfx/reticle.js":"./src/vfx/reticle.js?v=b445591d6e","./src/vfx/textures.js":"./src/vfx/textures.js?v=0bb14c58ba"}}</script>
 <style>
 :root{color-scheme:dark;--ink:#f1e6d2;--dim:#a99a84;--bronze:#c9a25a;--bronze2:#7a5c2c;--panel:rgba(14,12,16,.88);--edge:rgba(201,162,90,.38);
 --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
@@ -50,11 +50,12 @@ body.touch #cur{display:none}
 .slot .cdt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 16px Inter;text-shadow:0 0 4px #000,0 0 2px #000}
 .slot .key{position:absolute;right:3px;bottom:1px;font:800 10px Inter;color:#f3e3c3;text-shadow:0 0 3px #000,0 0 2px #000}
 .slot.nomana canvas{filter:saturate(.3) brightness(.55) hue-rotate(200deg)}
-.slot.flash{animation:sflash .35s}
+.slot.flash{animation:sflash .35s}.slot.bad{animation:sbad .35s}.slot.aim{outline:2px solid #ffd27a;outline-offset:1px}
+@keyframes sbad{0%,100%{box-shadow:none}40%{box-shadow:0 0 0 30px rgba(60,100,255,.5) inset}}
+.slot.sword{border-color:#7a5c2c}.flask{width:44px;height:44px}.flask .fl{position:absolute;inset:6px;border-radius:50% 50% 45% 45%}.flask .fn{position:absolute;left:4px;top:2px;font:800 12px Inter;text-shadow:0 0 3px #000}.flask.empty .fl{filter:grayscale(1) brightness(.4)}
 .slot.sel{outline:2px solid #ffd27a;outline-offset:2px}
 @keyframes sflash{0%{box-shadow:0 0 0 0 #ffe2a0 inset}40%{box-shadow:0 0 0 30px rgba(255,226,160,.6) inset}100%{box-shadow:0 0 0 0 transparent inset}}
 .sep{width:1px;height:46px;background:var(--edge);margin:0 3px 6px}
-#pot{width:44px;height:44px}
 #xp{position:absolute;left:12px;right:12px;bottom:3px;height:3px;background:#24180e;border-radius:2px;overflow:hidden}
 #xp i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9a25a,#ffe7a8);box-shadow:0 0 6px #ffd27a;transition:width .3s}
 #lvl{position:absolute;left:50%;top:-22px;transform:translateX(-50%);font:700 12px Cinzel;color:#e8d3a8;text-shadow:0 0 6px #000;white-space:nowrap}
@@ -65,19 +66,38 @@ body.touch #cur{display:none}
 #boss .bb{height:14px;border:1px solid #6a4a24;background:#120a0c;border-radius:3px;overflow:hidden;position:relative;box-shadow:0 0 18px rgba(0,0,0,.8)}
 #boss .bb i{position:absolute;inset:0;transform-origin:left;background:linear-gradient(#e0423a,#7a0e10)}
 #boss .bb b{position:absolute;inset:0;transform-origin:left;background:#ffe0b0;opacity:.7;transition:transform .5s .25s}
-#tgt{position:fixed;top:calc(16px + var(--st));left:50%;transform:translateX(-50%);text-align:center;display:none;font:600 13px Inter;text-shadow:0 0 4px #000}
-#tgt .bb{width:240px;height:7px;background:#1a0c0c;border:1px solid #4a2a1a;margin-top:3px}
-#tgt .bb i{display:block;height:100%;background:#c8302a}
+#boss .po{height:4px;margin-top:3px;background:#1a1408;border-radius:2px;overflow:hidden}#boss .po i{display:block;height:100%;background:linear-gradient(90deg,#c9a25a,#ffe08a)}
+#boss.stag .po i{background:#fff0b0;box-shadow:0 0 8px #ffd860}
+/* target frame: health, poise, build-up (fire / frost / storm), statuses, weaknesses found */
+#tgt{position:fixed;top:calc(16px + var(--st));left:50%;transform:translateX(-50%);text-align:center;display:none;font:700 14px Cinzel;letter-spacing:.06em;color:#f0d9b0;text-shadow:0 0 4px #000,0 0 8px #000;width:270px}
+#tgt.locked #tgtName::before{content:"◆ ";color:#ffd27a}
+#tgt .bb{height:8px;background:#1a0c0c;border:1px solid #4a2a1a;margin-top:4px;border-radius:2px;overflow:hidden}
+#tgt .bb i{display:block;height:100%;background:linear-gradient(#e0423a,#8a1410)}
+#tgt .po{height:4px;margin-top:2px;background:#1a1408;border-radius:2px;overflow:hidden}#tgt .po i{display:block;height:100%;background:linear-gradient(90deg,#c9a25a,#ffe08a);transition:width .1s}
+#tgt .bu{display:flex;gap:3px;margin-top:3px}#tgt .bu div{flex:1;height:3px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}#tgt .bu i{display:block;height:100%;width:0}
+#bFire{background:#ff8a3a}#bCold{background:#8fd8ff}#bLight{background:#a8c0ff}
+#tgt .st,#tgt .wk{font:800 10.5px Inter;letter-spacing:.1em;text-transform:uppercase;margin-top:3px;min-height:13px}
+#tgt s{text-decoration:none;margin:0 4px}#tgt s.cold{color:#9fe0ff}#tgt s.fire{color:#ffa45a}#tgt s.light{color:#c8d8ff}#tgt s.stag{color:#ffe08a;animation:blink .5s infinite alternate}
+@keyframes blink{to{opacity:.4}}
+/* stamina */
+#stam{position:absolute;left:14px;right:14px;top:-12px;height:6px;background:rgba(10,12,6,.8);border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.6);overflow:hidden}
+#stam i,#stam b{position:absolute;left:0;top:0;bottom:0;width:100%}#stam b{background:rgba(255,240,180,.35)}#stam i{background:linear-gradient(#c8e86a,#6a9a24)}
+#stam.ex i{background:#8a3a2a;animation:blink .15s infinite alternate}
+#mpOrb.combat{box-shadow:0 0 0 3px #2a2118,0 0 0 5px #3a4a7a,0 0 0 7px #1a140e,0 8px 30px rgba(0,0,0,.7)}
 
 /* floating numbers + bars */
 #nums{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .dn{position:absolute;left:0;top:0;font:900 17px Inter;white-space:nowrap;will-change:transform,opacity;text-shadow:0 2px 0 rgba(0,0,0,.85),0 0 6px rgba(0,0,0,.6);-webkit-text-stroke:.5px rgba(0,0,0,.6)}
 .dn.crit{font-size:26px;letter-spacing:.02em}
 .dn.heal{color:#7dff8a}.dn.txt{font:800 13px Inter;letter-spacing:.1em}
+.dn.combo{font:900 24px Cinzel;letter-spacing:.14em;-webkit-text-stroke:1px rgba(0,0,0,.7);text-shadow:0 0 14px currentColor,0 3px 0 #000}
 .ebar{position:absolute;left:0;top:0;width:54px;height:5px;margin-left:-27px;background:rgba(10,4,6,.85);border:1px solid rgba(0,0,0,.9);border-radius:2px;overflow:hidden}
 .ebar i{display:block;height:100%;background:linear-gradient(#ff5a4a,#a41a14)}
 .ebar.elite{width:80px;margin-left:-40px;height:6px;border-color:#ffd27a}
 .ebar.elite i{background:linear-gradient(#ffb04a,#c04a10)}
+.ebar{overflow:visible}.ebar i{border-radius:2px}.ebar u{position:absolute;left:0;bottom:-4px;height:2px;background:#ffd27a;opacity:.75}
+.ebar em{display:none;position:absolute;left:50%;top:-24px;transform:translateX(-50%);font:900 12px Cinzel;font-style:normal;letter-spacing:.16em;color:#ffe08a;text-shadow:0 0 10px #ffb020,0 2px 0 #000;white-space:nowrap;animation:blink .4s infinite alternate}
+.ebar.stag em{display:block}.ebar.stag{border-color:#ffd27a}
 
 /* toasts / banners */
 #toasts{position:fixed;right:calc(18px + var(--sr));top:calc(70px + var(--st));display:flex;flex-direction:column;gap:6px;align-items:flex-end}
@@ -108,6 +128,8 @@ body.touch #cur{display:none}
 #book .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:9px}
 .sk{display:flex;gap:10px;padding:8px;border:1px solid #3a2c1c;border-radius:9px;background:#120e12;cursor:pointer}
 .sk:hover{border-color:var(--bronze)} .sk.on{border-color:#ffd27a;background:#1e1812}
+.sk.locked{opacity:.42;cursor:default;filter:grayscale(.6)}.sk.locked:hover{border-color:#3a2c1c}
+#book .later{grid-column:1/-1;margin:10px 0 2px;border-top:1px solid var(--edge);padding-top:10px}#book .later b{display:block;font:700 15px Cinzel;color:#c9b08a}#book .later span{font-size:12px;color:var(--dim)}
 .sk canvas{width:52px;height:52px;border-radius:7px;flex:none}
 .sk b{font:700 14px Cinzel;color:#f0d9b0}.sk .t{font-size:10px;color:var(--c);text-transform:uppercase;letter-spacing:.12em;font-weight:800}
 .sk p{margin:2px 0 0;font-size:12px;color:#cbbda6;line-height:1.35}
@@ -159,10 +181,10 @@ body.touch #bar{transform:translateX(-50%) scale(.8);transform-origin:bottom cen
 <div id="hurt"></div>
 <div id="hud">
   <div id="stats"><b class="cine" id="pname">Knight</b> · <span id="plvl">Level 1</span><div id="obj">Clear the path to the ruin.</div></div>
-  <div id="menuBtns"><button class="btn" id="bookBtn">Skills (K)</button><button class="btn" id="muteBtn">Sound</button><button class="btn" id="bForce2" title="Reload the latest build, skipping every cache">Refresh</button></div>
+  <div id="menuBtns"><button class="btn" id="bookBtn">Grimoire (K)</button><button class="btn" id="muteBtn">Sound</button><button class="btn" id="bForce2" title="Reload the latest build, skipping every cache">Refresh</button></div>
   <div id="updBanner" hidden><span></span><button class="btn" id="bUpdNow">Refresh now</button></div>
-  <div id="boss"><div class="nm" id="bossName"></div><div class="bb"><b id="bossLag"></b><i id="bossHp"></i></div></div>
-  <div id="tgt"><span id="tgtName"></span><div class="bb"><i id="tgtHp"></i></div></div>
+  <div id="boss"><div class="nm" id="bossName"></div><div class="bb"><b id="bossLag"></b><i id="bossHp"></i></div><div class="po"><i id="bossPoise"></i></div></div>
+  <div id="tgt"><span id="tgtName"></span><div class="bb"><i id="tgtHp"></i></div><div class="po"><i id="tgtPoise"></i></div><div class="bu"><div><i id="bFire"></i></div><div><i id="bCold"></i></div><div><i id="bLight"></i></div></div><div class="st" id="tgtSt"></div><div class="wk" id="tgtWk"></div></div>
   <div class="orb" id="hpOrb"><div class="fill"></div><div class="gloss"></div><div class="val"></div></div>
   <div class="orb" id="mpOrb"><div class="fill"></div><div class="gloss"></div><div class="val"></div></div>
   <div id="bar"><div id="lvl" class="cine"></div><div id="slots" style="display:flex;gap:7px;align-items:flex-end"></div><div id="xp"><i></i></div></div>
@@ -171,13 +193,15 @@ body.touch #bar{transform:translateX(-50%) scale(.8);transform-origin:bottom cen
   <div id="touch"><div id="stick"><i></i></div><div id="tbtns"></div></div>
 </div>
 <div id="cur"></div>
-<div id="book"><div class="pn"><button class="btn close" id="bookClose">Close</button><h2 class="cine">Skills</h2>
-  <div class="hint">Pick a slot below, then click a skill to put it there. Movement skills fit the Space slot.</div>
+<div id="book"><div class="pn"><button class="btn close" id="bookClose">Close</button><h2 class="cine">Grimoire</h2>
+  <div class="hint">Pick a quick-slot below, then click a spell to put it there. Tap a spell key to cast at your target; hold it to aim.</div>
   <div class="slots" id="bookSlots"></div><div class="grid" id="bookGrid"></div></div></div>
 <div id="death"><h1 class="cine">You Fell</h1><button class="btn" id="respawn" style="font-size:16px;padding:12px 26px">Rise Again</button></div>
-<div id="title"><h1>Riftwalk</h1><div class="sub">an isometric action RPG prototype</div><button id="play" disabled>Loading…</button>
-  <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · mouse aims · <kbd>LMB</kbd> <kbd>RMB</kbd> <kbd>1</kbd>–<kbd>4</kbd> skills · <kbd>Shift</kbd> dash · <kbd>Space</kbd> jump · <kbd>Q</kbd> potion · <kbd>K</kbd> skill book<br>Touch: left stick moves, buttons cast</div>
-  <div class="build"><small id="buildInfo"></small> <button class="link" id="bForce">Force refresh</button> <small id="updMsg"></small> at the nearest foe (drag a button to aim)</div></div>
-<script type="module" src="./src/main.js?v=ae43118afd"></script>
+<div id="title"><h1>Riftwalk</h1><div class="sub">read · bind · burn · break</div><button id="play" disabled>Loading…</button>
+  <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>LMB</kbd> sword (hold: heavy; on a staggered foe: riposte) · <kbd>F</kbd> ward (tap it just as a blow lands)<br>
+  <kbd>RMB</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> spells: tap casts at your target, hold to aim · <kbd>MMB</kbd>/<kbd>E</kbd> lock on · <kbd>Shift</kbd> dash · <kbd>Space</kbd> jump · <kbd>Q</kbd>/<kbd>R</kbd> flasks · <kbd>K</kbd> grimoire<br>
+  <span style="color:#ffbe3a">Gold glow</span>: Spark interrupts it · <span style="color:#ff4a3a">Red flare</span>: can't be warded, dodge · Mana comes back from sword hits, not time<br>Touch: left stick moves; tap a spell to cast, drag it to aim</div>
+  <div class="build"><small id="buildInfo"></small> <button class="link" id="bForce">Force refresh</button> <small id="updMsg"></small></div></div>
+<script type="module" src="./src/main.js?v=c5ab6c49a7"></script>
 </body>
 </html>

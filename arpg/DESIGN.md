@@ -1,0 +1,149 @@
+# Riftwalk: design
+
+A methodical, souls-like spellcasting ARPG in an isometric view. The look and VFX follow Last Epoch; the fights follow
+Elden Ring; spells combine the way they do in Avowed. You win by reading an enemy, setting it up, and cashing in.
+Spamming spells loses.
+
+This is the working design. **Milestone 1 ("The Duel") is built**: the full combat foundation, so the feel of the
+three spells, the combos, poise, the Ward and stamina can be playtested against the reshaped enemies in the current
+valley. Milestones 2 and 3 are below.
+
+### Pillars
+1. **Every action is a commitment.** Spells and sword swings have windups and recovery. Only a dash (stamina) gets you out, so a cast at the wrong moment gets punished.
+2. **Read, then answer.** Enemies telegraph, and each threat has a specific answer in your kit:
+   - **gold glow** = interruptible windup (Spark it);
+   - **red flare** = unblockable (dodge or jump);
+   - **projectile** = Ward or dodge;
+   - **floor ring** = jump or leave it.
+3. **Set up, then cash in.** Raw spell damage is modest; combos do the real damage. The order is **Control → Setup → Payoff**. Example: Bind a foe, then burst it.
+4. **Resources make you weave.** Mana doesn't come back on its own during a fight; sword hits and combos refill it. Stamina gates dodging, swinging and warding. Flasks are few.
+5. **Fewer, smarter enemies.** Hand-placed groups, each with a moveset, poise, weaknesses and a reason to use a particular tool.
+
+### Player kit (keyboard and mouse; touch mirrors it)
+
+| Input | Action |
+|---|---|
+| WASD | move |
+| **LMB** | sword: a 3-hit light combo; **hold for a charged heavy** (big poise damage). Hits refill mana. **Riposte:** LMB on a staggered foe in front of you does a critical strike (×3). |
+| **RMB, 1, 2, 3** | 4 spell quick-slots |
+| **Shift** | dash along WASD: i-frames; costs stamina |
+| **Space** | jump: clears floor shockwaves |
+| **F** | **Ward** (off-hand seal). Tap for a 0.18 s perfect window: projectiles fly back to the shooter and melee attackers take big poise damage. Hold to keep a barrier (blocks 70%, drains stamina; it breaks at 0). |
+| **Middle mouse / E** | hard lock-on (souls-style); press again or kill the target to release |
+| **Q / R** | health flask / mana flask |
+| **Tab** (Milestone 2) | grimoire wheel: every learned spell, with time slowed to 30% (not paused, to keep the tension). Click to cast; press a slot key to equip. |
+
+### Resources
+
+| Resource | Size | How it works |
+|---|---|---|
+| **Health** | 200 | No regeneration; flasks only. Ordinary hits take 8–15% of your health. |
+| **Mana** | 100 | **No regeneration in combat**, slow regeneration after 5 s out of combat. Refilled by sword hits (+6 light, +14 heavy), by combos (+10) and by the mana flask (+60). |
+| **Stamina** | 100 | Recovers 40/s after a 0.5 s pause. Costs: dash 25, light swing 12, heavy 28, spell cast 8, ward 10/s plus 20 per blocked hit. At 0 you're **exhausted** for 1 s: no dash. |
+| **Flasks** | 3 health + 2 mana | Refilled at shrines (Milestone 2, where you choose the split). |
+
+### Casting (Avowed-style: tap is quick, hold is deliberate)
+- **Tap (< 0.18 s), soft lock.** The cast goes to the hard-locked target, or else the enemy nearest the cursor (within 3 m of it), or else the cursor point. Bolts home slightly; ground spells land at the target's feet.
+- **Hold, aim.** The spell's shape shows on the ground: a circle, a line or a cone, clamped to the spell's range. You move at 50% while aiming. Release to cast; dash or LMB cancels for free. Some spells **charge** while held.
+- **Windup, then recovery.** Each spell has a cast time (0.15–0.6 s) shown by a seal glow and pose, then a short recovery. A heavy enemy hit during the windup **interrupts** the cast and refunds half its mana. Melee enemies are drawn to punish anyone casting within 5 m of them.
+
+### Statuses and combos
+**Build-up meters** (Elden Ring-style): each elemental hit fills a meter on the enemy, shown on its target frame. At 100 it triggers:
+
+| Element | Status | Effect |
+|---|---|---|
+| Fire | **Burning** | 6 s of damage over time |
+| Frost | **Frostbite** | 40% slower, takes +20% damage |
+| Storm | **Charged** | 8 s; the next hit from something else discharges it |
+| — | **Rooted** | Applied directly by Frost Bind. The target can't move (it can still swing at anyone in reach) and counts as frost-afflicted. |
+
+**Combos** use up the state that triggered them. Each pops a name over the enemy with its own VFX and sound, and refunds 10 mana:
+
+| Combo | Trigger | Effect |
+|---|---|---|
+| **Thaw** | fire hit on Rooted or Frostbitten | ×2.5 damage burst, 50 poise damage, ends the root |
+| **Flashfire** | storm hit on Burning | 3 m explosion that spreads 60 fire build-up to others |
+| **Discharge** | sword hit on Charged | 0.8 s stun, plus 15 extra mana |
+| **Shatter** | heavy sword hit on Rooted or Frostbitten | instantly breaks poise, so a riposte opens |
+
+### Poise and stagger
+- Enemies have **poise**: Husk 30, Shieldbearer 70, Brute 140, boss 450. It recovers after 2 s without damage.
+- Poise damage per hit:
+
+  | Light | Heavy | Spark | Spark on a gold windup | Charged Ember | Thaw |
+  |---|---|---|---|---|---|
+  | 10 | 35 | 20 | ×3, interrupts at once | 30 | 50 |
+
+- **Poise broken = staggered** for 2.5 s: the enemy kneels and a riposte marker appears. A riposte deals ×3 damage, with a camera punch and hitstop. This is the big reward moment.
+
+### Starting spells (3), one per role
+
+| Spell | Role | Tap | Hold | Numbers |
+|---|---|---|---|---|
+| **Frost Bind** | Control | Ice grips the target's feet: **Rooted** 2.5 s | Place a 2 m circle; after a 0.4 s warning, everyone inside is Rooted | Cost 22, cooldown 7 s, cast 0.35 s, range 10 m, +40 frost build-up |
+| **Ember Bolt** | Payoff | Fast homing bolt, 22 damage | **Charge** up to 1 s, then aim a line: a straight, non-homing bolt with 60 damage, a 2 m burst and 30 poise | Cost 10 (charged 18), cast 0.25 s, +35 fire build-up (charged 70) |
+| **Spark** | Answer | Near-instant zap, range 6 m. On a **gold-glowing windup it interrupts and staggers.** | Tap only, because speed is the point | Cost 8, cast 0.12 s, +45 storm build-up |
+
+**Unlock pool** (Milestone 2: a choice of 2 at shrines, bosses and spell altars):
+- **Stone Ward+:** a reflect upgrade for Ward.
+- **Blink:** short teleport that leaves a decoy.
+- **Gust:** pushes enemies away, or off ledges.
+- **Frost Lance:** pierces in a line.
+- **Ember Trap:** a rune that triggers when an enemy steps on it.
+- **Venom Dart:** poison build-up.
+- **Mend:** heal over 1 s of casting.
+- **Lure:** draws enemies to a spot.
+
+**Late unlocks:** the existing AoE spells (Fireball, Meteor, Glacier, Chain Lightning, Singularity, Smite, Cyclone, Flame Rush, Teleport, Frost Nova, Static Orb). They're rebalanced as expensive finishers with long cooldowns, so they cash in setups rather than replace them. Their code stays in `skills.js`.
+
+### Enemies (souls-like; weaknesses are discovered by hitting)
+The target frame shows an enemy's weakness and resistance icons once you've hit it with that element.
+
+| Enemy | Moveset | What it asks of you | Weak / strong |
+|---|---|---|---|
+| **Husk** | 2-hit string, then a lunge (**gold**) | fundamentals: Spark the lunge, riposte | weak to fire |
+| **Shieldbearer** (new) | Blocks spells and sword hits from the front; shield bash (**gold**); overhead slam (**red**) | Bind it and walk round, use a heavy to break its guard, or Spark the shield (conducts: stagger) | weak to storm, strong vs fire from the front |
+| **Brute** | Big sweep (**gold**), ground slam with a shockwave (jump it), grab (**red**) | Read and answer; Bind holds it only 1.2 s | weak to frost, resists fire |
+| **Hollow Wisp** | Ranged orbs, reflectable with a Ward perfect; flees melee | Close the gap or Ward its orbs back; Bind can't hold it (it floats) | weak to storm |
+| **Skitter pack** | Fast, fragile, comes in groups | Flashfire spreads through the pack | weak to fire |
+| **Ruin Colossus** (Milestone 3 rework) | Poise windows, phases, reads your habits (bossbrain-style) | Everything | varies by phase |
+
+### World loop (Milestone 2)
+- **Shrines** heal you, refill flasks (you set the split), let you level up and swap spells, and **respawn the enemies**.
+- **Death** drops your currency where you fell. Reach the spot to recover it; die again first and it's lost.
+- **Levelling** at shrines, spending currency on:
+
+  | Attribute | Raises |
+  |---|---|
+  | Vigor | health |
+  | Mind | mana |
+  | Endurance | stamina |
+  | Attunement | status build-up and combo power |
+  | Strength | sword damage and poise damage |
+
+- **The valley** becomes hand-placed encounters (no waves). There's a shrine at the camp and one before the arena, plus shortcuts and optional spell altars.
+
+### Milestone 3+
+- Colossus rework with poise windows and habit-reading.
+- Environment combos: oil puddles ignite (Fire), shallow water conducts (Storm) and freezes into a slow patch (Frost), braziers.
+- More enemies; gear.
+
+---
+
+## Milestone 1 ("The Duel"): what's built
+
+- **Rules** (`src/game/combat.js`, pure, unit-tested in `tests/arpg-combat.test.js`): build-up and statuses, the four
+  combos, poise and stagger, riposte, weaknesses and resistances, the Shieldbearer's front guard, Spark interrupts,
+  stamina, the Ward, interrupt refunds.
+- **Player** (`src/game/player.js`): stamina; a 3-hit light combo and a charged heavy; riposte; Ward (perfect window,
+  held barrier, guard break); health and mana flasks; mana only from hits and combos in a fight; the casting pipeline
+  (tap = soft lock, hold = aim and charge, windup, interrupt with half refund, input buffering); dash and jump.
+- **Spells** (`src/game/spells.js`): Frost Bind, Ember Bolt, Spark. Reticles and the lock-on marker in `src/vfx/reticle.js`.
+- **Enemies** (`src/game/enemies.js`): Husk, Skitter, Shieldbearer (new), Brute, Hollow Wisp and the Colossus, each
+  with its moveset, gold / red windups, poise, stagger and weaknesses. Wisp orbs reflect off a perfect Ward.
+- **World**: hand-placed sleeping packs (no waves). Clearing a room sets your rest point and refills the flasks.
+  Dying resets every living enemy.
+- **HUD**: stamina, sword and four spell quick-slots, flasks, the target frame (health, poise, build-up, statuses,
+  weaknesses found), combo pops, RIPOSTE markers, the Grimoire (the old AoE skills are listed as not yet found).
+
+Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wheel, unlocks, the Colossus rework.

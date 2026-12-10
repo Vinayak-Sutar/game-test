@@ -51,6 +51,13 @@ const S = {
   slam: t => { noise(t, 0.5, { f0: 800, f1: 50, vol: 0.8 }); tone(t, 0.45, { type: 'sine', f0: 70, f1: 30, vol: 0.7 }); },
   spit: t => { tone(t, 0.2, { type: 'sine', f0: 300, f1: 900, vol: 0.12 }); noise(t, 0.15, { type: 'bandpass', f0: 1000, f1: 2000, vol: 0.2 }); },
   potion: t => { for (let i = 0; i < 4; i++) tone(t + i * 0.05, 0.12, { type: 'sine', f0: 500 + i * 150, f1: 600 + i * 150, vol: 0.12 }); },
+  // the unblockable red flare: a sharp, bright ping; the interruptible gold windup: a low rising hum
+  redflare: t => { tone(t, 0.35, { type: 'triangle', f0: 2100, f1: 1500, vol: 0.16 }); tone(t + 0.02, 0.3, { type: 'sine', f0: 3150, f1: 2400, vol: 0.08 }); },
+  goldwind: t => { tone(t, 0.45, { type: 'sine', f0: 220, f1: 440, vol: 0.12, a: 0.08 }); tone(t, 0.45, { type: 'triangle', f0: 660, f1: 880, vol: 0.04, a: 0.1 }); },
+  ward: t => { tone(t, 0.2, { type: 'sine', f0: 520, f1: 780, vol: 0.12, a: 0.01 }); },
+  parry: t => { tone(t, 0.5, { type: 'triangle', f0: 1760, f1: 1320, vol: 0.2 }); tone(t, 0.4, { type: 'sine', f0: 880, f1: 660, vol: 0.18 }); noise(t, 0.12, { type: 'highpass', f0: 3000, f1: 6000, vol: 0.3 }); },
+  riposte: t => { noise(t, 0.3, { f0: 5000, f1: 300, vol: 0.7 }); tone(t, 0.5, { type: 'sine', f0: 120, f1: 40, vol: 0.7 }); tone(t + 0.05, 0.6, { type: 'triangle', f0: 990, f1: 700, vol: 0.12 }); },
+  flask: t => { for (let i = 0; i < 3; i++) tone(t + i * 0.07, 0.18, { type: 'sine', f0: 400 + i * 120, f1: 480 + i * 140, vol: 0.1 }); },
   jump: t => { noise(t, 0.18, { type: 'bandpass', f0: 500, f1: 1400, q: 1, vol: 0.25, a: 0.01 }); },
   land: t => { noise(t, 0.16, { f0: 900, f1: 120, vol: 0.35 }); tone(t, 0.12, { type: 'sine', f0: 90, f1: 45, vol: 0.3 }); },
   whirl: t => { noise(t, 0.3, { type: 'bandpass', f0: 500, f1: 1800, q: 1.5, vol: 0.3, a: 0.05 }); },
