@@ -33,7 +33,10 @@ export const LAYOUTS = {
       { id: 'hollow', u: 3, v: 70, name: 'The Hollow' },
       { id: 'court', u: 3, v: 97, name: 'The Last Court' },
     ],
-    gates: [
+    gates: [   // a boss behind each: beat it to pass (you come out on the far side)
+      { id: 'gatekeeper', boss: 'gatekeeper', u: 0, v: 38, along: [-1, 1] },
+      { id: 'witch', boss: 'witch', u: -3, v: 63, along: [3, 5] },
+      { id: 'ravager', boss: 'ravager', u: 2, v: 89, along: [-2, 3] },
       { id: 'colossus', boss: 'colossus', u: 0, v: 112, along: [0, 1] },
     ],
     packs: [
@@ -45,9 +48,9 @@ export const LAYOUTS = {
       ['brute', 6, 76, 'hollow'], ['wisp', 2, 81, 'hollow'], ['skitter', 9, 72, 'hollow'], ['skitter', 10, 73, 'hollow'], ['skitter', 9, 74, 'hollow'], ['skitter', 11, 72, 'hollow'],
       // along the paths
       ['husk', 2, 13, 'p0'], ['husk', 3.4, 13.6, 'p0'],
-      ['skitter', -2, 40, 'p1'], ['skitter', -1, 40.8, 'p1'], ['skitter', -3, 40.6, 'p1'],
-      ['husk', 0, 64, 'p2'], ['wisp', -1, 67, 'p2'],
-      ['shield', 2, 88, 'p3'], ['husk', 3.8, 87, 'p3'],
+      ['skitter', -3, 41, 'p1'], ['skitter', -2.2, 41.8, 'p1'], ['skitter', -4, 41.6, 'p1'],
+      ['husk', 1, 65.5, 'p2'], ['wisp', 0, 67, 'p2'],
+      ['shield', 4.5, 85, 'p3'], ['husk', 3.5, 84, 'p3'],
     ],
     spawn: [0, -2],
     tint: { fog: '#1b1a26', sky: '#15141d' },
@@ -77,6 +80,27 @@ export const LAYOUTS = {
   },
 
   /* ---------------------------------------------------------------- boss arenas: one stone ring each */
+  arena_gatekeeper: {
+    name: 'The Gate Hall', boss: 'gatekeeper', seed: 31,
+    rooms: [{ id: 'arena', u: 0, v: 0, r: 15, floor: 'stone', cols: 8, braz: 4 }],
+    paths: [{ a: 'arena', b: null, pts: [[0, -14], [0, -19]] }],
+    shrines: [], gates: [], packs: [], spawn: [0, -13], bossAt: [0, 4], exit: [0, -17],
+    tint: { fog: '#1e1a1a', sky: '#161214' },
+  },
+  arena_witch: {
+    name: 'The Lantern Garden', boss: 'witch', seed: 47,
+    rooms: [{ id: 'arena', u: 0, v: 0, r: 16, braz: 6 }],
+    paths: [{ a: 'arena', b: null, pts: [[0, -15], [0, -20]] }],
+    shrines: [], gates: [], packs: [], spawn: [0, -14], bossAt: [0, 5], exit: [0, -18],
+    tint: { fog: '#1a1a26', sky: '#12121c' },
+  },
+  arena_ravager: {
+    name: 'The Hollow Den', boss: 'ravager', seed: 59,
+    rooms: [{ id: 'arena', u: 0, v: 0, r: 17, floor: 'dirt', braz: 3 }],
+    paths: [{ a: 'arena', b: null, pts: [[0, -16], [0, -21]] }],
+    shrines: [], gates: [], packs: [], spawn: [0, -15], bossAt: [0, 5], exit: [0, -19],
+    tint: { fog: '#201a18', sky: '#17120f' },
+  },
   arena_colossus: {
     name: 'The Ruin Arena', boss: 'colossus',
     rooms: [{ id: 'arena', u: 0, v: 0, r: 17, floor: 'stone', cols: 10, braz: 4 }],
@@ -88,5 +112,8 @@ export const LAYOUTS = {
 
 // the bosses and the arenas they wait in (Trials lists these)
 export const BOSSES = [
+  { id: 'gatekeeper', name: 'The Gatekeeper', region: 'arena_gatekeeper', gate: 'gatekeeper' },
+  { id: 'witch', name: 'The Lantern Witch', region: 'arena_witch', gate: 'witch' },
+  { id: 'ravager', name: 'The Ravager', region: 'arena_ravager', gate: 'ravager' },
   { id: 'colossus', name: 'The Ruin Colossus', region: 'arena_colossus', gate: 'colossus' },
 ];

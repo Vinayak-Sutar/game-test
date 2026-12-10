@@ -145,6 +145,7 @@ export function createWorld(G) {
   }
   function onBossDown(e) {
     const L = LAYOUTS[st.region]; st.won = true;
+    for (const o of G.enemies.list) if (!o.dead && o !== e) G.enemies.damage(o, 99999, {});   // decoys and summons fall with it
     if (!S.bosses.includes(L.boss)) S.bosses.push(L.boss);
     setTimeout(() => { litArena(L, true); G.hud.toast('A shrine stirs', 'Rest here. The mist behind you is open.', '#ffd27a'); save(); }, 2600);
   }
@@ -170,7 +171,8 @@ export function createWorld(G) {
         G.level.scene.remove(D.m); S.drop = null; st.drop = null; save(); } }
     if (!prompt && G.extraPrompt) prompt = G.extraPrompt();
     G.prompt = prompt;
-    const obj = st.region === 'proving' ? 'Walk the Proving Path.' : st.trial ? 'Trial: defeat the boss.' : LAYOUTS[st.region].boss ? (st.won ? 'Rest at the shrine, or leave through the mist.' : 'Defeat the boss.') : st.gates.length ? 'Reach the mist gate at the valley’s end.' : 'The valley is clear. The rift gate waits beyond the last arena.';
+    const nextGate = st.gates[0];
+    const obj = st.region === 'proving' ? 'Walk the Proving Path.' : st.trial ? 'Trial: defeat the boss.' : LAYOUTS[st.region].boss ? (st.won ? 'Rest at the shrine, or leave through the mist.' : 'Defeat the boss.') : st.gates.length ? 'A mist gate bars the way. Something waits beyond it.' : 'The valley is clear. The rift gate waits beyond the last arena.';
     if (obj !== st.obj) { st.obj = obj; const el = document.getElementById('obj'); if (el) el.textContent = obj; }
     if (prompt && G.input.interact) prompt.act();
   }

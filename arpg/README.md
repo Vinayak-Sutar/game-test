@@ -100,7 +100,6 @@ found. They come back later as expensive finishers.
 | Shieldbearer | blocks everything from the front; gold shield bash; red overhead | Bind it and walk round, break its guard with a heavy, or Spark it (lightning goes through the shield) | weak to storm |
 | Brute | gold sweep, slam with a shockwave (jump it), red grab | read and answer; Bind holds it only half as long | weak to frost, resists fire |
 | Hollow Wisp | three orbs, blinks away from melee | close in, or perfect-Ward the orbs back | weak to storm; can't be Rooted |
-| Ruin Colossus (boss) | slam, gold sweep, stomp, rock rain, red charge; summons Skitters | everything | — |
 
 ## The world
 
@@ -125,7 +124,29 @@ The world is split into regions; only one is loaded at a time.
   The card at the top shows the steps with the keys of whatever you are playing on (keyboard, controller or touch).
   Dying restarts the room.
 
-More bosses, each behind its own gate, are coming next.
+## Bosses
+
+Four bosses, each behind a mist gate on the valley road, and each in Trials. They follow souls-style rules:
+
+- **Delayed strikes**: a weapon held up for a random moment. The blade or lantern brightens while it waits.
+- **Variable strings**: the same opener can end after one hit or after five.
+- **Uneven rhythms** that catch a panic roll.
+- **Tracking, then a late lock**: the boss turns with you until about 0.25 s before the hit. Dash sideways late, not
+  early.
+- **Punish windows that match the commitment**: a big whiff leaves a long opening; a poke leaves almost none.
+- **Reads**: drink a flask within reach of the Gatekeeper and he lunges. Bosses punish hugging and standing behind
+  them.
+- **Phase 2 at 55%** (the tick on the boss bar): a roar, a push-back wave, then new moves, faster.
+- **Poise**: break it to stagger the boss, then riposte for triple damage.
+
+| Boss | Teaches | Phase 2 | Weak / resists |
+|---|---|---|---|
+| **The Gatekeeper** (greatblade duelist) | delayed overheads, 1–4 cut strings, a gold thrust (Spark it), a shoulder check if you hug him, a turning cut if you sit behind him | the blade ignites: cuts leave burning ground; a red leaping slam with a shockwave to jump | weak to storm; resists fire in phase 2 |
+| **The Lantern Witch** (floating caster) | seeker orbs (perfect-Ward them back), a glyph field (walk the gaps), blinks when you close in (Frost Bind stops them), a gold Grand Rite (Spark it or jump the wave) | two decoys that look like her (one hit breaks one), spiral orbs, a faster glyph field | weak to fire |
+| **The Ravager** (four-legged beast) | a gold pounce (Spark it; Bind stops the leap), claw flurries of 2–5 on an uneven rhythm ending in a delayed swipe, a tail whip if you stay behind, a red maul | a howl, longer flurries, pounces chain into flurries | weak to frost; resists storm |
+| **The Ruin Colossus** (giant) | each leg has its own poise: hit one side until it breaks and the Colossus kneels for a core strike; stomp waves, a delayed hammer fist with aftershocks, a gold sweep, rock rain, a red charge | the core opens (more damage taken): a core beam sweeps the arena at waist height (jump or dash through), the floor breaks in a pattern with safe tiles | — |
+
+Beating a boss lights a shrine in its arena and opens the mist behind you.
 
 ## Code map
 
@@ -133,6 +154,7 @@ More bosses, each behind its own gate, are coming next.
 |---|---|
 | `src/main.js` | boot, title, lock-on, camera, loop |
 | `src/game/tutorial.js` | the Proving Path: rooms, lessons, barriers, spell tomes, the instruction card |
+| `src/game/bosses/` | `engine.js` (pure move timelines, selection, reads, strings, phases; tested in `tests/arpg-bosses.test.js`) · `runtime.js` (telegraphs, hits, waves, fire) · one file per boss: moves and model |
 | `src/game/world.js` | regions, shrines, mist gates, Shards and the death drop, the save |
 | `src/game/layouts.js` | region layouts (rooms, paths, shrines, gates, packs) and the boss list |
 | `src/game/stats.js` | attributes, levels, mana and flask numbers (pure; tested in `tests/arpg-stats.test.js`) |

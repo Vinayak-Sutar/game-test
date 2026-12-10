@@ -160,7 +160,7 @@ export function createHUD(G) {
     for (const [e, b] of bars) if (!seen.has(e)) { b.remove(); bars.delete(e); }
     // boss
     const boss = G.enemies.list.find(e => e.boss && e.intro);
-    if (boss) { bossEl.style.display = 'block'; $('#bossName').textContent = boss.T.name; const k = Math.max(0, boss.hp / boss.maxHp); bossHp.style.transform = `scaleX(${k})`; bossLag.style.transform = `scaleX(${k})`; bossPo.style.width = Math.max(0, boss.c.poise / boss.T.foe.poise * 100) + '%'; bossEl.classList.toggle('stag', boss.state === 'stagger');
+    if (boss) { bossEl.style.display = 'block'; $('#bossName').textContent = boss.T.name; const k = Math.max(0, boss.hp / boss.maxHp); bossHp.style.transform = `scaleX(${k})`; bossLag.style.transform = `scaleX(${k})`; bossPo.style.width = Math.max(0, (boss.T.def && boss.T.def.legsK ? boss.T.def.legsK(boss) : boss.c.poise / boss.T.foe.poise) * 100) + '%'; bossEl.classList.toggle('stag', boss.state === 'stagger'); bossEl.classList.toggle('p2', !!(boss.B && boss.B.phase === 2));
       if (boss.dead && !boss.barGone) { boss.barGone = true; setTimeout(() => (bossEl.style.display = 'none'), 1500); } }
     else bossEl.style.display = 'none';
     // the target frame: locked foe, else the one under the cursor, else the last one you hit

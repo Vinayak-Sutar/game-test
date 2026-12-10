@@ -11,6 +11,11 @@ import * as THREE from 'three';
 import { EL } from './elements.js';
 import { DECALS } from '../vfx/textures.js';
 import { sfx } from '../engine/audio.js';
+import { createBossRuntime } from './bosses/runtime.js';
+import { gatekeeper } from './bosses/gatekeeper.js';
+import { witch } from './bosses/witch.js';
+import { ravager } from './bosses/ravager.js';
+import { colossus } from './bosses/colossus.js';
 import { createFoe, resolveHit, root as rootFoe, tickFoe, canAct, canMove, speedK, inFront, COMBO, STATUS_NAME } from './combat.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -129,7 +134,7 @@ export const TYPES = {
   dummy: { name: 'Training Dummy', model: dummyModel, accent: '#ffd27a', hp: 160, speed: 0, r: 0.45, xp: 0, mass: 60, keep: 0, still: true, immortal: true, foe: { poise: 45 }, moves: [] },
   sentinel: { name: 'Sentinel', model: sentinelModel, accent: '#9ad8ff', hp: 999, speed: 0, r: 0.6, xp: 0, mass: 60, ranged: true, keep: 30, immortal: true, foe: { poise: 999, noRoot: true }, moves: ['orbSlow'] },
   trainee: { name: 'Trainee', model: huskModel, accent: '#9ad07a', hp: 110, speed: 2.4, r: 0.5, xp: 0, mass: 1, keep: 1.7, foe: { poise: 35 }, moves: ['tClaw', 'tLunge', 'tOver'] },
-  colossus: { name: 'The Ruin Colossus', model: colossusModel, accent: '#ff7a2a', hp: 2400, speed: 2.0, r: 2.0, dmg: 40, reach: 5, wind: 1.1, xp: 400, mass: 50, boss: true, keep: 4, foe: { poise: 450, rootK: 0.3, burnDps: 20 } },
+  _colossusOld: { name: 'The Ruin Colossus', model: colossusModel, accent: '#ff7a2a', hp: 2400, speed: 2.0, r: 2.0, dmg: 40, reach: 5, wind: 1.1, xp: 400, mass: 50, boss: true, keep: 4, foe: { poise: 450, rootK: 0.3, burnDps: 20 } },
 };
 // kind: n (normal) · gold (interruptible) · red (unblockable). rec = recovery after the hit (the punish window)
 export const MOVES = {
@@ -151,6 +156,15 @@ export const MOVES = {
   orbRed: { id: 'orbRed', kind: 'red', wind: 1.1, range: 30, dmg: 10, rec: 0.8, shots: 1, speed: 6, life: 4 },
   blink: { id: 'blink', kind: 'n', wind: 0.25, range: 3.4, rec: 0.3, blink: true, w: 6 },
 };
+
+// bosses: data + models in ./bosses/ (run by the boss runtime)
+const H = { THREE, enemyMat, glowMat, kit, ico, cyl };
+for (const D of [gatekeeper, witch, ravager, colossus]) {
+  TYPES[D.id] = { name: D.name, accent: D.accent, hp: D.hp, speed: D.speed, r: D.r, xp: D.xp, mass: D.mass, keep: D.keep, boss: true, foe: D.foe, def: D,
+    model: D.model ? a => D.model(a, H) : colossusModel };
+}
+TYPES.witchDecoy = { name: 'The Lantern Witch', accent: '#ffd27a', hp: 1, speed: 2.6, r: 0.6, xp: 0, mass: 1, ranged: true, keep: 8, foe: { poise: 1, noRoot: true }, moves: ['orbs', 'blink'],
+  model: a => witch.model(a, H) };
 const KIND_COL = { n: '#ff5a2a', gold: '#ffbe3a', red: '#ff1020' };
 
 export function createEnemies(G) {
@@ -220,6 +234,7 @@ export function createEnemies(G) {
     const crit = !h.riposte && (h.crit ?? Math.random() < 0.05);
     const wasStaggered = c.stagger > 0;
     const r = resolveHit(c, { ...h, el, front, windGold, amt: (h.amt || 0) * (crit ? 1.5 : 1) });
+    if (e.T.def && e.T.def.onHit && e.T.def.onHit(e, { ...h, fromX, fromZ }, r) === 'kneel' && !(c.stagger > 0)) { c.stagger = 4; r.staggered = true; G.num(e.x, head(e) * 0.4, e.z, 'LEG BROKEN', { txt: true, col: '#ffd860' }); }
     e.hp -= r.dmg; e.flash = r.blocked ? 0.5 : 1; e.hitEl = el; e.hurtT = r.blocked ? 0.05 : 0.18; e.lastHit = G.time; G.lastTarget = e; G.lastTargetT = G.time;
     for (const m of e.M.mats) m.userData.u.uFlashCol.value.set(r.blocked ? '#ffd8a0' : el === 'phys' ? '#ffffff' : EL[el].col).multiplyScalar(el === 'phys' || r.blocked ? 1.2 : 2.2);
     if (e.state === 'sleep') wake(e);
@@ -240,6 +255,7 @@ export function createEnemies(G) {
     if (r.staggered && !wasStaggered) { G.ev && G.ev('stagger', { e }); cancelWind(e); e.state = 'stagger'; e.t = 0; G.num(e.x, H + 1.0, e.z, 'STAGGERED', { txt: true, combo: true, col: '#ffd860' });
       fx.ring(e.x, e.z, { r: 2.6 * e.scale, col: '#ffd27a', k: 2.5, dur: 0.45 }); fx.hitstop(0.08); fx.shake(0.2); sfx('slam', 80); }
     if (r.stun && e.state === 'wind') cancelWind(e);
+    if (e.B && e.B.tl && (c.stun > 0 || c.stagger > 0 || e.state !== 'wind' && e.state !== 'act')) BR.abort(e);   // a boss drops its move at once
     if (e.hp <= 0) kill(e);
     return r;
   }
@@ -288,13 +304,17 @@ export function createEnemies(G) {
 
   /* ---------------- enemy projectiles (wisp orbs: a perfect Ward sends them back) */
   function shoot(x, y, z, dx, dz, o) {
-    const s = { x, y, z, vx: dx * o.speed, vz: dz * o.speed, t: 0, life: o.life ?? 2.2, dmg: o.dmg, col: o.col, done: false, r: o.r ?? 0.45, src: o.src, friendly: false, red: !!o.red, near: 99 };
+    const s = { x, y, z, vx: dx * o.speed, vz: dz * o.speed, t: 0, life: o.life ?? 2.2, dmg: o.dmg, col: o.col, done: false, r: o.r ?? 0.45, src: o.src, friendly: false, red: !!o.red, near: 99,
+      delay: o.delay || 0, speed: o.speed, aimed: o.aimed ?? (dx === 0 && dz === 0) };
     s.core = fx.core(s, { col: o.col, r: 0.28, hot: '#ffffff' }); s.trail = fx.trail(s, { col: o.col, w: 0.35, life: 0.18, k: 2 }); s.light = fx.heldLight(o.col, 6, 6);
     shots.push(s); sfx('spit');
   }
   function updShots(dt) {
     const P = G.P;
-    for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.light.set(s.x, s.y, s.z);
+    for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i];
+      if (s.delay > 0) { s.delay -= dt; s.light.set(s.x, s.y + Math.sin(G.time * 8 + i) * 0.08, s.z); if (Math.random() < 0.4) fx.P.add({ x: s.x, y: s.y, z: s.z, life: 0.3, size: 0.25, size1: 0.02, tile: 0, col: s.col, k: 2.5 });
+        if (s.delay <= 0 && s.aimed) { const a = Math.atan2(P.x - s.x, P.z - s.z); s.vx = Math.sin(a) * s.speed; s.vz = Math.cos(a) * s.speed; sfx('spit', 40); } continue; }
+      s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.light.set(s.x, s.y, s.z);
       if (Math.random() < 0.6) fx.P.add({ x: s.x, y: s.y, z: s.z, vx: rnd(-0.5, 0.5), vy: rnd(-0.5, 0.5), vz: rnd(-0.5, 0.5), life: 0.35, size: 0.22, size1: 0.02, tile: 0, col: s.friendly ? '#ffe8b0' : s.col, k: 2.5 });
       const wall = G.level.sdf(s.x, s.z) > 0.5; let end = wall || s.t > s.life;
       if (s.friendly) { const e = nearest(s.x, s.z, 0.5); if (e) { hit(e, { amt: s.dmg * 2.5, el: 'phys', poise: 30, kb: 4, fromX: s.x - s.vx * 0.05, fromZ: s.z - s.vz * 0.05 }); end = true; } }
@@ -333,7 +353,7 @@ export function createEnemies(G) {
     if (e.state === 'stagger' || e.state === 'stun') { e.state = 'chase'; e.cd = 0.6; }
     // casting close to a melee foe invites a punish
     e.cd -= dt * (p.casting && d < 5 && !T.ranged ? 2.5 : 1);
-    if (e.boss) return bossStep(e, dt, d, toP);
+    if (e.boss) return e.T.def ? BR.step(e, dt, d, toP) : bossStep(e, dt, d, toP);
     const turn = canMove(c) ? 1 : 0;
     let mv = 0, strafe = 0;
     if (e.state === 'chase') {
@@ -482,11 +502,14 @@ export function createEnemies(G) {
       const sq = 1 + e.flash * 0.08; M.body.scale.set(sq, 2 - sq, sq);
       if (M.core) { const k = 0.7 + Math.sin(G.time * 4) * 0.3; M.core.scale.setScalar(k); }
       if (M.orb && e.state === 'wind') M.orb.scale.setScalar(1 + wk * 0.8);
+      if (M.anim) M.anim(e, dt);
     }
   }
   const alive = () => list.filter(e => !e.dead);
   function nearest(x, z, maxD = 1e9, skip) { let best = null, bd = maxD; for (const e of list) { if (e.dead || e.state === 'spawn' || skip && skip.has(e)) continue; const d = Math.hypot(e.x - x, e.z - z) - e.T.r * e.scale; if (d < bd) { bd = d; best = e; } } return best; }
   function inRadius(x, z, r) { return list.filter(e => !e.dead && e.state !== 'spawn' && Math.hypot(e.x - x, e.z - z) < r + e.T.r * e.scale); }
   function clear() { for (const e of list) scene.remove(e.M.g); list.length = 0; for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0; }
-  return { list, spawn, hit, damage, root, update, alive, nearest, inRadius, wake, clear, tele, resetAll, head };
+  const BX = { G, fx, tele, shoot, spawn, slamFx, face, KIND_COL, sfx, canMove, speedK, head, inShape, meteorRock, list };
+  const BR = createBossRuntime(BX); BX.rt = BR; H.fx = fx; H.G = G;
+  return { list, spawn, hit, damage, root, update, alive, nearest, inRadius, wake, clear, tele, resetAll, head, shoot, BR };
 }

@@ -189,5 +189,22 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
   - the player: `sword`, `riposte`, `perfectWard`, `cast`, `flask`;
   - enemies: `stagger`, `interrupt`, `foeMove`, `redDodged`;
   - text pops: `text`.
-- **Next**: part C (four bosses on a timeline engine).
+
+## Milestone 2, part C: the bosses
+
+- **Engine** (`bosses/engine.js`, pure): a move is data, as described at the top of the file. The engine provides:
+  - `timeline()`: hit times, with a random hold for delayed strikes;
+  - `tracking()`: the boss stops turning `lockAt` seconds before each hit;
+  - `select()`: picks by range, phase and cooldown; reads win when their condition holds, and the flask / cast reads
+    share a 7 s cooldown;
+  - `follow()`: strings branch on distance, phase and chance;
+  - `phaseOf()`: phase 2 at 55%.
+- **Runtime** (`bosses/runtime.js`):
+  - runs the timelines and draws a telegraph for each hit;
+  - handles lunges and leaps, ground waves (jump them) and burning ground;
+  - plays the phase-2 transition;
+  - drops the current move at once when the boss is interrupted, stunned or staggered.
+- **Bosses**: Gatekeeper, Lantern Witch, Ravager and Ruin Colossus. The moves and teaching goals are in the README.
+  Each has its own arena (`arena_*` layouts) behind a valley gate.
+- **Boss bar**: a tick at 55% and "II" in phase 2. The Colossus's poise bar shows its weaker leg.
 
