@@ -33,7 +33,7 @@ export function createTutorial(G) {
 
   /* ---------------- the rooms */
   const ROOMS = [
-    { title: 'Footing', hint: () => `Move with ${k('move')}. Dashes and jumps cost stamina (the green bar at the top left): empty it and you must wait.`,
+    { title: 'Footing', hint: () => `Move with ${k('move')}. Dashes and jumps cost stamina (the green arc beside you, and the thin bar under your health): empty it and you must wait.`,
       steps: [
         { id: 'dash', need: 2, text: () => `A flame bar sweeps the room. Dash ${k('dash')} through it: while dashing you can't be hurt.` },
         { id: 'jump', need: 2, text: () => `The totem sends a shockwave along the ground. Jump ${k('jump')} over it.` },

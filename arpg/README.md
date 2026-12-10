@@ -183,7 +183,7 @@ shows under the boss bar. One swing hits a boss once, however many parts it touc
 | `src/vfx/` | `particles.js` (instanced, velocity-stretched sprites) · `textures.js` (procedural sprite atlas and ground decals) · `fx.js` (shockwaves, slashes, lightning beams, trails, pillars, vortex, ice spikes, magic circles, decals, a light pool, screen shake, ripples, hitstop) · `reticle.js` (aim shapes, lock-on marker) |
 | `src/engine/` | `post.js` (HDR bloom, screen ripples, chromatic pulse, grade) · `input.js` (remappable keys, 12 quick-slots, gamepad with spell groups) · `audio.js` (synthesised sounds) |
 | `src/game/` | `enemies.js` (models, movesets, AI, telegraphs, boss) · `level.js` · `poses.js` (Knight poses) · `skills.js` (the old AoE skills, kept for later) · `loot.js` (not used for now) |
-| `src/ui/hud.js` | health / mana / stamina bars, quick-slots, painted icons, target frame, damage numbers and combo pops, bars, the Grimoire |
+| `src/ui/hud.js` | health / mana / stamina bars on the skill bar, the stamina arc, quick-slots, painted icons, target frame, damage numbers and combo pops, bars, the Grimoire |
 | `src/actors/`, `src/stylelab/`, `src/render/`, `src/core/`, `src/logic/gear.js`, `src/ui/roster.js` | copied from The Game: the Knight, its armour and body, and the art kit |
 
 The copied files are kept unchanged, so improvements can be copied across between the two games.

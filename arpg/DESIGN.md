@@ -181,10 +181,14 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 
 ## Milestone 3, push E: three warriors, souls-style bars
 
-- **Bars**: health, mana and stamina are horizontal bars at the top left (`#pbars`), replacing the orbs.
-  - Each bar's length grows with its maximum.
-  - A pale chunk shows what you just lost; it holds for about 0.5 s, then drains.
-  - Health glows red below 30%; stamina flashes when you are exhausted.
+- **Vitals** (reworked for a top-down view; first tried as Elden Ring-style bars at the top left):
+  - Health (left) and mana (right, mirrored) sit on the skill bar, either side of the level, with a thin stamina bar
+    under health. The eyes are already at the skill bar for cooldowns, and it is the convention of isometric ARPGs.
+  - Stamina is also an arc beside the knight while it is being spent, since it is the gauge you check every second
+    of a fight. It fades a moment after it refills, and flashes red when you are exhausted.
+  - The arc has a thick dark backing and bright green, because players of an isometric souls-like (No Rest for the
+    Wicked) found its small near-character ring got lost in fog and busy ground.
+  - A pale chunk shows what you just lost, holds for about 0.5 s, then drains. Health glows red below 30%.
 - **Shared boss kit** (`bosses/kit.js`):
   - `posed()` animates joints between windup and strike poses;
   - `echo()` is an afterimage: a red ghost that replays a cut 0.4 s later, telegraphed;

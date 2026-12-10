@@ -1,4 +1,4 @@
-// HUD: health / mana / stamina bars (top left), the sword + four spell quick-slots (painted icons, cooldown sweeps), flasks,
+// HUD: health / mana / stamina bars (on the skill bar) and a stamina arc beside the knight, the sword + four spell quick-slots (painted icons, cooldown sweeps), flasks,
 // the target frame (health, poise, build-up meters, statuses, discovered weaknesses), floating numbers and combo pops,
 // enemy health bars with the RIPOSTE marker, toasts, banners, the Grimoire and the touch buttons.
 import * as THREE from 'three';
@@ -69,18 +69,32 @@ export function createHUD(G) {
   const promptEl = document.createElement('div'); promptEl.id = 'prompt'; $('#hud').appendChild(promptEl); let promptTxt = '';
   const shardsEl = document.createElement('div'); shardsEl.id = 'shards'; $('#hud').appendChild(shardsEl); let shownShards = -1;
 
-  /* ---------------- health, mana, stamina: souls-style bars at the top left */
-  // a bar's length grows with its maximum; the pale chunk behind it holds what you just lost, then drains
+  /* ---------------- health, mana, stamina: bars on the skill bar, and a stamina arc beside the knight */
+  // the pale chunk behind a bar holds what you just lost, then drains
   const pbar = id => { const el = $(id); return { el, i: el.querySelector('i'), b: el.querySelector('b'), t: el.querySelector('span'), k: -1, lag: 1, hold: 0, w: 0, txt: '' }; };
   const hpB = pbar('#pbHp'), mpB = pbar('#pbMp'), stB = pbar('#pbSt');
-  function setBar(B, v, max, dt, px, txt) {
+  function setBar(B, v, max, dt, txt) {
     const k = Math.max(0, Math.min(1, v / max));
     if (k < B.k - 0.002) B.hold = 0.55; B.hold -= dt;
     B.lag = k >= B.lag ? k : B.hold > 0 ? B.lag : Math.max(k, B.lag - dt * 0.7);
     if (Math.abs(k - B.k) > 0.0005) { B.k = k; B.i.style.width = k * 100 + '%'; }
     B.b.style.width = B.lag * 100 + '%';
-    const w = Math.round(Math.min(window.innerWidth * 0.42, px)); if (w !== B.w) { B.w = w; B.el.style.width = w + 'px'; }
     if (B.t && txt !== B.txt) { B.txt = txt; B.t.textContent = txt; }
+  }
+  // the arc: shown while stamina is spent (fades a moment after it refills); red when you run dry
+  const arc = $('#stamArc'), arcFg = arc.querySelector('.fg'), arcLag = arc.querySelector('.lag'), ARC_L = Math.PI * 22;   // half the ring
+  arc.querySelector('.bg').style.strokeDasharray = ARC_L + 2 + ' 999';
+  let arcK = 1, arcLagK = 1, arcHold = 0, arcShow = 0;
+  function updArc(dt, camera) {
+    const P = G.P, k = Math.max(0, Math.min(1, P.st.v / P.st.max)), ex = P.st.ex > 0;
+    if (k < arcK - 0.002) arcHold = 0.5; arcHold -= dt; arcK = k;
+    arcLagK = k >= arcLagK ? k : arcHold > 0 ? arcLagK : Math.max(k, arcLagK - dt * 0.8);
+    arcShow = k < 0.999 || ex ? 1 : Math.max(0, arcShow - dt * 1.2);
+    const on = arcShow > 0 && !P.dead && !G.paused; arc.classList.toggle('on', on); arc.classList.toggle('ex', ex);
+    if (!on) return;
+    arcFg.style.strokeDasharray = ARC_L * k + ' 999'; arcLag.style.strokeDasharray = ARC_L * arcLagK + ' 999';
+    V.set(P.x, 1.0 + (P.y || 0), P.z).project(camera);
+    arc.style.transform = `translate(${(V.x * 0.5 + 0.5) * innerWidth + 8}px,${(-V.y * 0.5 + 0.5) * innerHeight}px)`;
   }
 
   /* ---------------- touch buttons (arc around the right thumb) */
@@ -136,9 +150,9 @@ export function createHUD(G) {
   function update(dt, camera) {
     const P = G.P;
     const hk = Math.max(0, P.hp / P.maxHp), mk = Math.max(0, P.mana / P.maxMana);
-    setBar(hpB, P.hp, P.maxHp, dt, 110 + P.maxHp * 0.75, Math.ceil(Math.max(0, P.hp)) + ' / ' + P.maxHp);
-    setBar(mpB, P.mana, P.maxMana, dt, 80 + P.maxMana * 0.9, Math.floor(P.mana) + ' / ' + P.maxMana);
-    setBar(stB, P.st.v, P.st.max, dt, 80 + P.st.max * 0.9);
+    setBar(hpB, P.hp, P.maxHp, dt, Math.ceil(Math.max(0, P.hp)) + ' / ' + P.maxHp);
+    setBar(mpB, P.mana, P.maxMana, dt, Math.floor(P.mana) + ' / ' + P.maxMana);
+    setBar(stB, P.st.v, P.st.max, dt); updArc(dt, camera);
     if ((hk < 0.3) !== shownHp) { shownHp = hk < 0.3; hpB.el.classList.toggle('low', shownHp); }
     if (G.save) { const L = levelOf(G.save.attrs); xpI.style.width = Math.min(100, G.save.shards / levelCost(L) * 100) + '%'; lvl.textContent = 'Level ' + L; plvl.textContent = 'Level ' + L; }
     fHp.querySelector('.fn').textContent = P.flask.hp; fMp.querySelector('.fn').textContent = P.flask.mp; fHp.classList.toggle('empty', P.flask.hp <= 0); fMp.classList.toggle('empty', P.flask.mp <= 0);
