@@ -285,7 +285,7 @@ export function createEnemies(G) {
     const p = P(), T = e.T;
     if (e.move === 'slam') { const T2 = e.teles[0], x = T2.g.position.x, z = T2.g.position.z; slamFx(x, z, 4.2, T.accent); fx.ring(x, z, { r: 9, col: '#ff7a2a', k: 3, dur: 0.7 }); fx.light(x, 2, z, '#ff7a2a', 40, 14, 0.4); fx.shake(0.6); fx.ripple(x, 0, z, 0.05, 0.6, 0.3); if (inShape(T2, p.x, p.z, 0.2)) G.hurtPlayer(T.dmg, { x, z, kb: 8 }); }
     if (e.move === 'sweep') { const T2 = e.teles[0]; fx.slash(e.x, 1.4, e.z, { yaw: T2.o.yaw, r: 8, arc: 2.4, col: '#ffb070', k: 2.2, dur: 0.35, inner: 0.25 }); fx.P.debris(e.x + Math.sin(T2.o.yaw) * 4, 0.3, e.z + Math.cos(T2.o.yaw) * 4, '#5a5046', 16, 6); sfx('swing'); fx.shake(0.35); if (inShape(T2, p.x, p.z, 0.2)) G.hurtPlayer(T.dmg * 0.8, { x: e.x, z: e.z, kb: 9 }); }
-    if (e.move === 'stomp') { slamFx(e.x, e.z, 7, T.accent); fx.ring(e.x, e.z, { r: 11, col: '#ffb070', k: 3, dur: 0.6 }); fx.shake(0.7); fx.ripple(e.x, 0, e.z, 0.06, 0.7, 0.4); if (Math.hypot(p.x - e.x, p.z - e.z) < 7.9) G.hurtPlayer(T.dmg * 0.9, { x: e.x, z: e.z, kb: 12 }); }
+    if (e.move === 'stomp') { slamFx(e.x, e.z, 7, T.accent); fx.ring(e.x, e.z, { r: 11, col: '#ffb070', k: 3, dur: 0.6 }); fx.shake(0.7); fx.ripple(e.x, 0, e.z, 0.06, 0.7, 0.4); if (Math.hypot(p.x - e.x, p.z - e.z) < 7.9) G.hurtPlayer(T.dmg * 0.9, { x: e.x, z: e.z, kb: 12, ground: true }); }
     e.teles = [];
   }
 

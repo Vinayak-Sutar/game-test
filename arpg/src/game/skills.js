@@ -26,7 +26,7 @@ export const SKILLS = {
   smite: { name: 'Smite', el: 'holy', tag: 'Holy · Area', cost: 18, cd: 0.4, desc: 'A pillar of light strikes the target. Heals you a little for each foe it hits.', icon: ['#fff0b0', '#8a6a1a', 'pillar'] },
 };
 export const SKILL_ORDER = ['rive', 'cyclone', 'fireball', 'meteor', 'flamerush', 'glacier', 'frostnova', 'chain', 'staticorb', 'teleport', 'singularity', 'smite'];
-export const DEFAULT_SLOTS = ['rive', 'fireball', 'glacier', 'chain', 'meteor', 'singularity', 'flamerush'];
+export const DEFAULT_SLOTS = ['rive', 'fireball', 'glacier', 'chain', 'meteor', 'singularity'];
 
 export function createSkills(G) {
   const { fx, enemies, level } = G, projs = [];

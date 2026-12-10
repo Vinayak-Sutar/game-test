@@ -26,14 +26,15 @@ It reads the same saved roster. It always gives the Knight a sword in the right 
 |---|---|---|
 | Move | W A S D | left stick |
 | Skills | LMB, RMB, 1, 2, 3, 4 (hold to repeat) | right buttons: tap casts at the nearest foe, drag to aim, hold to repeat |
-| Movement skill | Space | small top button |
+| Dash | Shift: goes the way you're moving (WASD), not toward the mouse; your facing if standing still. 2 charges (pips above the bar), brief invulnerability, cancels a cast | » button |
+| Jump | Space: clears ground shockwaves such as the Colossus stomp | ⤒ button |
 | Potion | Q | red button |
 | Skill book | K, or click a slot | Skills button |
 | Zoom | mouse wheel | — |
 
 ## Skills (12)
 
-Any skill fits any slot (the skill book saves your bar).
+Any skill fits any of the six slots (the skill book saves your bar). This set is a first pass: the spells will be redesigned around smaller, more deliberate casts.
 
 | Skill | Element | What it does |
 |---|---|---|

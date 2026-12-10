@@ -51,6 +51,8 @@ const S = {
   slam: t => { noise(t, 0.5, { f0: 800, f1: 50, vol: 0.8 }); tone(t, 0.45, { type: 'sine', f0: 70, f1: 30, vol: 0.7 }); },
   spit: t => { tone(t, 0.2, { type: 'sine', f0: 300, f1: 900, vol: 0.12 }); noise(t, 0.15, { type: 'bandpass', f0: 1000, f1: 2000, vol: 0.2 }); },
   potion: t => { for (let i = 0; i < 4; i++) tone(t + i * 0.05, 0.12, { type: 'sine', f0: 500 + i * 150, f1: 600 + i * 150, vol: 0.12 }); },
+  jump: t => { noise(t, 0.18, { type: 'bandpass', f0: 500, f1: 1400, q: 1, vol: 0.25, a: 0.01 }); },
+  land: t => { noise(t, 0.16, { f0: 900, f1: 120, vol: 0.35 }); tone(t, 0.12, { type: 'sine', f0: 90, f1: 45, vol: 0.3 }); },
   whirl: t => { noise(t, 0.3, { type: 'bandpass', f0: 500, f1: 1800, q: 1.5, vol: 0.3, a: 0.05 }); },
   nomana: t => { tone(t, 0.12, { type: 'square', f0: 220, f1: 180, vol: 0.06 }); },
   roar: t => { tone(t, 1.2, { type: 'sawtooth', f0: 90, f1: 55, vol: 0.25, a: 0.08 }); noise(t, 1.2, { type: 'bandpass', f0: 400, f1: 200, q: 1, vol: 0.4, a: 0.1 }); },

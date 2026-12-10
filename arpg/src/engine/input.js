@@ -1,22 +1,25 @@
 // Input: keyboard + mouse, or touch (a move stick and skill buttons; tap = cast at the nearest foe, drag = aim).
-// Slots: 0 LMB · 1 RMB · 2–5 keys 1–4 · 6 Space (movement skill). Q potion · K skill book.
-export const SLOT_KEYS = ['LMB', 'RMB', '1', '2', '3', '4', 'Spc'];
-const KEY_SLOT = { Digit1: 2, Digit2: 3, Digit3: 4, Digit4: 5, Space: 6 };
+// Slots: 0 LMB · 1 RMB · 2–5 keys 1–4. Shift dash (along WASD) · Space jump · Q potion · K skill book.
+export const SLOT_KEYS = ['LMB', 'RMB', '1', '2', '3', '4'];
+export const NSLOT = SLOT_KEYS.length;
+const KEY_SLOT = { Digit1: 2, Digit2: 3, Digit3: 4, Digit4: 5 };
 
 export function createInput(canvas) {
-  const I = { keys: new Set(), mouse: { x: innerWidth / 2, y: innerHeight / 2, in: false }, down: Array(7).fill(false), pressed: Array(7).fill(false), released: Array(7).fill(false),
-    potion: false, book: false, touch: false, stick: { x: 0, y: 0 }, aim: Array(7).fill(null), touchAim: null, anyKey: false, blocked: false };
+  const I = { keys: new Set(), mouse: { x: innerWidth / 2, y: innerHeight / 2, in: false }, down: Array(NSLOT).fill(false), pressed: Array(NSLOT).fill(false), released: Array(NSLOT).fill(false),
+    dash: false, jump: false, potion: false, book: false, touch: false, stick: { x: 0, y: 0 }, aim: Array(NSLOT).fill(null), touchAim: null, anyKey: false, blocked: false };
   const setSlot = (s, v) => { if (v && !I.down[s]) I.pressed[s] = true; if (!v && I.down[s]) I.released[s] = true; I.down[s] = v; };
   addEventListener('keydown', e => {
     if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
     I.keys.add(e.code); I.anyKey = true;
     if (KEY_SLOT[e.code] != null) { setSlot(KEY_SLOT[e.code], true); e.preventDefault(); }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { I.dash = true; e.preventDefault(); }
+    if (e.code === 'Space') { I.jump = true; e.preventDefault(); }
     if (e.code === 'KeyQ') I.potion = true;
     if (e.code === 'KeyK') I.book = true;
     if (e.code === 'Escape') I.esc = true;
   });
   addEventListener('keyup', e => { I.keys.delete(e.code); if (KEY_SLOT[e.code] != null) setSlot(KEY_SLOT[e.code], false); });
-  addEventListener('blur', () => { I.keys.clear(); for (let s = 0; s < 7; s++) setSlot(s, false); });
+  addEventListener('blur', () => { I.keys.clear(); for (let s = 0; s < NSLOT; s++) setSlot(s, false); });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { I.mouse.x = e.clientX; I.mouse.y = e.clientY; I.mouse.in = true; } });
   canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; I.mouse.x = e.clientX; I.mouse.y = e.clientY; if (e.button === 0) setSlot(0, true); if (e.button === 2) setSlot(1, true); });
@@ -30,7 +33,7 @@ export function createInput(canvas) {
     if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1; if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
     const l = Math.hypot(x, y); return l > 0 ? { x: x / l, y: y / l } : { x: 0, y: 0 };
   };
-  I.endFrame = () => { I.pressed.fill(false); I.released.fill(false); I.potion = false; I.book = false; I.esc = false; };
+  I.endFrame = () => { I.pressed.fill(false); I.released.fill(false); I.dash = false; I.jump = false; I.potion = false; I.book = false; I.esc = false; };
 
   /* ---------------- touch ---------------- */
   const goTouch = () => { if (!I.touch) { I.touch = true; document.body.classList.add('touch'); } };
@@ -51,5 +54,7 @@ export function createInput(canvas) {
     const up = e => { if (e.pointerId !== pid) return; pid = null; setSlot(slot, false); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   };
+  // one-shot touch buttons (jump, dash)
+  I.bindTouchAction = (el, name) => el.addEventListener('pointerdown', e => { e.preventDefault(); goTouch(); I[name] = true; });
   return I;
 }

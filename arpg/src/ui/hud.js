@@ -37,16 +37,21 @@ export function createHUD(G) {
   const slotsEl = $('#slots'), slotEls = [];
   /* ---------------- skill bar */
   const mkSlot = (i, parent, key) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<canvas></canvas><div class="cd"></div><div class="cdt"></div><span class="key">${key}</span>`; parent.appendChild(d); return d; };
-  const order = [0, 1, 2, 3, 4, 5, 6];
-  order.forEach(i => { if (i === 2 || i === 6) { const s = document.createElement('div'); s.className = 'sep'; slotsEl.appendChild(s); } const d = mkSlot(i, slotsEl, SLOT_KEYS[i]); d.onclick = () => openBook(i); slotEls[i] = d; });
+  const order = [0, 1, 2, 3, 4, 5];
+  order.forEach(i => { if (i === 2) { const s = document.createElement('div'); s.className = 'sep'; slotsEl.appendChild(s); } const d = mkSlot(i, slotsEl, SLOT_KEYS[i]); d.onclick = () => openBook(i); slotEls[i] = d; });
   { const s = document.createElement('div'); s.className = 'sep'; slotsEl.appendChild(s); const pot = mkSlot(7, slotsEl, 'Q'); pot.id = 'pot'; pot.querySelector('canvas').remove(); pot.insertAdjacentHTML('afterbegin', '<div style="position:absolute;inset:6px;border-radius:50% 50% 45% 45%;background:radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)"></div><div id="potN" style="position:absolute;left:4px;top:2px;font:800 12px Inter;text-shadow:0 0 3px #000"></div>'); pot.onclick = () => G.drinkPotion(); }
   function paintSlots() { order.forEach(i => paintIcon(slotEls[i].querySelector('canvas'), G.slots[i])); touchBtns.forEach(b => paintIcon(b.el.querySelector('canvas'), G.slots[b.slot])); }
 
   /* ---------------- touch buttons (arc around the right thumb) */
   const tb = $('#tbtns'), touchBtns = [];
-  const TPOS = [[148, 148, true], [70, 160], [80, 86], [150, 66], [6, 116], [20, 40], [96, 10]];
+  const TPOS = [[148, 148, true], [70, 160], [80, 86], [150, 66], [6, 116], [20, 40]];
   TPOS.forEach(([x, y, big], slot) => { const d = document.createElement('div'); d.className = 'tb' + (big ? ' big' : ''); d.style.left = x + 'px'; d.style.top = y + 'px'; d.innerHTML = '<canvas></canvas><div class="cd"></div>'; tb.appendChild(d); G.input.bindTouchButton(d, slot); touchBtns.push({ el: d, slot }); });
   { const d = document.createElement('div'); d.className = 'tb'; d.style.cssText = 'left:-60px;top:176px;width:48px;height:48px;background:radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)'; d.onpointerdown = e => { e.preventDefault(); G.drinkPotion(); }; tb.appendChild(d); }
+  // jump and dash (dash goes along the stick, or the facing when the stick is idle)
+  for (const [name, x, y, glyph] of [['dash', 100, 4, '»'], ['jump', -62, 100, '⤒']]) { const d = document.createElement('div'); d.className = 'tb act'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.textContent = glyph; tb.appendChild(d); G.input.bindTouchAction(d, name); }
+  /* ---------------- dash charges (pips above the skill bar) */
+  const pips = document.createElement('div'); pips.id = 'dashPips'; $('#bar').prepend(pips); let pipN = -1;
+  function updPips() { const P = G.P, n = P.dashN, k = P.dashK; if (n !== pipN) { pips.innerHTML = '<i></i>'.repeat(P.dashMax); pipN = n; } [...pips.children].forEach((el, i) => { el.className = i < n ? 'on' : ''; el.style.setProperty('--f', i === n ? k : i < n ? 1 : 0); }); }
 
   /* ---------------- orbs, xp */
   const hpO = $('#hpOrb'), mpO = $('#mpOrb'), hpF = hpO.querySelector('.fill'), mpF = mpO.querySelector('.fill'), hpV = hpO.querySelector('.val'), mpV = mpO.querySelector('.val');
@@ -83,7 +88,7 @@ export function createHUD(G) {
   /* ---------------- boss / target */
   const bossEl = $('#boss'), bossHp = $('#bossHp'), bossLag = $('#bossLag'), tgtEl = $('#tgt');
   let shownHp = -1, shownMp = -1;
-  function update(dt, camera) {
+  function update(dt, camera) { updPips();
     const P = G.P;
     const hk = Math.max(0, P.hp / P.maxHp), mk = Math.max(0, P.mana / P.maxMana);
     if (Math.abs(hk - shownHp) > 0.001) { shownHp = hk; hpF.style.height = hk * 100 + '%'; hpV.textContent = Math.ceil(P.hp) + ' / ' + P.maxHp; hpO.classList.toggle('low', hk < 0.3); }

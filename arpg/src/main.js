@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildKnight } from './actors/knight.js';
 import { loadRoster, activeChar } from './ui/roster.js';
-import { createInput } from './engine/input.js';
+import { createInput, NSLOT } from './engine/input.js';
 import { createPost } from './engine/post.js';
 import { audioInit, sfx, setSound, soundOn } from './engine/audio.js';
 import { createFX } from './vfx/fx.js';
@@ -54,10 +54,11 @@ knight.setSheathed(false, false);
 $('#pname').textContent = charName;
 
 const P = { x: level.spawn.x, z: level.spawn.z, vx: 0, vz: 0, yaw: Math.PI * 1.25, hp: 320, maxHp: 320, mana: 120, maxMana: 120, level: 1, xp: 0, xpNext: 60, potions: 4, maxPotions: 4,
-  action: null, actionId: null, inv: 0, ghost: false, dead: false, hurtT: 0, speed: 0, potT: 0, checkpoint: { x: level.spawn.x, z: level.spawn.z }, combatT: 99 };
+  action: null, actionId: null, inv: 0, y: 0, vy: 0, air: false, airT: 0, landT: 0, landV: 0, jumpRun: 0,
+  dashN: 2, dashMax: 2, dashK: 0, dashT: 0, dashX: 0, dashZ: 1, castBuf: -1, castBufT: 0, ghost: false, dead: false, hurtT: 0, speed: 0, potT: 0, checkpoint: { x: level.spawn.x, z: level.spawn.z }, combatT: 99 };
 G.P = P;
 const SLOTS_KEY = 'rw_slots_v1';
-G.slots = (() => { try { const s = JSON.parse(localStorage.getItem(SLOTS_KEY)); if (Array.isArray(s) && s.length === 7 && s.every(id => SKILLS[id])) return s; } catch (_) {} return DEFAULT_SLOTS.slice(); })();
+G.slots = (() => { try { const s = JSON.parse(localStorage.getItem(SLOTS_KEY)); if (Array.isArray(s) && s.length >= NSLOT && s.every(id => SKILLS[id])) return s.slice(0, NSLOT); } catch (_) {} return DEFAULT_SLOTS.slice(); })();
 G.saveSlots = () => { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(G.slots)); } catch (_) {} };
 
 const enemies = createEnemies(G); G.enemies = enemies;
@@ -70,6 +71,7 @@ G.addMana = n => { P.mana = Math.min(P.maxMana, P.mana + n); };
 G.heal = n => { if (n <= 0 || P.dead) return; P.hp = Math.min(P.maxHp, P.hp + n); hud.num(P.x, 2.3, P.z, '+' + n, { heal: true }); };
 G.hurtPlayer = (dmg, o = {}) => {
   if (P.dead || P.ghost || P.inv > 0) return;
+  if (o.ground && P.y > 0.45) { hud.num(P.x, 2.4, P.z, 'JUMPED', { txt: true, col: '#ffe0a0' }); return; }   // shockwaves along the ground pass under a jump
   dmg = Math.round(dmg * (0.9 + Math.random() * 0.2)); P.hp -= dmg; P.hurtT = 0.35; P.inv = 0.12; P.combatT = 0;
   hud.num(P.x, 2.2, P.z, dmg, { col: '#ff5a4a' }); fx.shake(Math.min(0.45, 0.12 + dmg / 120)); fx.tint('#ff1a10', Math.min(0.35, dmg / 100)); sfx('hurt', 80);
   if (o.kb && o.x != null) { const dx = P.x - o.x, dz = P.z - o.z, l = Math.hypot(dx, dz) || 1; P.vx += dx / l * o.kb; P.vz += dz / l * o.kb; }
@@ -80,7 +82,7 @@ G.drinkPotion = () => { if (P.dead || P.potions <= 0 || P.hp >= P.maxHp || P.pot
   fx.every(0.8, (dt, t) => { G.heal(0); P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.45 * dt / 0.8); if (Math.random() < 0.7) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#ff6a6a', k: 3 }); } });
   hud.num(P.x, 2.4, P.z, '+' + Math.round(P.maxHp * 0.45), { heal: true }); };
 function die() { P.dead = true; P.hp = 0; P.action = null; fx.shake(0.6); fx.tint('#600000', 0.6); sfx('bigBoom'); setTimeout(() => $('#death').classList.add('on'), 900); }
-$('#respawn').onclick = () => { $('#death').classList.remove('on'); P.dead = false; P.hp = P.maxHp; P.mana = P.maxMana; P.potions = P.maxPotions; P.x = P.checkpoint.x; P.z = P.checkpoint.z; P.vx = P.vz = 0;
+$('#respawn').onclick = () => { $('#death').classList.remove('on'); P.dead = false; P.hp = P.maxHp; P.mana = P.maxMana; P.potions = P.maxPotions; P.x = P.checkpoint.x; P.z = P.checkpoint.z; P.vx = P.vz = 0; P.y = P.vy = 0; P.air = false; P.dashT = 0; P.dashN = P.dashMax;
   for (const e of enemies.list) if (!e.dead) { e.hp = e.maxHp; if (!e.boss) { e.state = 'sleep'; } else { e.state = 'sleep'; e.intro = false; } } fx.P.flash(P.x, 1, P.z, '#ffd27a', 2.5); fx.pillar(P.x, P.z, { r: 1, h: 10, col: '#ffd27a', dur: 0.8 }); };
 function gainXp(n) { P.xp += n; while (P.xp >= P.xpNext) { P.xp -= P.xpNext; P.level++; P.xpNext = Math.round(60 * Math.pow(P.level, 1.55));
   G.stats.dmg += 0.07; P.maxHp += 24; P.maxMana += 8; P.hp = P.maxHp; P.mana = P.maxMana; P.potions = P.maxPotions;
@@ -174,7 +176,10 @@ function updCamera(dt) {
 }
 
 /* ---------------------------------------------------------------- player update */
-const SPEED = 5.8, wind = new THREE.Vector2(0.6, 0.3), holdT = Array(7).fill(0);
+const SPEED = 5.8, wind = new THREE.Vector2(0.6, 0.3), holdT = Array(NSLOT).fill(0);
+// dash (Shift): along the WASD direction (the facing when standing still), 2 charges, i-frames, cancels a cast
+// jump (Space): the main game's arc (take-off 9.2 m/s, gravity 26 up / 34 down); clears ground shockwaves
+const DASH_T = 0.22, DASH_D = 5.4, DASH_RE = 1.25, JUMP_V = 9.2;
 const lp = { x: 0, z: 0 };
 function updPlayer(dt) {
   P.inv = Math.max(0, P.inv - dt); P.hurtT = Math.max(0, P.hurtT - dt); P.potT = Math.max(0, P.potT - dt); P.nomanaT = Math.max(0, (P.nomanaT || 0) - dt); P.combatT += dt;
@@ -184,7 +189,10 @@ function updPlayer(dt) {
   if (P.dead) { P.vx *= 0.9; P.vz *= 0.9; return; }
   // casting: held buttons repeat (like holding a skill in other ARPGs); Space and movement skills interrupt
   // touch: a tap or a drag casts on release (a drag aims); holding a quick skill without dragging repeats it
-  if (!G.paused) for (let s = 0; s < 7; s++) { const id = G.slots[s], rep = !(SKILLS[id].cd > 0.9); holdT[s] = input.down[s] ? holdT[s] + dt : 0;
+  P.castBufT = Math.max(0, P.castBufT - dt);
+  if (P.dashT > 0) { for (let s = 0; s < NSLOT; s++) if (input.pressed[s]) { P.castBuf = s; P.castBufT = 0.35; } }
+  else if (P.castBufT > 0 && P.castBuf >= 0) { tryCast(P.castBuf); P.castBuf = -1; P.castBufT = 0; }
+  if (!G.paused && P.dashT <= 0) for (let s = 0; s < NSLOT; s++) { const id = G.slots[s], rep = !(SKILLS[id].cd > 0.9); holdT[s] = input.down[s] ? holdT[s] + dt : 0;
     if (!input.touch) { if (input.pressed[s] || input.down[s] && rep) tryCast(s); }
     else if (id === 'cyclone' ? input.pressed[s] : input.released[s] && holdT[s] === 0 && !P.repT?.[s]) tryCast(s);
     else if (input.down[s] && rep && !input.aim[s] && holdT[s] > 0.25) { if (tryCast(s)) (P.repT = P.repT || {})[s] = true; }
@@ -192,26 +200,60 @@ function updPlayer(dt) {
   if (input.potion) G.drinkPotion();
   // move
   const mv = input.move(); let wx = mv.x * SCR_R[0] + mv.y * SCR_F[0], wz = mv.x * SCR_R[1] + mv.y * SCR_F[1]; const mag = Math.min(1, Math.hypot(mv.x, mv.y));
+  // dash charges refill one at a time
+  if (P.dashN < P.dashMax) { P.dashK += dt / DASH_RE; if (P.dashK >= 1) { P.dashN++; P.dashK = 0; if (P.dashN === P.dashMax) P.dashK = 0; } } else P.dashK = 0;
+  if (input.dash && P.dashN > 0 && P.dashT <= 0) startDash(mag > 0.1 ? wx / Math.hypot(wx, wz) : Math.sin(P.yaw), mag > 0.1 ? wz / Math.hypot(wx, wz) : Math.cos(P.yaw));
+  if (input.jump && !P.air && P.dashT <= 0) { if (P.action && P.action.root) endAction();
+    P.air = true; P.vy = JUMP_V; P.airT = 0; P.jumpRun = clamp(P.speed / SPEED, 0, 1.5); sfx('jump', 60);
+    fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 5, { size: 0.5, life: 0.5 }); }
+  if (P.dashT > 0) { updDash(dt); return; }
   const A = P.action; let speedK = 1;
   if (A) { A.t += dt; if (A.root) speedK = 0; else if (A.moveK != null) speedK = A.moveK;
     if (A.channel) { const S = SKILLS[P.actionId]; P.mana -= (S.drain || 0) * dt; if (!input.down[A.slot] || P.mana <= 0) { P.mana = Math.max(0, P.mana); endAction(); } }
     if (A.lunge && A.t < 0.2) { P.x += Math.sin(P.yaw) * A.lunge * dt * (1 - A.t / 0.2); P.z += Math.cos(P.yaw) * A.lunge * dt * (1 - A.t / 0.2); }
     if (A.faceYaw != null) P.yaw = A.faceYaw;
     if (P.action) { P.action.update(dt, A.t); if (P.action && A.t >= A.dur) endAction(); } }
-  const tx = wx * SPEED * speedK * mag, tz = wz * SPEED * speedK * mag, acc = 1 - Math.exp(-(mag > 0 ? 16 : 12) * dt);
+  const tx = wx * SPEED * speedK * mag, tz = wz * SPEED * speedK * mag, acc = 1 - Math.exp(-(P.air ? 5 : mag > 0 ? 16 : 12) * dt);   // less control in the air: the jump keeps its momentum
   P.vx += (tx - P.vx) * acc; P.vz += (tz - P.vz) * acc;
   P.x += P.vx * dt; P.z += P.vz * dt;
   lp.x = P.x; lp.z = P.z; level.push(lp, 0.45); P.x = lp.x; P.z = lp.z;
   P.speed = Math.hypot(P.vx, P.vz);
+  updAir(dt);
   // facing: toward the aim while acting, else along the movement
   if (!A || A.channel) { if (P.speed > 0.4 && !(A && A.channel)) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-14 * dt)); }
   if (won && Math.hypot(P.x - level.gate.x, P.z - level.gate.z) < 2.2 && !G.ending) { G.ending = true; hud.banner('Run Complete', 'The valley resets'); fx.tint('#b47aff', 0.6); fx.pillar(P.x, P.z, { r: 2, h: 20, col: '#b47aff', dur: 1.5 }); setTimeout(() => location.reload(), 2600); }
 }
+function startDash(dx, dz) {
+  if (P.action) endAction();   // a dash cancels whatever you were casting
+  P.dashN--; P.dashT = DASH_T; P.dashX = dx; P.dashZ = dz; P.yaw = Math.atan2(dx, dz); P.inv = Math.max(P.inv, DASH_T + 0.08); P.ghostT = 0;
+  if (P.air) P.vy = Math.max(P.vy, 0);
+  sfx('dash', 60); knight.afterimage(); fx.P.smoke(P.x, 0.15, P.z, '#9a9080', 7, { size: 0.6, life: 0.55 });
+  fx.ring(P.x, P.z, { r: 1.6, col: '#ffe8c0', k: 1.2, dur: 0.25 });
+  for (let i = 0; i < 10; i++) fx.P.add({ x: P.x + (Math.random() - 0.5) * 0.6, y: 0.3 + Math.random() * 1.3, z: P.z + (Math.random() - 0.5) * 0.6, vx: -dx * 7, vz: -dz * 7, life: 0.25, size: 0.05, tile: 1, stretch: 0.06, col: '#fff2d8', k: 1.6, drag: 3 });
+}
+function updDash(dt) {
+  const u = 1 - P.dashT / DASH_T, f = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3 * 0.7, v = DASH_D / DASH_T / 0.895 * f;
+  P.vx = P.dashX * v; P.vz = P.dashZ * v; P.x += P.vx * dt; P.z += P.vz * dt;
+  lp.x = P.x; lp.z = P.z; level.push(lp, 0.45); P.x = lp.x; P.z = lp.z; P.speed = v;
+  if (P.air) P.vy = Math.max(P.vy, 0) * 0.9;   // an air dash hangs for a moment
+  P.ghostT -= dt; if (P.ghostT <= 0) { knight.afterimage(); P.ghostT = 0.05; }
+  if (Math.random() < 0.6 && !P.air) fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 1, { size: 0.4, life: 0.4 });
+  P.dashT -= dt; if (P.dashT <= 0) { P.dashT = 0; P.vx = P.dashX * SPEED * 0.85; P.vz = P.dashZ * SPEED * 0.85; }
+  updAir(dt);
+}
+function updAir(dt) {
+  P.landT = Math.max(0, P.landT - dt);
+  if (!P.air) return;
+  P.airT += dt; if (P.dashT <= 0) P.vy -= (P.vy > 0 ? 26 : 34) * dt; P.y += P.vy * dt;
+  if (P.y <= 0 && P.vy <= 0) { const impact = -P.vy; P.y = 0; P.vy = 0; P.air = false; P.landT = 0.34; P.landV = impact;
+    sfx('land', 60); fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 6, { size: 0.6, life: 0.5 }); fx.ring(P.x, P.z, { r: 1.4, col: '#d8c8a8', k: 0.7, dur: 0.25 }); }
+}
 function updKnight(dt) {
   const A = P.action;
-  knight.root.position.set(P.x, 0, P.z);
-  const atk = A && A.atk ? A.atk(A.t) : null, dash = A && A.dash ? A.dash(A.t) : 0;
-  knight.update({ dt, ground: 0, air: null, land: null, move: P.speed > 0.3 ? Math.min(1, P.speed / SPEED) : 0, speed: atk && !atk.upper ? 0 : P.speed, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false,
+  knight.root.position.set(P.x, P.y, P.z);
+  const atk = A && A.atk ? A.atk(A.t) : null, dash = P.dashT > 0 ? 1 - P.dashT / DASH_T : A && A.dash ? A.dash(A.t) : 0;
+  knight.update({ dt, ground: 0, air: P.air ? { vy: P.vy, t: P.airT, h: P.y, run: P.jumpRun, jumped: true } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV, moving: Math.min(1, P.speed / SPEED) } : null,
+    move: P.air ? 0 : P.speed > 0.3 ? Math.min(1, P.speed / SPEED) : 0, speed: P.air || atk && !atk.upper ? 0 : P.speed, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false,
     dashT: 0, roll: 0, dash, dashRel: 0, throwK: 0, rel: 0, hurt: P.hurtT > 0 ? P.hurtT / 0.35 : 0, atk, lift: 0, trailLife: A && A.trailLife || (A ? 0.2 : undefined), plunge: null, charges: 0,
     trailCol: (A && A.trailCol) || '#fff0d8', elemCol: '#ff8a3d', wind, whip: 0, squash: 0, canFire: false, heightAt: () => 0, mvYaw: Math.atan2(P.vx, P.vz), strafe: null, elev: 0 });
 }
