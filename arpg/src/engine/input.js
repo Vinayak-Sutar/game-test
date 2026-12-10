@@ -7,10 +7,10 @@
 export const NSPELL = 12, NSLOT = NSPELL + 1, GROUP = 4, NGROUP = 3;
 export const ACTIONS = { dash: 'Dash', jump: 'Jump', hpFlask: 'Health flask', mpFlask: 'Mana flask', lock: 'Lock on', interact: 'Interact (rest, gates)', book: 'Grimoire' };
 export const DEFAULT_BINDS = {
-  slots: ['Mouse0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Mouse2'],
+  slots: ['Mouse0', 'Digit1', 'Digit2', 'Digit3', 'KeyF', 'KeyQ', 'KeyE', 'KeyR', 'Digit4', 'KeyZ', 'KeyX', 'KeyC', 'Mouse2'],
   dash: 'ShiftLeft', jump: 'Space', hpFlask: 'KeyV', mpFlask: 'KeyB', lock: 'Tab', interact: 'KeyG', book: 'KeyK',
 };
-const BIND_KEY = 'rw_keys_v1';
+const BIND_KEY = 'rw_keys_v2';   // v2: slot 4 (Ward by default) is on F, the 4 key moved to slot 8
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 // a short label for a key code ("Digit1" → "1", "Mouse2" → "RMB")
 export function keyLabel(code) {

@@ -155,7 +155,7 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 - **Ward is a spell** (`spells.js`, `guard: true`): put it on any slot and hold that slot. Raising it costs 5 mana; a
   perfect Ward refunds that and adds 5.
 - **12 quick-slots in 3 groups of 4.**
-  - Keyboard: 1–4, Q E R F, Z X C and RMB; all keys can be remapped (`input.js`, saved as `rw_keys_v1`).
+  - Keyboard: 1 2 3 F, Q E R 4, Z X C and RMB (Ward on F by default); all keys can be remapped (`input.js`, saved as `rw_keys_v2`).
   - Controller: hold LT and press a face button to cast the current group; the D-pad switches group.
   - Touch: the four buttons follow the current group.
 - **Stricter mana** (`stats.js`):

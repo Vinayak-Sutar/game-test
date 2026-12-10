@@ -77,7 +77,7 @@ export function createTutorial(G) {
       setup(R) { R.dummy = foe('dummy', R.room, 0, 2.5); },
       ev(n, d, R) { if (n === 'sword') { if (d.combo === 3) credit('combo'); if (d.heavy) credit('heavy'); } if (n === 'stagger' && d.e === R.dummy) credit('stagger'); if (n === 'riposte') credit('riposte'); },
     },
-    { title: 'Ward', hint: () => 'Ward is a spell like any other: you can put it on any quick-slot in the Grimoire.',
+    { title: 'Ward', hint: () => 'In the Proving Path your mana refills by itself until the last room. Ward is on F; you can move it to any quick-slot in the Grimoire.',
       steps: [
         { id: 'tome', need: 1, text: () => 'Take the spell tome.' },
         { id: 'perfect', need: 2, text: () => `Face the Sentinel and hold Ward ${sp('ward')} (5 mana). Raise it just as an orb arrives: a PERFECT WARD sends it back and pays your mana back.` },
@@ -103,7 +103,7 @@ export function createTutorial(G) {
         if (n === 'interrupt') credit('gold'); },
       update(dt, R) { if (R.tr && R.tr.dead && R.step === 4) credit('kill'); },
     },
-    { title: 'Weaving', hint: () => 'Out of mana? Sword hits on a dummy refill it.',
+    { title: 'Weaving', hint: () => 'In the Proving Path your mana refills by itself while you practise. Outside it, it won\'t.',
       steps: [
         { id: 'tome', need: 1, text: () => 'Take the spell tome.' },
         { id: 'thaw', need: 1, text: () => `Root a dummy with Frost Bind ${sp('frostbind')}, then hit it with Ember Bolt ${sp('emberbolt')}: THAW, a burst of fire damage.` },
@@ -217,6 +217,8 @@ export function createTutorial(G) {
     if (!T.active || G.worldApi.region !== 'proving') return;
     T.t += dt; for (const B of T.barriers) { B.mat.uniforms.uT.value = T.t; B.mat.uniforms.uA.value += ((B.open ? 0 : 1) - B.mat.uniforms.uA.value) * Math.min(1, dt * 2); }
     if (!T.R && T.room < ROOMS.length) { const r = G.level.rooms[T.room]; if (Math.hypot(G.P.x - r.x, G.P.z - r.z) < r.r - 0.8) enterRoom(T.room); }
+    // practice mana: until the last room (which teaches scarcity) mana refills by itself, so a spell lesson never stalls
+    if (T.room < ROOMS.length - 1 && !(G.P.action && G.P.action.spell)) G.P.mana = Math.min(G.P.maxMana, G.P.mana + dt * 30);
     const R = T.R; if (R) { updTome(dt, R); const D = ROOMS[R.i]; D.update && D.update(dt, R); }
     // the card
     let h;
