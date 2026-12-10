@@ -33,4 +33,13 @@ for (const [page, entry] of [['index.html', './src/main.js'], ['stylelab.html', 
   s = s.replace(new RegExp(`<script type="module" src="${plain.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(\\?v=[0-9a-f]+)?"></script>`), `<script type="module" src="${plain}?v=${ver[entry]}"></script>`);
   writeFileSync(join(ROOT, page), s);
 }
-console.log('stamped', id, note, '·', files.length, 'modules versioned');
+// the ARPG prototype (arpg/): its own modules under arpg/src, its own import map in arpg/index.html
+const AR = join(ROOT, 'arpg'), arFiles = [];
+(function walk(dir) { for (const f of readdirSync(dir)) { const fp = join(dir, f); if (statSync(fp).isDirectory()) walk(fp); else if (f.endsWith('.js')) arFiles.push(fp); } })(join(AR, 'src'));
+const arImports = { three: imports.three, 'three/addons/': imports['three/addons/'] }; let arMain = '';
+for (const fp of arFiles.sort()) { const k = './' + relative(AR, fp).replace(/\\/g, '/'), h = createHash('sha1').update(readFileSync(fp)).digest('hex').slice(0, 10); arImports[k] = k + '?v=' + h; if (k === './src/main.js') arMain = h; }
+{ let s = readFileSync(join(AR, 'index.html'), 'utf8');
+  s = s.replace(/<script type="importmap">[\s\S]*?<\/script>/, `<script type="importmap">${JSON.stringify({ imports: arImports })}</script>`);
+  s = s.replace(/<script type="module" src="\.\/src\/main\.js(\?v=[0-9a-f]+)?"><\/script>/, `<script type="module" src="./src/main.js?v=${arMain}"></script>`);
+  writeFileSync(join(AR, 'index.html'), s); }
+console.log('stamped', id, note, '·', files.length, 'modules versioned', '·', arFiles.length, 'arpg modules');
