@@ -12,6 +12,7 @@ import { audioInit, sfx, setSound, soundOn } from './engine/audio.js';
 import { createFX } from './vfx/fx.js';
 import { createReticle } from './vfx/reticle.js';
 import { createEnemies } from './game/enemies.js';
+import { createPickups } from './game/pickups.js';
 import { createWorld } from './game/world.js';
 import { createMenus } from './ui/menus.js';
 import { createTutorial } from './game/tutorial.js';
@@ -66,6 +67,7 @@ G.spellSlots = (() => { try { const s = JSON.parse(localStorage.getItem(SLOTS_KE
 G.saveSlots = () => { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(G.spellSlots)); } catch (_) {} };
 
 const enemies = createEnemies(G); G.enemies = enemies;
+const pickups = createPickups(G); G.pickups = pickups;
 const reticle = createReticle(scene); G.reticle = reticle;
 const player = createPlayer(G, { x: 0, z: 0 }), P = player.P; G.player = player;
 const spells = createSpells(G); G.spells = spells;
@@ -146,7 +148,7 @@ function frame() {
   if (!G.paused) {
     G.time += sim;
     updAim(); updLock(); player.update(sim); world.update(sim); tut.update(sim);
-    enemies.update(sim); spells.update(sim);
+    enemies.update(sim); pickups.update(sim); spells.update(sim);
     const gate = G.level.gate; if (gate && G.world.won && Math.hypot(P.x - gate.x, P.z - gate.z) < 2.2 && !G.ending) { G.ending = true; hud.banner('Run Complete', 'Back to the camp'); fx.tint('#b47aff', 0.6); fx.pillar(P.x, P.z, { r: 2, h: 20, col: '#b47aff', dur: 1.5 }); setTimeout(() => { G.ending = false; world.travel('valley', 'camp'); }, 2600); }
   }
   reticle.update(G.paused ? 0 : sim);

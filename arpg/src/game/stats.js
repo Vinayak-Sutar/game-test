@@ -37,7 +37,9 @@ export const levelOf = at => 1 + ATTRS.reduce((s, k) => s + (at[k] ?? BASE_ATTR)
 export const levelCost = lv => Math.round(60 + 25 * Math.pow(lv, 1.4));
 
 /* ---------------------------------------------------------------- mana */
-export const MANA = { floor: 0.3, regen: 6, flask: 40, light: 3, heavy: 8, riposte: 12, wardCost: 5, wardPerfect: 5 };
+export const MANA = { floor: 0.3, regen: 6, flask: 40, light: 3, heavy: 8, riposte: 12, wardCost: 5, wardPerfect: 8, perfectDodge: 6, dropChance: 0.8 };
+// a fallen foe drops a mana orb 80% of the time; tougher foes drop more (xp: the foe's Shard value; 0 = training foes, no drop)
+export function manaDrop(xp, roll) { if (!(xp > 0) || roll >= MANA.dropChance) return 0; return Math.min(25, Math.round(4 + xp * 0.35)); }
 // out of a fight, mana creeps back only up to the floor; never takes mana away
 export function manaRegen(mana, max, dt, inCombat) {
   const cap = max * MANA.floor;

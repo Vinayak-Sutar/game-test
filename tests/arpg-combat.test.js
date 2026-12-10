@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFoe, resolveHit, root, tickFoe, canAct, canMove, inFront, STAGGER_T, COMBO, COMBO_MANA, RIPOSTE_K,
-  createStamina, spendStamina, hasStamina, tickStamina, STAM, wardHit, WARD, interruptRefund } from '../arpg/src/game/combat.js';
+  createStamina, spendStamina, hasStamina, tickStamina, STAM, wardHit, WARD, blockCost, interruptRefund } from '../arpg/src/game/combat.js';
 
 test('build-up triggers its status at 100, then resets', () => {
   const c = createFoe({ poise: 999 });
@@ -80,11 +80,14 @@ test('stamina: souls rule, exhaustion, regen after a pause', () => {
 });
 
 test('ward: perfect window, block, guard break, unblockable red attacks; interrupt refund', () => {
-  assert.ok(wardHit(0.1, true, 30, false, 100).perfect);
-  const b = wardHit(0.5, true, 30, false, 100); assert.ok(b.blocked && !b.perfect); assert.equal(b.taken, Math.round(30 * WARD.block));
-  assert.ok(wardHit(0.5, true, 30, false, 10).broken);
-  assert.equal(wardHit(0.1, true, 30, true, 100).taken, 30, 'red attacks ignore the ward');
-  assert.equal(wardHit(0.1, false, 30, false, 100).taken, 30, 'hits from behind ignore the ward');
-  assert.equal(wardHit(null, true, 30, false, 100).taken, 30);
+  assert.ok(wardHit(0.1, 0, 30, false, 100).perfect);
+  assert.ok(wardHit(WARD.perfect - 0.01, 1.8, 30, false, 100).perfect, 'the perfect window covers a wide cone');
+  const b = wardHit(0.5, 0.3, 30, false, 100); assert.ok(b.blocked && !b.perfect); assert.equal(b.taken, 0, 'a block costs no health');
+  assert.equal(b.stamina, blockCost(30)); assert.ok(blockCost(40) > blockCost(10), 'bigger hits cost more stamina');
+  const br = wardHit(0.5, 0, 30, false, 10); assert.ok(br.broken && br.taken === 0, 'a broken guard still stops the blow');
+  assert.equal(wardHit(0.1, 0, 30, true, 100).taken, 30, 'red and area attacks ignore the ward');
+  assert.equal(wardHit(0.5, 2.0, 30, false, 100).taken, 30, 'hits from behind ignore the ward');
+  assert.equal(wardHit(0.5, null, 30, false, 100).taken, 30, 'hits with no source ignore the ward');
+  assert.equal(wardHit(null, 0, 30, false, 100).taken, 30);
   assert.equal(interruptRefund(22), 11);
 });

@@ -115,6 +115,7 @@ export function createBossRuntime(X) {
       if (h.done) continue;
       const lead = h.lead ?? (h.i === 0 ? Math.min(tl.firstAt, 1.6) : 0.55);
       if (!h.tele && h.shape && B.t >= h.at - lead) makeTele(e, B, h);
+      if (!h.gl && h.shape && B.t >= h.at - 0.2) { h.gl = true; X.glint(e, h.kind || 'n'); }   // the moment to Ward or dash
       if (h.target && !h.tp && !trk) h.tp = { x: p.x, z: p.z };   // a target circle stops following once the boss locks
       if (h.tele && (trk || !h.target && !h.tp)) syncTele(e, B, h);
       // lunges and leaps just before the hit

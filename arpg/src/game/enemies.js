@@ -16,6 +16,7 @@ import { gatekeeper } from './bosses/gatekeeper.js';
 import { witch } from './bosses/witch.js';
 import { ravager } from './bosses/ravager.js';
 import { colossus } from './bosses/colossus.js';
+import { manaDrop } from './stats.js';
 import { createFoe, resolveHit, root as rootFoe, tickFoe, canAct, canMove, speedK, inFront, COMBO, STATUS_NAME } from './combat.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -219,7 +220,7 @@ export function createEnemies(G) {
   }
   // back to the start (on the player's respawn): the living return home, full health, asleep
   function resetAll() {
-    for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0;
+    for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0; G.pickups && G.pickups.clear();
     for (const e of list) { if (e.dead) continue; e.hp = e.maxHp; e.c = createFoe(e.T.foe); e.x = e.home.x; e.z = e.home.z; e.yaw = e.home.yaw; e.state = 'sleep'; e.tele = null; e.teles = []; e.mv = null; e.kx = e.kz = 0; if (e.boss) e.intro = false; }
   }
 
@@ -228,7 +229,7 @@ export function createEnemies(G) {
   function hit(e, h) {
     if (e.dead || e.state === 'spawn' && e.spawnT > 0.3) return null;
     const c = e.c, el = h.el || 'phys', fromX = h.fromX ?? G.P.x, fromZ = h.fromZ ?? G.P.z;
-    const guardUp = e.T.foe.blockArc && e.state !== 'act' && e.state !== 'stagger';
+    const guardUp = e.T.foe.blockArc && e.state !== 'act' && e.state !== 'stagger' && e.state !== 'flinch';
     const front = !!guardUp && inFront(e.yaw, fromX - e.x, fromZ - e.z, e.T.foe.blockArc);
     const windGold = e.state === 'wind' && e.mv?.kind === 'gold';
     const crit = !h.riposte && (h.crit ?? Math.random() < 0.05);
@@ -252,6 +253,7 @@ export function createEnemies(G) {
     if (r.interrupted && (e.state === 'wind' || e.state === 'act' && e.mv?.dash)) { G.ev && G.ev('interrupt', { e });
       cancelWind(e); if (!r.staggered) { e.state = 'chase'; e.cd = 1.2; c.stun = Math.max(c.stun, 0.5); }
       G.num(e.x, H + 0.6, e.z, 'INTERRUPTED', { txt: true, col: '#ffd27a' }); sfx('crit', 60); fx.hitstop(0.06); fx.P.flash(e.x, H * 0.7, e.z, '#ffd27a', 1.6, 0.2); }
+    if (!r.blocked && r.dmg > 0 && !r.staggered && !r.interrupted && !e.dead && e.hp > 0) flinch(e, h);
     if (r.staggered && !wasStaggered) { G.ev && G.ev('stagger', { e }); cancelWind(e); e.state = 'stagger'; e.t = 0; G.num(e.x, H + 1.0, e.z, 'STAGGERED', { txt: true, combo: true, col: '#ffd860' });
       fx.ring(e.x, e.z, { r: 2.6 * e.scale, col: '#ffd27a', k: 2.5, dur: 0.45 }); fx.hitstop(0.08); fx.shake(0.2); sfx('slam', 80); }
     if (r.stun && e.state === 'wind') cancelWind(e);
@@ -259,6 +261,35 @@ export function createEnemies(G) {
     if (e.hp <= 0) kill(e);
     return r;
   }
+  /* Flinch (souls-style hitstun): a clean hit makes a small foe reel, which cancels a normal windup.
+     Bosses, still foes and elites hit by a light attack don't reel; nor does a foe in a red windup, or a gold one
+     unless the hit is a heavy (Spark is the answer to gold). After three reels in a row a foe shrugs the next
+     hit off and answers at once, so a combo can't lock it forever. */
+  const FLINCH = { light: 0.38, heavy: 0.62, chain: 3, window: 2.5, armor: 1.4 };
+  function flinch(e, h) {
+    if (e.boss || e.T.still || e.T.boss || (e.elite && !h.heavy) || (e.armorT || 0) > 0 || e.state === 'stagger' || e.state === 'stun' || e.state === 'sleep' || e.state === 'spawn') return;
+    const M = e.mv;
+    if (e.state === 'wind' && M && (M.kind === 'red' || M.kind === 'gold' && !h.heavy)) return;
+    if (e.state === 'act' && M && M.dash && e.t < M.dashT) return;
+    if (G.time - (e.flT0 ?? -9) > FLINCH.window) { e.flT0 = G.time; e.flN = 0; }
+    if (e.flN >= FLINCH.chain) {   // shrugs it off and answers
+      e.flN = 0; e.flT0 = -9; e.armorT = FLINCH.armor; e.cd = Math.min(e.cd, 0.12); if (e.state === 'flinch') e.state = 'chase';
+      fx.ring(e.x, e.z, { r: 1.5 * e.scale, col: e.T.accent, k: 2.2, dur: 0.3 }); fx.P.smoke(e.x, 0.3, e.z, '#3a3238', 4, { size: 0.6 }); return;
+    }
+    e.flN++;
+    if (e.script && e.state === 'wind') e.si = Math.max(0, e.si - 1);   // a scripted trainee retries the move it lost
+    cancelWind(e); e.state = 'flinch'; e.t = 0; e.flinchD = h.heavy ? FLINCH.heavy : FLINCH.light; e.hurtT = Math.max(e.hurtT, 0.3);
+    G.ev && G.ev('flinch', { e });
+  }
+  // a glint on the weapon ~0.2 s before a blow lands: the moment to Ward (white / gold) or dash (red)
+  function glint(e, kind) {
+    const H = head(e), f = (e.T.r * 0.8 + 0.3) * e.scale, x = e.x + Math.sin(e.yaw) * f, z = e.z + Math.cos(e.yaw) * f, y = H * 0.78;
+    const col = kind === 'red' ? '#ff5a3a' : kind === 'gold' ? '#ffd27a' : '#ffffff';
+    fx.P.add({ x, y, z, life: 0.22, size: 0.3, size1: 1.5 * Math.sqrt(e.scale), tile: 3, col, k: 4, fadeIn: 0.03, rot: Math.random() * 6 }); fx.P.flash(x, y, z, col, 0.9, 0.14);
+  }
+  // attack turns: at most two melee foes (and two casters) wind up at once; the rest circle and wait
+  const MAX_ATK = 2;
+  function attackers(e) { let n = 0; for (const o of list) if (o !== e && !o.dead && !o.boss && !!o.T.ranged === !!e.T.ranged && (o.state === 'wind' || o.state === 'act')) n++; return n; }
   // older skill code and splash damage: a plain hit with derived poise
   function damage(e, amt, o = {}) { const r = hit(e, { amt, el: o.el, kb: o.kb, fromX: o.fromX, fromZ: o.fromZ, poise: o.poise ?? amt * 0.3, build: o.build ?? 0, crit: o.crit, noCombo: o.noCombo }); return r ? r.dmg : 0; }
   function comboFx(e, id) {
@@ -299,6 +330,7 @@ export function createEnemies(G) {
     sfx('enemyDie', 60);
     const dx = e.x - G.P.x, dz = e.z - G.P.z, l = Math.hypot(dx, dz) || 1; e.kx += dx / l * 5 / e.T.mass; e.kz += dz / l * 5 / e.T.mass;
     G.onKill(e);
+    if (!e.boss && G.pickups) { const a = manaDrop(e.T.xp, Math.random()); if (a) G.pickups.mana(e.x, e.z, a); }
   }
   function cancelWind(e) { if (e.tele) { e.tele.cancel = true; e.tele = null; } if (e.teles && e.teles.length) { for (const T of e.teles) T.cancel = true; e.teles = []; } }
 
@@ -336,7 +368,7 @@ export function createEnemies(G) {
     if (!c.length) return null; let r = Math.random() * W; for (const [M, w] of c) { if ((r -= w) <= 0) return M; } return c[0][0];
   }
   function startMove(e, M) {
-    cancelWind(e); e.state = 'wind'; e.t = 0; e.mv = M; e.hitDone = false; e.dashHurt = false; e.dashRep = false;
+    cancelWind(e); e.state = 'wind'; e.t = 0; e.mv = M; e.hitDone = false; e.dashHurt = false; e.dashRep = false; e.glint = false;
     const col = KIND_COL[M.kind], f = [Math.sin(e.yaw), Math.cos(e.yaw)];
     if (M.shape === 'cone') e.tele = tele(e.x, e.z, { shape: 'cone', r: M.r, arc: M.arc, yaw: e.yaw, dur: M.wind, follow: e, col });
     if (M.shape === 'line') e.tele = tele(e.x, e.z, { shape: 'line', w: M.w, len: M.len, yaw: e.yaw, dur: M.wind, follow: e, col });
@@ -351,6 +383,8 @@ export function createEnemies(G) {
     if (e.state === 'spawn') { e.spawnT -= dt; e.M.g.position.y = -e.M.h * e.scale * Math.max(0, e.spawnT / 0.6); if (e.spawnT <= 0) { e.state = 'chase'; e.M.g.position.y = 0; } return 0; }
     if (!canAct(c)) { if (e.state === 'wind' || e.state === 'act') cancelWind(e); const s = c.stagger > 0 ? 'stagger' : 'stun'; if (e.state !== s) e.t = 0; e.state = s; return 0; }
     if (e.state === 'stagger' || e.state === 'stun') { e.state = 'chase'; e.cd = 0.6; }
+    if (e.armorT > 0) e.armorT -= dt;
+    if (e.state === 'flinch') { if (e.t < e.flinchD) return 0; e.state = 'chase'; e.cd = Math.max(e.cd, rnd(0.35, 0.65)); }
     // casting close to a melee foe invites a punish
     e.cd -= dt * (p.casting && d < 5 && !T.ranged ? 2.5 : 1);
     if (e.boss) return e.T.def ? BR.step(e, dt, d, toP) : bossStep(e, dt, d, toP);
@@ -360,15 +394,18 @@ export function createEnemies(G) {
       if (p.dead) return 0;
       face(e, toP, dt * turn * (T.still ? 0 : 1), 6);
       if (T.ranged) { if (d > T.keep + 2) mv = 1; else if (d < T.keep - 3) mv = -0.8; else strafe = e.strafe; }
-      else if (d > T.keep + 0.3) mv = 1; else if (e.cd > 0.35) strafe = e.strafe * 0.6;
+      else if (d > T.keep + 0.3 + (e.waitT > 0 ? 1.4 : 0)) mv = 1; else if (e.waitT > 0 && d < T.keep + 1.0) { mv = -0.5; strafe = e.strafe * 0.6; } else if (e.cd > 0.35) strafe = e.strafe * 0.6;
+      if (e.waitT > 0) e.waitT -= dt;
       if (Math.random() < dt * 0.35) e.strafe *= -1;
-      if (e.cd <= 0) { const M = pickMove(e, d); if (M) startMove(e, M); else if (T.ranged && d > T.keep + 2) e.cd = 0.3; }
+      if (e.cd <= 0) { if (!e.script && attackers(e) >= MAX_ATK) { e.cd = rnd(0.3, 0.7); e.waitT = 0.9; }
+        else { const M = pickMove(e, d); if (M) startMove(e, M); else if (T.ranged && d > T.keep + 2) e.cd = 0.3; } }
     } else if (e.state === 'wind') {
       const M = e.mv;
       face(e, toP, dt * turn, M.kind === 'red' ? 2 : 3.5);
       if (e.tele && (M.shape === 'cone' || M.shape === 'line')) { e.tele.o.yaw = e.yaw; e.tele.g.rotation.y = e.yaw; }
       if (e.tele && M.shape === 'circle' && M.off && e.t < M.wind * 0.6) { e.tele.g.position.x = e.x + Math.sin(e.yaw) * M.off; e.tele.g.position.z = e.z + Math.cos(e.yaw) * M.off; }
       if (M.shots && Math.random() < 0.5) fx.P.gather(e.x + Math.sin(e.yaw) * 0.55, 1.55, e.z + Math.cos(e.yaw) * 0.55, T.accent, 0.9, 1);
+      if (!e.glint && !M.shots && !M.blink && e.t >= M.wind - 0.2) { e.glint = true; glint(e, M.kind); }
       if (e.t >= M.wind) { e.state = 'act'; e.t = 0; actMove(e, d, toP); }
     } else if (e.state === 'act') {
       const M = e.mv;
@@ -494,7 +531,7 @@ export function createEnemies(G) {
       if (M.arms) M.arms.forEach((A, j) => { A.rotation.x = stag ? 0.6 : e.boss ? -(e.raise || 0) * 2.4 - wk * (e.move === 'sweep' ? 1.2 : 0) + ak * 1.3 : -sw * 0.8 * (j ? 1 : -1) - wk * 2.2 + ak * 1.8;
         if (e.boss && e.move === 'sweep') A.rotation.z = (j ? 1 : -1) * wk * 0.8; });
       if (M.shield && !stag) { const up = (e.state === 'chase' || e.state === 'sleep' || e.state === 'wind' && e.mv?.kind !== 'red') ? 1 : 0; M.arms[0].rotation.x = -1.15 * up - (e.mv?.id === 'bash' ? wk * 0.6 : 0); M.arms[0].rotation.z = 0.5 * up; }
-      M.body.rotation.x = stag ? 0.55 : (e.hurtT > 0 ? -0.25 * e.hurtT / 0.18 : 0) + wk * (e.boss ? -0.15 : -0.2) + ak * 0.35 + (stun ? -0.2 : 0);
+      M.body.rotation.x = stag ? 0.55 : e.state === 'flinch' ? -0.42 * Math.sin(Math.min(1, e.t / e.flinchD) * Math.PI) - 0.1 : (e.hurtT > 0 ? -0.25 * e.hurtT / 0.18 : 0) + wk * (e.boss ? -0.15 : -0.2) + ak * 0.35 + (stun ? -0.2 : 0);
       if (stag && Math.random() < 0.4) { const a = G.time * 5 + Math.random(), H = head(e); fx.P.add({ x: e.x + Math.cos(a) * 0.5 * e.scale, y: H * 0.85, z: e.z + Math.sin(a) * 0.5 * e.scale, life: 0.4, size: 0.1, tile: 3, col: '#ffd860', k: 3 }); }
       const bob = M.float ? Math.sin(G.time * 2 + i) * 0.15 + 0.35 : stag ? -0.2 * e.scale * M.h * 0.15 : Math.abs(Math.sin(e.walk)) * 0.06 * (mv ? 1 : 0);
       if (e.state !== 'spawn') M.g.position.set(e.x, bob, e.z); else M.g.position.x = e.x, M.g.position.z = e.z;
@@ -508,8 +545,8 @@ export function createEnemies(G) {
   const alive = () => list.filter(e => !e.dead);
   function nearest(x, z, maxD = 1e9, skip) { let best = null, bd = maxD; for (const e of list) { if (e.dead || e.state === 'spawn' || skip && skip.has(e)) continue; const d = Math.hypot(e.x - x, e.z - z) - e.T.r * e.scale; if (d < bd) { bd = d; best = e; } } return best; }
   function inRadius(x, z, r) { return list.filter(e => !e.dead && e.state !== 'spawn' && Math.hypot(e.x - x, e.z - z) < r + e.T.r * e.scale); }
-  function clear() { for (const e of list) scene.remove(e.M.g); list.length = 0; for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0; }
-  const BX = { G, fx, tele, shoot, spawn, slamFx, face, KIND_COL, sfx, canMove, speedK, head, inShape, meteorRock, list };
+  function clear() { G.pickups && G.pickups.clear(); for (const e of list) scene.remove(e.M.g); list.length = 0; for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0; }
+  const BX = { G, fx, tele, shoot, spawn, slamFx, face, KIND_COL, sfx, canMove, speedK, head, inShape, meteorRock, list, glint };
   const BR = createBossRuntime(BX); BX.rt = BR; H.fx = fx; H.G = G;
   return { list, spawn, hit, damage, root, update, alive, nearest, inRadius, wake, clear, tele, resetAll, head, shoot, BR };
 }

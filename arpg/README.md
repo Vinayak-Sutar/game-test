@@ -30,7 +30,7 @@ Every key can be changed in **Keys** (title screen, or the button at the top rig
 | Move | W A S D | left stick | left stick |
 | Sword | LMB: tap for a 3-hit light combo; hold to charge a heavy (big poise damage). On a staggered foe in front of you: **riposte** (×3). Hits refill a little mana. | RB | big button |
 | Spells | 12 quick-slots: **1 2 3 F**, **Q E R 4**, **Z X C RMB**. **Tap**: cast at your target (the locked foe, else the foe nearest the cursor, else the cursor). **Hold**: the spell's shape shows on the ground; release to cast there. | hold **LT**, then A / B / X / Y casts the current group of 4; D-pad ◀ ▶ switches group; the right stick aims a held cast | four spell buttons follow the current group; ⟳ switches group |
-| Ward | **F** by default (the fourth slot of group 1, so LT + Y on a controller): hold it to raise the seal (5 mana; blocks 70% of a hit from the front, drains stamina). Raised just as a blow lands (**perfect**, 0.18 s): no damage, the attacker's poise takes a big hit, projectiles fly back, and you get the 5 mana back plus 5. Red-flare attacks go straight through. | its face button | its spell button |
+| Ward | **F** by default (the fourth slot of group 1, so LT + Y on a controller): hold it to raise the seal (5 mana). It works like a real shield: a blocked blow costs stamina (more for bigger blows), never health; if the stamina runs out your guard breaks and you reel. It turns by itself to face the foe that's attacking (or your lock-on target), and you can raise it in a sword swing's recovery. Raised up to 0.25 s before a blow lands (**perfect**; watch for the glint on the weapon): no cost, the attacker's poise takes a big hit, projectiles fly back, and you get the 5 mana back plus 8 and some stamina. Red-flare attacks, ground waves and area hazards (burning ground, falling rocks, glyphs) go straight through. | its face button | its spell button |
 | Lock on | Tab or middle mouse (again to release) | R3 | automatic soft lock |
 | Dash | Shift: along WASD; brief invulnerability; 25 stamina; cancels a cast (half its mana back) | B | » |
 | Jump | Space: clears ground shockwaves | A | ⤒ |
@@ -53,7 +53,8 @@ Every key can be changed in **Keys** (title screen, or the button at the top rig
 - **Shards** come from kills. When you die they stay where you fell (in a boss arena: at its gate). Walk over the green
   mark to take them back; die before you do and they are gone.
 - **Mana is scarce.** Out of a fight it creeps back only to 30%. Beyond that it comes from sword hits, combos, perfect
-  Wards and mana flasks.
+  Wards (+8), perfect dodges (+6: dash through a blow that would have hit you), mana orbs (80% of fallen foes drop one:
+  8 from a Husk, up to 25 from a Brute; walk near it and it flies to you) and mana flasks.
 
 ## How a fight works
 

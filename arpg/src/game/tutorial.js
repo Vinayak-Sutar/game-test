@@ -118,7 +118,7 @@ export function createTutorial(G) {
       update(dt, R) { if (R.circleT > 0) { R.circleT -= dt; if (R.dums.filter(e => e.c.rooted > 0 && !R.pre.has(e)).length >= 2) { R.circleT = 0; credit('circle'); } } },
       done(R) { for (const e of R.dums || []) remove(e); },
     },
-    { title: 'Resources', hint: () => 'Mana is precious. It comes from sword hits, combos, perfect Wards and flasks. Rest at a shrine to refill everything.',
+    { title: 'Resources', hint: () => 'Mana is precious. It comes from sword hits, combos, perfect Wards, perfect dodges, the orbs fallen foes drop, and flasks. Rest at a shrine to refill everything.',
       steps: [
         { id: 'mana', need: 1, text: () => `Your mana is empty, and out of a fight it creeps back only to 30%. Hit the dummy with ${k('sword')} until you have 45 mana.` },
         { id: 'flask', need: 1, text: () => `Drink a mana flask ${k('mpFlask')}. It takes a moment and slows you: drink when it's safe.` },

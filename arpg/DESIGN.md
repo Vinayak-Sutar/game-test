@@ -28,7 +28,7 @@ valley. Milestones 2 and 3 are below.
 | **RMB, 1, 2, 3** | 4 spell quick-slots |
 | **Shift** | dash along WASD: i-frames; costs stamina |
 | **Space** | jump: clears floor shockwaves |
-| **F** | **Ward** (off-hand seal). Tap for a 0.18 s perfect window: projectiles fly back to the shooter and melee attackers take big poise damage. Hold to keep a barrier (blocks 70%, drains stamina; it breaks at 0). |
+| **F** | **Ward** (off-hand seal). Tap for a 0.25 s perfect window: projectiles fly back to the shooter and melee attackers take big poise damage. Hold to keep a barrier: a real shield (blocks all damage from the front at a stamina cost of 10 + 0.6 × damage; it breaks at 0). |
 | **Middle mouse / E** | hard lock-on (souls-style); press again or kill the target to release |
 | **Q / R** | health flask / mana flask |
 | **Tab** (Milestone 2) | grimoire wheel: every learned spell, with time slowed to 30% (not paused, to keep the tension). Click to cast; press a slot key to equip. |
@@ -39,7 +39,7 @@ valley. Milestones 2 and 3 are below.
 |---|---|---|
 | **Health** | 200 | No regeneration; flasks only. Ordinary hits take 8–15% of your health. |
 | **Mana** | 100 | **No regeneration in combat**, slow regeneration after 5 s out of combat. Refilled by sword hits (+6 light, +14 heavy), by combos (+10) and by the mana flask (+60). |
-| **Stamina** | 100 | Recovers 40/s after a 0.5 s pause. Costs: dash 25, light swing 12, heavy 28, spell cast 8, ward 10/s plus 20 per blocked hit. At 0 you're **exhausted** for 1 s: no dash. |
+| **Stamina** | 100 | Recovers 40/s after a 0.5 s pause. Costs: dash 25, light swing 12, heavy 28, spell cast 8, ward 10/s plus 10 + 0.6 × damage per blocked hit. At 0 you're **exhausted** for 1 s: no dash. |
 | **Flasks** | 3 health + 2 mana | Refilled at shrines (Milestone 2, where you choose the split). |
 
 ### Casting (Avowed-style: tap is quick, hold is deliberate)
@@ -153,7 +153,29 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 ## Milestone 2, part A: what's built
 
 - **Ward is a spell** (`spells.js`, `guard: true`): put it on any slot and hold that slot. Raising it costs 5 mana; a
-  perfect Ward refunds that and adds 5.
+  perfect Ward refunds that and adds 8.
+
+## After Milestone 2: shield, flinch, mana sources
+
+- **Ward is a real shield** (`combat.js` `wardHit`, `blockCost`). A blocked hit costs stamina, never health. A broken
+  guard still stops the blow, but leaves you reeling for 0.9 s. These go through it: red attacks, ground waves, and
+  anything without an attacker (burning ground, falling rocks, glyphs, the tutorial's flame bar).
+- **Making the perfect Ward reliable**:
+  - the window is 0.25 s;
+  - the perfect cone is wider (230°) than the block cone (180°);
+  - a raised Ward turns to the foe winding up (or the lock-on target);
+  - it can cut into a sword swing's recovery or a heavy's charge;
+  - every enemy and boss blow shows a glint on the weapon 0.2 s before it lands (white / gold / red).
+- **Flinch** (`enemies.js` `flinch`): a clean hit makes a small foe reel (0.38 s, or 0.62 s for a heavy), which
+  cancels a normal windup.
+  - Exceptions: bosses, still foes, elites hit by a light attack, red windups, and gold windups unless hit by a heavy.
+  - After three reels within 2.5 s, the next hit is shrugged off: 1.4 s of armour, and it answers at once.
+- **Attack turns**: at most two melee foes (and two casters) wind up at once. The others hang back, circle and wait.
+- **Mana sources**:
+  - a perfect dodge (once per dash, +6 mana, +15 stamina);
+  - a perfect Ward (+8 and +10 stamina);
+  - mana orbs from 80% of fallen foes (`stats.js` `manaDrop`; `pickups.js`), which fly to you when you're near
+    unless your mana is full.
 - **12 quick-slots in 3 groups of 4.**
   - Keyboard: 1 2 3 F, Q E R 4, Z X C and RMB (Ward on F by default); all keys can be remapped (`input.js`, saved as `rw_keys_v2`).
   - Controller: hold LT and press a face button to cast the current group; the D-pad switches group.

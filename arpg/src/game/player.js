@@ -42,6 +42,14 @@ export function createPlayer(G, spawn) {
   const softTarget = () => (G.lock && !G.lock.dead ? G.lock : G.hover && !G.hover.dead ? G.hover : null);
   const hitArc = (x, z, yaw, r, arc) => enemies().inRadius(x, z, r).filter(e => Math.abs(angDiff(Math.atan2(e.x - x, e.z - z), yaw)) < arc / 2 || Math.hypot(e.x - x, e.z - z) < e.T.r * e.scale + 0.6);
   const busy = () => P.action && P.action.t < P.action.lockT;
+  // Ward can cut into a sword swing's recovery (after the blade has landed), not into its windup
+  const guardFree = () => !P.action || P.action.t >= (P.action.guardT ?? P.action.lockT);
+  // a raised Ward turns to meet the threat: the lock-on target, else the nearest foe winding up an attack, else the cursor
+  function wardYaw() {
+    if (G.lock && !G.lock.dead) return faceYaw();
+    let best = null, bd = 7; for (const e of G.enemies.list) { if (e.dead || e.state !== 'wind' && e.state !== 'act') continue; const d = Math.hypot(e.x - P.x, e.z - P.z) - e.T.r * e.scale; if (d < bd) { bd = d; best = e; } }
+    return best ? Math.atan2(best.x - P.x, best.z - P.z) : faceYaw();
+  }
   const say = (txt, col, o = {}) => G.num(P.x, 2.4, P.z, txt, { txt: true, col, ...o });
   function endAction(cancel) {
     const A = P.action; if (!A) return;
@@ -74,7 +82,7 @@ export function createPlayer(G, spawn) {
     const i = G.time - P.comboT < 0.65 ? (P.comboI + 1) % 3 : 0; P.comboI = i;
     const S = LIGHT[i], yaw = faceYaw(), dur = S.w + S.s + S.r; let hit = false;
     P.yaw = yaw; sfx('swing');
-    P.action = { t: 0, dur, lockT: S.w + S.s + S.r * 0.4, moveK: 0, lunge: S.lunge, trailCol: '#fff0d8',
+    P.action = { t: 0, dur, lockT: S.w + S.s + S.r * 0.4, guardT: S.w + S.s + 0.04, moveK: 0, lunge: S.lunge, trailCol: '#fff0d8',
       atk: t => ({ kind: S.kind, ph: phase(t, S.w, S.s, 0.02, S.r), charge: 0, trail: t > S.w * 0.6 && t < S.w + S.s + 0.06, glow: 0.4 }),
       update(dt, t) { if (!hit && t >= S.w) { hit = true; P.comboT = G.time + S.s + S.r; strikeArc(S, yaw, false); } } };
   }
@@ -82,12 +90,12 @@ export function createPlayer(G, spawn) {
     if (!hasStamina(P.st)) { say('NO STAMINA', '#c8e86a', { small: true }); return; }
     const yaw0 = faceYaw(); P.yaw = yaw0; let released = false, k = 0, strikeT = -1, yaw = yaw0;
     const HS = { reach: 3.0, arc: 1.6 };
-    P.action = { t: 0, dur: 99, lockT: 99, moveK: 0.25, heavy: true, trailCol: '#ffe0b0',
+    P.action = { t: 0, dur: 99, lockT: 99, guardT: 0, moveK: 0.25, heavy: true, trailCol: '#ffe0b0',
       atk: t => strikeT < 0 ? { kind: 3, ph: Math.min(0.95, t / 0.25), charge: k, glow: 0.4 + k, trail: false } : { kind: 3, ph: phase(t - strikeT, 0.001, 0.1, 0.04, 0.45), charge: k, glow: 1, trail: t - strikeT < 0.16 },
       update(dt, t) {
         if (strikeT < 0) { k = clamp((t - 0.1) / 0.8, 0, 1); yaw = faceYaw(); P.yaw = yaw; G.knight.bladeTip.getWorldPosition(V); if (Math.random() < 0.3 + k) fx.P.gather(V.x, V.y, V.z, '#ffd8a0', 0.6, 1);
           if (k >= 1 && !this.full) { this.full = true; fx.P.flash(V.x, V.y, V.z, '#ffd8a0', 1.2, 0.2); sfx('ward', 0); }
-          if (!input.down[0] || t > 1.6) { strikeT = t; spendStamina(P.st, STAM.heavy); sfx('swing'); this.lockT = t + 0.18 + 0.2; this.dur = t + 0.6; this.moveK = 0; this.lunge = 3; this.lungeT = t; } }
+          if (!input.down[0] || t > 1.6) { strikeT = t; spendStamina(P.st, STAM.heavy); sfx('swing'); this.lockT = t + 0.18 + 0.2; this.guardT = t + 0.2; this.dur = t + 0.6; this.moveK = 0; this.lunge = 3; this.lungeT = t; } }
         else if (!released && t - strikeT >= 0.08) { released = true; strikeArc(HS, yaw, true, k); }
       } };
   }
@@ -170,36 +178,51 @@ export function createPlayer(G, spawn) {
 
   /* ---------------- getting hit */
   G.hurtPlayer = (dmg, o = {}) => {
-    if (P.dead || P.ghost || P.inv > 0) return null;
+    if (P.dead || P.ghost) return null;
+    // a perfect dodge: dashing through a real attack (not burning ground) refunds mana and stamina, once per dash
+    if (P.inv > 0) { if (P.dodgeWin > 0 && !P.dodgeGot && (o.src || o.shot || o.ground)) perfectDodge(); return null; }
     if (o.ground && P.y > 0.45) { say('JUMPED', '#ffe0a0'); return null; }   // shockwaves along the ground pass under a jump
     const sx = o.src && !o.src.dead && !o.shot ? o.src.x : o.x, sz = o.src && !o.src.dead && !o.shot ? o.src.z : o.z;
-    const facing = sx != null && Math.abs(angDiff(Math.atan2(sx - P.x, sz - P.z), P.yaw)) < WARD.arc / 2;
-    const w = wardHit(P.wardT, facing, dmg, !!o.red, P.st.v);
-    if (P.wardT != null && o.red && facing) say('UNBLOCKABLE', '#ff5a4a', { small: true });
+    const off = sx != null ? Math.abs(angDiff(Math.atan2(sx - P.x, sz - P.z), P.yaw)) : null;
+    // Ward stops what a shield could: not red attacks, ground waves or area hazards (anything with no attacker)
+    const unblockable = !!o.red || !!o.ground || !!o.aoe || !o.src && !o.shot;
+    const w = wardHit(P.wardT, off, dmg, unblockable, P.st.v);
+    if (P.wardT != null && unblockable && off != null && off < WARD.arc / 2) say('UNBLOCKABLE', '#ff5a4a', { small: true });
     if (w.perfect) {
       const hx = P.x + Math.sin(P.yaw) * 0.8, hz = P.z + Math.cos(P.yaw) * 0.8; fx.P.flash(hx, 1.2, hz, '#ffe8a0', 2.4, 0.25); fx.P.sparks(hx, 1.2, hz, '#ffe8a0', 26, 9, { size: 0.06 });
-      fx.ring(hx, hz, { r: 2.4, col: '#ffd860', k: 3, dur: 0.3 }); fx.hitstop(0.09); fx.shake(0.15); sfx('parry'); say('PERFECT WARD', '#ffe08a', { combo: true });
+      fx.ring(hx, hz, { r: 2.4, col: '#ffd860', k: 3, dur: 0.3 }); fx.ring(hx, hz, { r: 4.2, col: '#fff2c8', k: 2, dur: 0.45, w: 0.05 }); fx.light(hx, 1.4, hz, '#ffe8a0', 30, 8, 0.25);
+      fx.hitstop(0.13); fx.shake(0.18); sfx('parry'); say('PERFECT WARD', '#ffe08a', { combo: true }); P.st.v = Math.min(P.st.max, P.st.v + 10);
       if (!P.wardPaid) { P.wardPaid = true; G.addMana(MANA.wardCost); } G.addMana(MANA.wardPerfect); G.onPerfectWard && G.onPerfectWard(o); G.ev && G.ev('perfectWard', { shot: !!o.shot });
       if (o.shot) return { reflect: true };
       if (o.src && !o.src.dead) G.enemies.hit(o.src, { amt: 1, el: 'phys', poise: WARD.perfectPoise, fromX: P.x, fromZ: P.z, noCombo: true });
       return { parry: true };
     }
-    if (w.blocked) { drainStamina(P.st, w.stamina); dmg = w.taken; fx.P.sparks(P.x + Math.sin(P.yaw) * 0.8, 1.2, P.z + Math.cos(P.yaw) * 0.8, '#ffd27a', 10, 5, { size: 0.05 }); sfx('hit', 40);
-      if (w.broken) { P.wardT = null; P.stunT = 0.8; say('GUARD BROKEN', '#ff8a5a'); fx.shake(0.3); } }
+    if (w.blocked) {   // a real shield: the blow costs stamina, not health
+      drainStamina(P.st, w.stamina); P.combatT = 0; const hx = P.x + Math.sin(P.yaw) * 0.8, hz = P.z + Math.cos(P.yaw) * 0.8;
+      fx.P.sparks(hx, 1.2, hz, '#ffd27a', 14, 6, { size: 0.05 }); fx.P.flash(hx, 1.2, hz, '#ffd27a', 1.0, 0.12); sfx('hit', 40); fx.hitstop(0.04); fx.shake(0.08);
+      if (o.kb && o.x != null) { const dx = P.x - o.x, dz = P.z - o.z, l = Math.hypot(dx, dz) || 1; P.vx += dx / l * o.kb * 0.35; P.vz += dz / l * o.kb * 0.35; }
+      if (w.broken) { P.wardT = null; P.stunT = 0.9; say('GUARD BROKEN', '#ff8a5a'); fx.shake(0.3); } else say('BLOCKED', '#d8c8a8', { small: true });
+      G.ev && G.ev('block', { broken: w.broken }); return { blocked: true };
+    }
     dmg = Math.round(dmg * (0.92 + Math.random() * 0.16));
     P.hp -= dmg; P.hurtT = 0.35; P.inv = 0.2; P.combatT = 0;
     G.num(P.x, 2.2, P.z, dmg, { col: '#ff5a4a' }); fx.shake(Math.min(0.45, 0.12 + dmg / 120)); fx.tint('#ff1a10', Math.min(0.35, dmg / 90)); sfx('hurt', 80);
     // a hit breaks whatever you were doing (casts refund half their mana)
-    if (!w.blocked) { if (P.action) { if (P.action.spell && !P.action.released) say('INTERRUPTED', '#9ab8ff'); endAction(true); } P.aiming = null; P.stunT = Math.max(P.stunT, o.grab ? 0.7 : 0.18); }
-    if (o.kb && o.x != null) { const dx = P.x - o.x, dz = P.z - o.z, l = Math.hypot(dx, dz) || 1, k = w.blocked ? 0.4 : 1; P.vx += dx / l * o.kb * k; P.vz += dz / l * o.kb * k; }
+    if (P.action) { if (P.action.spell && !P.action.released) say('INTERRUPTED', '#9ab8ff'); endAction(true); } P.aiming = null; P.stunT = Math.max(P.stunT, o.grab ? 0.7 : 0.18);
+    if (o.kb && o.x != null) { const dx = P.x - o.x, dz = P.z - o.z, l = Math.hypot(dx, dz) || 1; P.vx += dx / l * o.kb; P.vz += dz / l * o.kb; }
     if (P.hp <= 0) G.die();
     return { hit: true };
   };
 
+  function perfectDodge() {
+    P.dodgeGot = true; G.addMana(MANA.perfectDodge); P.st.v = Math.min(P.st.max, P.st.v + 15);
+    say('PERFECT DODGE', '#9ad8ff', { small: true }); fx.P.flash(P.x, 1.1, P.z, '#9ad8ff', 1.4, 0.2); fx.P.sparks(P.x, 1.1, P.z, '#bfe0ff', 12, 4, { size: 0.04 }); sfx('blink', 40);
+    G.ev && G.ev('perfectDodge', {});
+  }
   /* ---------------- movement: dash, jump */
   function startDash(dx, dz) {
     if (!spendStamina(P.st, STAM.dash)) { say('NO STAMINA', '#c8e86a', { small: true }); return; }
-    if (P.action) endAction(true); P.aiming = null; P.wardT = null;
+    if (P.action) endAction(true); P.aiming = null; P.wardT = null; P.dodgeWin = DASH_T + 0.06; P.dodgeGot = false;
     P.dashT = DASH_T; P.dashX = dx; P.dashZ = dz; P.yaw = Math.atan2(dx, dz); P.inv = Math.max(P.inv, DASH_T + 0.06); P.ghostT = 0;
     if (P.air) P.vy = Math.max(P.vy, 0);
     sfx('dash', 60); knight.afterimage(); fx.P.smoke(P.x, 0.15, P.z, '#9a9080', 7, { size: 0.6, life: 0.55 });
@@ -227,7 +250,7 @@ export function createPlayer(G, spawn) {
   /* ---------------- per frame */
   let lmbT = -1;
   function update(dt) {
-    P.inv = Math.max(0, P.inv - dt); P.hurtT = Math.max(0, P.hurtT - dt); P.stunT = Math.max(0, P.stunT - dt); P.bufT = Math.max(0, P.bufT - dt); P.combatT += dt;
+    P.inv = Math.max(0, P.inv - dt); P.dodgeWin = Math.max(0, (P.dodgeWin || 0) - dt); P.hurtT = Math.max(0, P.hurtT - dt); P.stunT = Math.max(0, P.stunT - dt); P.bufT = Math.max(0, P.bufT - dt); P.combatT += dt;
     for (const k in G.cds) G.cds[k] = Math.max(0, G.cds[k] - dt);
     tickStamina(P.st, dt, P.wardT != null);
     // mana: none back in a fight, slowly out of it
@@ -243,7 +266,7 @@ export function createPlayer(G, spawn) {
     // ward (hold F): raised when free (or in an action's recovery)
     // Ward is a spell held on its slot: raising it costs mana (refunded, and more, by a perfect Ward); holding drains stamina
     let wardKey = -1; for (let s = 1; s <= NSPELL; s++) if (input.down[s] && SPELLS[G.spellSlots[s - 1]]?.guard) { wardKey = s; break; }
-    if (!stunned && wardKey > 0 && hasStamina(P.st)) { if (P.wardT == null && !busy()) {
+    if (!stunned && wardKey > 0 && hasStamina(P.st)) { if (P.wardT == null && guardFree()) {
         if (P.mana < MANA.wardCost) { if (input.pressed[wardKey]) { say('NOT ENOUGH MANA', '#7aa8ff'); sfx('nomana'); G.hud.flashSlot(wardKey, true); } }
         else { if (P.action) endAction(); P.aiming = null; P.wardT = 0; P.wardPaid = false; P.mana -= MANA.wardCost; spendStamina(P.st, 0); sfx('ward', 60); G.hud.flashSlot(wardKey); } } }
     else P.wardT = null;
@@ -277,7 +300,7 @@ export function createPlayer(G, spawn) {
     P.speed = Math.hypot(P.vx, P.vz);
     updAir(dt);
     // facing: warding faces the threat (lock, else cursor); free movement faces the way you walk
-    if (P.wardT != null) P.yaw += angDiff(faceYaw(), P.yaw) * (1 - Math.exp(-12 * dt));
+    if (P.wardT != null) P.yaw += angDiff(wardYaw(), P.yaw) * (1 - Math.exp(-18 * dt));
     else if (!P.action && !P.aiming && P.speed > 0.4) P.yaw += angDiff(Math.atan2(P.vx, P.vz), P.yaw) * (1 - Math.exp(-14 * dt));
     // the ward disc
     const wv = P.wardT != null ? (P.wardT <= WARD.perfect ? 1 : 0.45) : 0; wardMat.opacity += (wv - wardMat.opacity) * Math.min(1, dt * 20);

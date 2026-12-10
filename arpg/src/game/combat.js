@@ -95,7 +95,7 @@ export const canMove = c => canAct(c) && c.rooted <= 0;
 export const speedK = c => (c.frostbite > 0 ? FROSTBITE_SLOW : 1);
 
 /* ---------------------------------------------------------------- the player's stamina */
-export const STAM = { max: 100, regen: 40, delay: 0.5, dash: 25, light: 12, heavy: 28, cast: 8, jump: 10, wardPerS: 10, block: 20, exhaust: 1 };
+export const STAM = { max: 100, regen: 40, delay: 0.5, dash: 25, light: 12, heavy: 28, cast: 8, jump: 10, wardPerS: 10, exhaust: 1 };
 export function createStamina(max = STAM.max) { return { v: max, max, t: 99, ex: 0 }; }
 // souls rule: an action is allowed with any stamina left (it can go to 0), not while exhausted
 export const hasStamina = s => s.v > 0 && s.ex <= 0;
@@ -104,14 +104,19 @@ export function drainStamina(s, n) { s.v = Math.max(0, s.v - n); s.t = 0; if (s.
 export function tickStamina(s, dt, holding = false) { s.ex = Math.max(0, s.ex - dt); s.t += dt; if (s.t > STAM.delay && !holding) s.v = Math.min(s.max, s.v + STAM.regen * dt); }
 
 /* ---------------------------------------------------------------- the player's Ward */
-export const WARD = { perfect: 0.18, block: 0.3, arc: 2.6, perfectPoise: 40 };
-// wardAge: seconds since Ward was raised (null = not warding). facing: is the source inside the ward's front arc.
-// Returns { taken, perfect, blocked, broken, stamina }
-export function wardHit(wardAge, facing, dmg, red, stamina) {
-  if (wardAge == null || red || !facing) return { taken: dmg, perfect: false, blocked: false, broken: false, stamina: 0 };
-  if (wardAge <= WARD.perfect) return { taken: 0, perfect: true, blocked: true, broken: false, stamina: 0 };
-  const broken = stamina <= STAM.block;
-  return { taken: broken ? Math.round(dmg * 0.7) : Math.round(dmg * WARD.block), perfect: false, blocked: true, broken, stamina: STAM.block };
+// Ward is a real shield: a blocked hit costs stamina, never health. Area attacks (ground waves, burning
+// ground, falling rocks), red attacks and hits from behind go through it.
+// perfect: seconds after raising it that count as a perfect Ward; arc / perfectArc: the cone it covers (radians)
+export const WARD = { perfect: 0.25, arc: 3.2, perfectArc: 4.0, perfectPoise: 40 };
+export const blockCost = dmg => Math.round(10 + dmg * 0.6);
+// wardAge: seconds since it was raised (null: not raised) · off: |angle| between facing and the hit (null: no source)
+export function wardHit(wardAge, off, dmg, unblockable, stamina) {
+  const none = { taken: dmg, perfect: false, blocked: false, broken: false, stamina: 0 };
+  if (wardAge == null || unblockable || off == null) return none;
+  if (wardAge <= WARD.perfect && off < WARD.perfectArc / 2) return { taken: 0, perfect: true, blocked: true, broken: false, stamina: 0 };
+  if (off >= WARD.arc / 2) return none;
+  const cost = blockCost(dmg);
+  return { taken: 0, perfect: false, blocked: true, broken: stamina < cost, stamina: cost };   // a broken guard still stops the blow, but leaves you reeling
 }
 // an interrupted cast refunds half of its mana
 export const interruptRefund = cost => Math.floor(cost / 2);
