@@ -1,5 +1,6 @@
-// The level: a winding valley of rooms joined by paths, walled by cliffs. Walkable space is a signed distance field
-// (circles + capsules); the terrain, the props and the encounter rooms all come from it. Art is the faceted kit from
+// A level (one region): rooms joined by paths, walled by cliffs, built from a layout (layouts.js). Walkable space is a
+// signed distance field (circles + capsules); the terrain, the props and the rooms all come from it. Everything goes in
+// one group so the region can be disposed when you travel. Art is the faceted kit from
 // the main game (stylelab/kit.js: trees, rocks, columns, blocks, braziers, grass) with its painterly material.
 import * as THREE from 'three';
 import { painterlyMat } from '../stylelab/styles.js';
@@ -14,21 +15,14 @@ const FACET = { flat: true, smooth: false };
 const R = [Math.SQRT1_2, -Math.SQRT1_2], F = [-Math.SQRT1_2, -Math.SQRT1_2], TOWARD_CAM = [Math.SQRT1_2, Math.SQRT1_2];
 const W = (u, v) => ({ x: u * R[0] + v * F[0], z: u * R[1] + v * F[1] });
 
-// rooms (circles) and paths (capsules between points)
-const ROOMS = [
-  { id: 'camp', u: 0, v: 0, r: 9, floor: 'dirt' },
-  { id: 'glade', u: 5, v: 25, r: 11 },
-  { id: 'ruins', u: -7, v: 50, r: 11, floor: 'stone' },
-  { id: 'hollow', u: 6, v: 75, r: 12 },
-  { id: 'arena', u: 0, v: 104, r: 16, floor: 'stone' },
-];
-const PATHS = [[[0, 6], [1, 12], [4, 17]], [[5, 33], [0, 38], [-5, 43]], [[-6, 58], [-3, 63], [3, 68]], [[5, 84], [2, 89], [0, 92]]];
+export { W };
 
-export function createLevel(scene, fx) {
-  const rooms = ROOMS.map(r => ({ ...r, ...W(r.u, r.v) }));
-  const caps = []; for (const p of PATHS) for (let i = 0; i < p.length - 1; i++) { const a = W(...p[i]), b = W(...p[i + 1]); caps.push({ a, b, r: 3.6 }); }
-  // link each path's ends into the rooms they join
-  const ends = [[0, 1], [1, 2], [2, 3], [3, 4]]; PATHS.forEach((p, i) => { const A = rooms[ends[i][0]], B = rooms[ends[i][1]], s = W(...p[0]), e = W(...p[p.length - 1]); caps.push({ a: A, b: s, r: 3.6 }, { a: e, b: B, r: 3.6 }); });
+export function createLevel(sceneRoot, fx, L) {
+  const scene = new THREE.Group(); sceneRoot.add(scene);   // everything of this region, removed by dispose()
+  const rooms = L.rooms.map(r => ({ ...r, ...W(r.u, r.v) })), byId = id => rooms.find(r => r.id === id);
+  const caps = [];
+  for (const p of L.paths) { const pts = p.pts.map(q => W(...q)); for (let i = 0; i < pts.length - 1; i++) caps.push({ a: pts[i], b: pts[i + 1], r: p.w ?? 3.6 });
+    caps.push({ a: byId(p.a), b: pts[0], r: p.w ?? 3.6 }); if (p.b) caps.push({ a: pts[pts.length - 1], b: byId(p.b), r: p.w ?? 3.6 }); }
   const colliders = [];   // { x, z, r } solid props inside walkable space
 
   const segD = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz; const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / L, 0, 1); return Math.hypot(x - a.x - dx * t, z - a.z - dz * t); };
@@ -88,7 +82,7 @@ export function createLevel(scene, fx) {
   const skirt = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0d0c12' })); skirt.position.y = -0.5; scene.add(skirt);
 
   /* ---------------------------------------------------------------- props */
-  const r = rng(11), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
+  const r = rng(L.seed ?? 11), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
   const terrainH = (x, z) => { const i = clamp(Math.round((x - minX) / STEP), 0, NX), j = clamp(Math.round((z - minZ) / STEP), 0, NZ); return hAt(i, j); };
   const instanced = (geos, list, place) => geos.forEach((g, vi) => { const L = list.filter((_, i) => i % geos.length === vi); if (!L.length) return; const im = new THREE.InstancedMesh(g, mat, L.length);
     L.forEach((s, i) => { place(s); im.setMatrixAt(i, m4); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); });
@@ -111,8 +105,8 @@ export function createLevel(scene, fx) {
   instanced([3, 4, 5, 6].map(sd => rockGeo(FACET, PAL, sd, 1)), rocks, s => { qt.setFromEuler(e3.set((r() - 0.5) * 0.3, s.ry, 0)); m4.compose(v3.set(s.x, s.y, s.z), qt, s3.set(s.sc * 1.1, s.sc * s.sy, s.sc * 1.1)); });
   // ruins: columns (some broken) and fallen blocks in the stone rooms
   const columns = [], blocks = [];
-  for (const room of rooms.filter(q => q.floor === 'stone')) {
-    const n = room.id === 'arena' ? 10 : 7, rad = room.r - (room.id === 'arena' ? 3 : 3.5);
+  for (const room of rooms.filter(q => q.cols)) {
+    const n = room.cols, rad = room.r - (room.r > 14 ? 3 : 3.5);
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.3, x = room.x + Math.cos(a) * rad, z = room.z + Math.sin(a) * rad; if (sdf(x, z) > -1.2) continue;
       const broken = r() < 0.45; columns.push({ x, z, h: broken ? 1.2 + r() * 2 : 5.2, broken }); colliders.push({ x, z, r: 0.55 }); }
     for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = room.r * (0.5 + r() * 0.5), x = room.x + Math.cos(a) * d, z = room.z + Math.sin(a) * d; blocks.push({ x, z, ry: r() * 6.28, s: 0.5 + r() * 0.7, tilt: (r() - 0.5) * 0.5 }); if (sdf(x, z) < -0.5 && blocks[blocks.length - 1].s > 0.8) colliders.push({ x, z, r: 0.6 }); }
@@ -131,14 +125,19 @@ export function createLevel(scene, fx) {
     const coal = new THREE.Mesh(new THREE.CircleGeometry(0.42, 7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff6a20').multiplyScalar(3) })); coal.position.set(x, 1.24, z); scene.add(coal);
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: DECALS.pool, color: new THREE.Color('#ff8a3a').multiplyScalar(0.35), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); pool.position.set(x, 0.04, z); pool.renderOrder = 3; scene.add(pool);
     braziers.push({ x, z, t: Math.random() }); };
-  for (const room of rooms) { const n = room.id === 'arena' ? 4 : room.id === 'camp' ? 2 : room.floor === 'stone' ? 2 : 0;
+  for (const room of rooms) { const n = room.braz || 0;
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.8, d = room.r - 2.2; addBrazier(room.x + Math.cos(a) * d, room.z + Math.sin(a) * d); } }
   const bLights = [0, 1, 2].map(() => { const l = new THREE.PointLight('#ff9a4a', 0, 13, 1.5); scene.add(l); return l; });
 
-  // the rift gate at the arena's far side: a standing ring of stone with a swirling core (the level's goal marker)
-  const arena = rooms[4], gate = W(arena.u, arena.v + arena.r - 2.5), gateG = new THREE.Group(); gateG.position.set(gate.x, 0, gate.z); gateG.rotation.y = Math.atan2(TOWARD_CAM[0], TOWARD_CAM[1]); scene.add(gateG);
-  for (let i = 0; i < 11; i++) { const a = Math.PI * (i / 10), st = new THREE.Mesh(blockGeo(FACET, PAL, 0.9, 1.1, 0.9), mat); st.position.set(Math.cos(a) * 2.6, Math.sin(a) * 3.0 + 0.5, 0); st.rotation.z = a - Math.PI / 2; st.castShadow = true; gateG.add(st); }
-  colliders.push({ x: gate.x + (TOWARD_CAM[0] * 0) + R[0] * 2.6, z: gate.z + R[1] * 2.6, r: 0.6 }, { x: gate.x - R[0] * 2.6, z: gate.z - R[1] * 2.6, r: 0.6 });
+  // the rift gate at the first room's far side: a standing ring of stone with a swirling core (the run's end)
+  const first = rooms[0], gate = L.rift ? W(first.u, first.v + first.r - 2.5) : null;
+  if (gate) { const gateG = new THREE.Group(); gateG.position.set(gate.x, 0, gate.z); gateG.rotation.y = Math.atan2(TOWARD_CAM[0], TOWARD_CAM[1]); scene.add(gateG);
+    for (let i = 0; i < 11; i++) { const a = Math.PI * (i / 10), st = new THREE.Mesh(blockGeo(FACET, PAL, 0.9, 1.1, 0.9), mat); st.position.set(Math.cos(a) * 2.6, Math.sin(a) * 3.0 + 0.5, 0); st.rotation.z = a - Math.PI / 2; st.castShadow = true; gateG.add(st); }
+    colliders.push({ x: gate.x + R[0] * 2.6, z: gate.z + R[1] * 2.6, r: 0.6 }, { x: gate.x - R[0] * 2.6, z: gate.z - R[1] * 2.6, r: 0.6 }); }
+  // a solid wall across a corridor (mist gates, rune barriers): a row of colliders; remove() opens it
+  function addWall(x, z, yaw, width = 8) { const list = [], n = Math.ceil(width / 0.9), ax = Math.cos(yaw), az = -Math.sin(yaw);
+    for (let i = 0; i <= n; i++) { const k = (i / n - 0.5) * width, c = { x: x + ax * k, z: z + az * k, r: 0.55 }; colliders.push(c); list.push(c); }
+    return { remove() { for (const c of list) { const i = colliders.indexOf(c); if (i >= 0) colliders.splice(i, 1); } } }; }
 
   let t = 0;
   function update(dt, px, pz) {
@@ -151,10 +150,11 @@ export function createLevel(scene, fx) {
     // ambient motes drifting around the player
     if (Math.random() < dt * 14) { const a = Math.random() * 6.28, d = 4 + Math.random() * 14; fx.P.add({ x: px + Math.cos(a) * d, y: 0.4 + Math.random() * 2.5, z: pz + Math.sin(a) * d, vx: (Math.random() - 0.5) * 0.4, vy: 0.15, vz: (Math.random() - 0.5) * 0.4, life: 3 + Math.random() * 3, size: 0.05, tile: 4, col: Math.random() < 0.6 ? '#ffd27a' : '#9fd8ff', k: 1.8, turb: 0.6, drag: 0.4, fadeIn: 1 }); }
     // the gate's core
-    if (Math.abs(gate.x - px) + Math.abs(gate.z - pz) < 50 && Math.random() < dt * 30) { const a = Math.random() * 6.28, rr = 2.2 * Math.sqrt(Math.random()); const lx = Math.cos(a) * rr, ly = 2.5 + Math.sin(a) * rr * 1.1;
+    if (gate && Math.abs(gate.x - px) + Math.abs(gate.z - pz) < 50 && Math.random() < dt * 30) { const a = Math.random() * 6.28, rr = 2.2 * Math.sqrt(Math.random()); const lx = Math.cos(a) * rr, ly = 2.5 + Math.sin(a) * rr * 1.1;
       fx.P.add({ x: gate.x + R[0] * lx, y: ly, z: gate.z + R[1] * lx, life: 0.9, size: 0.5, size1: 0.1, tile: 0, col: '#b47aff', col1: '#4a1aff', k: 2.2, ox: gate.x, oz: gate.z, orbit: 3, pull: 1.5, drag: 0.5 }); }
   }
-  const spawn = { x: rooms[0].x, z: rooms[0].z };
-  return { sdf, push, walkable, roomOf, rooms, colliders, update, spawn, gate, arena, groundMat: mat, toward: TOWARD_CAM, W };
+  const spawn = W(...(L.spawn || [rooms[0].u, rooms[0].v]));
+  function dispose() { sceneRoot.remove(scene); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== mat && o.material.dispose) o.material.dispose(); }); mat.dispose(); }
+  return { sdf, push, walkable, roomOf, rooms, colliders, update, spawn, gate, layout: L, groundMat: mat, mat, toward: TOWARD_CAM, W, addWall, dispose, scene };
 }
 function rnd(a, b, r) { return a + r() * (b - a); }

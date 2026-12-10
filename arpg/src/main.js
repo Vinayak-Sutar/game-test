@@ -6,13 +6,15 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildKnight } from './actors/knight.js';
 import { loadRoster, activeChar } from './ui/roster.js';
-import { createInput } from './engine/input.js';
+import { createInput, NSPELL } from './engine/input.js';
 import { createPost } from './engine/post.js';
 import { audioInit, sfx, setSound, soundOn } from './engine/audio.js';
 import { createFX } from './vfx/fx.js';
 import { createReticle } from './vfx/reticle.js';
-import { createLevel } from './game/level.js';
 import { createEnemies } from './game/enemies.js';
+import { createWorld } from './game/world.js';
+import { createMenus } from './ui/menus.js';
+import { BOSSES } from './game/layouts.js';
 import { createSpells, SPELLS, SPELL_ORDER } from './game/spells.js';
 import { createPlayer } from './game/player.js';
 import { createHUD } from './ui/hud.js';
@@ -40,10 +42,9 @@ addEventListener('resize', resize); resize();
 
 /* ---------------------------------------------------------------- systems */
 const fx = createFX(scene, camera);
-const level = createLevel(scene, fx);
 const input = createInput(canvas);
 const aim = { x: 0, z: 0 };
-const G = { scene, camera, fx, level, input, aim, time: 0, paused: true, hover: null, lock: null, lastTarget: null, lastTargetT: -9, cds: {}, cdTot: {}, stats: { dmg: 1 } };
+const G = { scene, camera, fx, level: null, input, aim, sfx, time: 0, paused: true, hover: null, lock: null, lastTarget: null, lastTargetT: -9, cds: {}, cdTot: {}, stats: { dmg: 1 } };
 G.dmgK = () => G.stats.dmg;
 window.__G = G;
 
@@ -57,69 +58,41 @@ try { const ch = activeChar(loadRoster()); charName = ch.name; knight.equip(ch.l
 knight.setSheathed(false, false);
 $('#pname').textContent = charName;
 
-// spells: three learned to start with; four quick-slots (RMB, 1, 2, 3), saved
-const SLOTS_KEY = 'rw_spells_v1';
+// spells: the loadout is 12 quick-slots in 3 groups of 4 (saved); learned spells come from the save
+const SLOTS_KEY = 'rw_spells_v2', DEFAULT_SLOTS = ['frostbind', 'emberbolt', 'spark', 'ward', ...Array(NSPELL - 4).fill(null)];
 G.learned = new Set(SPELL_ORDER);
-G.spellSlots = (() => { try { const s = JSON.parse(localStorage.getItem(SLOTS_KEY)); if (Array.isArray(s) && s.length === 4 && s.every(id => id === null || SPELLS[id] && G.learned.has(id))) return s; } catch (_) {} return ['frostbind', 'emberbolt', 'spark', null]; })();
+G.spellSlots = (() => { try { const s = JSON.parse(localStorage.getItem(SLOTS_KEY)); if (Array.isArray(s) && s.length === NSPELL && s.every(id => id === null || SPELLS[id])) return s; } catch (_) {} return DEFAULT_SLOTS.slice(); })();
 G.saveSlots = () => { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(G.spellSlots)); } catch (_) {} };
 
 const enemies = createEnemies(G); G.enemies = enemies;
 const reticle = createReticle(scene); G.reticle = reticle;
-const player = createPlayer(G, level.spawn), P = player.P;
+const player = createPlayer(G, { x: 0, z: 0 }), P = player.P; G.player = player;
 const spells = createSpells(G); G.spells = spells;
+const world = createWorld(G); G.worldApi = world;
+if (Array.isArray(G.save.learned)) G.learned = new Set(G.save.learned.filter(id => SPELLS[id]));
 const hud = createHUD(G); G.hud = hud; G.num = hud.num;
+const menus = createMenus(G); G.openShrine = menus.openShrine;
+world.applyStats(true);
+world.loadRegion(G.save.started ? G.save.rest.region : 'valley', G.save.started ? 'shrine:' + G.save.rest.shrine : 'spawn', { quiet: true });
 
-/* ---------------------------------------------------------------- death, levels */
-G.die = () => { P.dead = true; P.hp = 0; P.action = null; G.lock = null; fx.shake(0.6); fx.tint('#600000', 0.6); sfx('bigBoom'); setTimeout(() => $('#death').classList.add('on'), 900); };
-$('#respawn').onclick = () => { $('#death').classList.remove('on'); player.respawn(); enemies.resetAll(); for (const id in roomState) if (!roomState[id].cleared) roomState[id].warned = false;
-  fx.P.flash(P.x, 1, P.z, '#ffd27a', 2.5); fx.pillar(P.x, P.z, { r: 1, h: 10, col: '#ffd27a', dur: 0.8 }); };
-function gainXp(n) { P.xp += n; while (P.xp >= P.xpNext) { P.xp -= P.xpNext; P.level++; P.xpNext = Math.round(60 * Math.pow(P.level, 1.55));
-  G.stats.dmg += 0.04; P.maxHp += 10; P.maxMana += 4; P.hp = P.maxHp;
-  fx.pillar(P.x, P.z, { r: 1.3, h: 16, col: '#ffd27a', k: 3, dur: 1.2, speed: -1.5 }); fx.ring(P.x, P.z, { r: 6, col: '#ffd27a', k: 3, dur: 0.8 });
-  fx.P.sparks(P.x, 1, P.z, '#ffe8a0', 40, 8, { elo: 0.5, ehi: 1.4, g: 2, life: 1.5 }); fx.light(P.x, 3, P.z, '#ffd27a', 40, 14, 1); sfx('level'); hud.banner('Level ' + P.level, 'Health and damage up'); } }
-
-/* ---------------------------------------------------------------- encounters: hand-placed, asleep until you come close */
-const R = level.rooms, room = id => R.find(r => r.id === id), W = level.W;
-// [type, du, dv] around each room's centre (valley coordinates)
-const PACKS = {
-  glade: [['husk', -2, 2], ['husk', 2, 3], ['husk', 0, -1], ['wisp', 1, 7]],
-  ruins: [['shield', 0, -1], ['husk', -3, 1], ['husk', 3, 1]],
-  hollow: [['brute', 0, 1], ['wisp', -4, 6], ['skitter', 3, -3], ['skitter', 4, -2], ['skitter', 3, -1], ['skitter', 5, -3]],
-};
-const roomState = {}; for (const r of R) roomState[r.id] = { cleared: r.id === 'camp', list: [], warned: false };
-let prev = room('camp');
-for (const id of ['glade', 'ruins', 'hollow']) { const r = room(id), face = Math.atan2(prev.x - r.x, prev.z - r.z);
-  for (const [type, du, dv] of PACKS[id]) { const p = W(r.u + du, r.v + dv); if (level.walkable(p.x, p.z, 0.6)) roomState[id].list.push(enemies.spawn(type, p.x, p.z, { sleep: true, room: id, pack: id, yaw: face })); }
-  prev = r; }
-// smaller packs along the paths
-const PATH_PACKS = [[2, 13, [['husk', 0, 0], ['husk', 1.4, 0.6]]], [-2, 40, [['skitter', 0, 0], ['skitter', 1, 0.8], ['skitter', -1, 0.6]]], [0, 64, [['husk', 0, 0], ['wisp', -1, 3]]], [2, 88, [['shield', 0, 0], ['husk', 1.8, -1]]]];
-PATH_PACKS.forEach(([u, v, list], i) => { for (const [type, du, dv] of list) { const p = W(u + du, v + dv); if (level.walkable(p.x, p.z, 0.5)) enemies.spawn(type, p.x, p.z, { sleep: true, pack: 'path' + i, yaw: Math.atan2(-level.toward[0], -level.toward[1]) }); } });
-// the boss waits in the arena
-const ARENA = room('arena'); enemies.spawn('colossus', ARENA.x, ARENA.z, { sleep: true, room: 'arena', yaw: Math.atan2(level.toward[0], level.toward[1]) });
-const NAMES = { glade: 'The Glade', ruins: 'The Broken Court', hollow: 'The Hollow' };
-function updEncounters() {
-  for (const id of ['glade', 'ruins', 'hollow']) { const st = roomState[id], r = room(id); if (st.cleared) continue;
-    const awake = st.list.some(e => !e.dead && e.state !== 'sleep');
-    if (awake && !st.warned) { st.warned = true; hud.banner(NAMES[id], 'Read them. Answer them.'); }
-    if (st.list.every(e => e.dead)) { st.cleared = true; P.checkpoint = { x: r.x, z: r.z }; P.flask.hp = P.flask.hpMax; P.flask.mp = P.flask.mpMax;
-      hud.toast(NAMES[id] + ' is quiet', 'Rest point set here. Flasks refilled.', '#9ad07a'); fx.pillar(r.x, r.z, { r: 1, h: 10, col: '#ffd27a', dur: 1 }); sfx('level'); updObjective(); } }
-}
-function updObjective() { const next = ['glade', 'ruins', 'hollow'].find(id => !roomState[id].cleared); $('#obj').textContent = next ? 'Clear ' + NAMES[next].toLowerCase() + '.' : boss.dead ? 'Step into the rift gate.' : 'Face what waits in the ruin arena.'; }
-const boss = enemies.list.find(e => e.boss); let won = false;
-G.bossIntro = e => { hud.banner(e.T.name, 'Guardian of the rift'); fx.shake(0.5); sfx('roar'); };
+/* ---------------------------------------------------------------- death, kills, bosses */
+G.die = () => { if (P.dead) return; P.dead = true; P.hp = 0; P.action = null; G.lock = null; fx.shake(0.6); fx.tint('#600000', 0.6); sfx('bigBoom'); world.onDeath();
+  $('#deathSub').textContent = world.trialOn ? 'The trial is over.' : G.save.drop ? 'Your Shards lie where you fell.' : ''; setTimeout(() => $('#death').classList.add('on'), 900); };
+$('#respawn').onclick = () => { $('#death').classList.remove('on'); world.respawn(); };
+G.bossIntro = e => { hud.banner(e.T.name, ''); fx.shake(0.5); sfx('roar'); };
 G.onKill = e => {
-  gainXp(e.T.xp); if (e === G.lock) G.lock = null;
-  if (e.elite) { P.flask.hp = Math.min(P.flask.hpMax, P.flask.hp + 1); hud.num(e.x, 3, e.z, '+1 HEALING FLASK', { txt: true, col: '#ff9a8a' }); }
-  if (e.boss) { won = true; hud.banner('Victory', 'The Colossus falls'); fx.tint('#ffd27a', 0.3); setTimeout(() => { hud.toast('The rift gate is open', 'Step into it to run the valley again.', '#b47aff'); updObjective(); }, 2500); }
+  world.kill(e); if (e === G.lock) G.lock = null;
+  if (e.boss) { hud.banner('Victory', e.T.name + ' falls'); fx.tint('#ffd27a', 0.3); }
 };
-updObjective();
 
 /* ---------------------------------------------------------------- aim, soft target, lock-on */
 const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitV = new THREE.Vector3(), ndc = new THREE.Vector2();
 function updAim() {
-  if (!input.touch) { ndc.set(input.mouse.x / innerWidth * 2 - 1, -(input.mouse.y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); if (ray.ray.intersectPlane(ground, hitV)) { aim.x = hitV.x; aim.z = hitV.z; }
+  if (!input.touch && !input.pad) { ndc.set(input.mouse.x / innerWidth * 2 - 1, -(input.mouse.y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); if (ray.ray.intersectPlane(ground, hitV)) { aim.x = hitV.x; aim.z = hitV.z; }
     G.hover = enemies.nearest(aim.x, aim.z, 3); $('#cur').classList.toggle('hot', !!G.hover); }
-  else { const t = G.lock && !G.lock.dead ? G.lock : enemies.nearest(P.x, P.z, 14); if (t) { aim.x = t.x; aim.z = t.z; } else { aim.x = P.x + Math.sin(P.yaw) * 7; aim.z = P.z + Math.cos(P.yaw) * 7; } G.hover = t; }
+  else { const t = G.lock && !G.lock.dead ? G.lock : enemies.nearest(P.x, P.z, 14); G.hover = t;
+    const pa = input.pad && input.padAim; if (pa) { const SR = [Math.SQRT1_2, -Math.SQRT1_2], SF = [-Math.SQRT1_2, -Math.SQRT1_2]; aim.x = P.x + (pa.x * SR[0] + pa.y * SF[0]) * 7; aim.z = P.z + (pa.x * SR[1] + pa.y * SF[1]) * 7; }
+    else if (t) { aim.x = t.x; aim.z = t.z; } else { aim.x = P.x + Math.sin(P.yaw) * 7; aim.z = P.z + Math.cos(P.yaw) * 7; } }
 }
 function updLock() {
   if (input.lock) { if (G.lock) G.lock = null; else { const t = (!input.touch && enemies.nearest(aim.x, aim.z, 5)) || enemies.nearest(P.x, P.z, 14); if (t) { G.lock = t; sfx('ward', 0); } } }
@@ -163,19 +136,20 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta());
   // dynamic resolution
   acc += dt; frames++; if (acc > 2) { const avg = acc / frames; if (avg > 1 / 45 && PR > 0.75) { PR = Math.max(0.75, PR - 0.15); resize(); } else if (avg < 1 / 58 && PR < PR_MAX) { PR = Math.min(PR_MAX, PR + 0.1); resize(); } acc = 0; frames = 0; }
-  if (input.book) hud.bookOpen ? hud.closeBook() : hud.openBook();
-  if (input.esc && hud.bookOpen) hud.closeBook();
+  input.poll();
+  if (input.book && !G.menuOpen) hud.bookOpen ? hud.closeBook() : hud.openBook();
+  if (input.esc) { if (hud.bookOpen) hud.closeBook(); else if (menus.shrineOpen) menus.closeShrine(); }
   // hitstop: the world nearly freezes for a few frames on big hits
   let sim = dt; if (fx.screen.stop > 0) { fx.screen.stop -= dt; sim = dt * 0.06; }
   if (!G.paused) {
     G.time += sim;
-    updAim(); updLock(); player.update(sim); updEncounters();
+    updAim(); updLock(); player.update(sim); world.update(sim);
     enemies.update(sim); spells.update(sim);
-    if (won && Math.hypot(P.x - level.gate.x, P.z - level.gate.z) < 2.2 && !G.ending) { G.ending = true; hud.banner('Run Complete', 'The valley resets'); fx.tint('#b47aff', 0.6); fx.pillar(P.x, P.z, { r: 2, h: 20, col: '#b47aff', dur: 1.5 }); setTimeout(() => location.reload(), 2600); }
+    const gate = G.level.gate; if (gate && G.world.won && Math.hypot(P.x - gate.x, P.z - gate.z) < 2.2 && !G.ending) { G.ending = true; hud.banner('Run Complete', 'Back to the camp'); fx.tint('#b47aff', 0.6); fx.pillar(P.x, P.z, { r: 2, h: 20, col: '#b47aff', dur: 1.5 }); setTimeout(() => { G.ending = false; world.travel('valley', 'camp'); }, 2600); }
   }
   reticle.update(G.paused ? 0 : sim);
   updKnight(G.paused ? 0.0001 : sim);
-  level.update(G.paused ? 0 : sim, P.x, P.z);
+  G.level.update(G.paused ? 0 : sim, P.x, P.z);
   fx.update(G.paused ? 0 : sim);
   updCamera(dt);
   hud.update(dt, camera);
@@ -186,8 +160,18 @@ function frame() {
 updCamera(1); frame();
 
 /* ---------------------------------------------------------------- title, sound */
-const play = $('#play'); play.disabled = false; play.textContent = 'Enter the Valley';
-play.onclick = () => { audioInit(); $('#title').classList.add('gone'); G.paused = false; setTimeout(() => hud.banner('Riftwalk', 'Bind · Burn · Break'), 400);
-  fx.pillar(P.x, P.z, { r: 1.1, h: 12, col: '#ffd27a', k: 2.5, dur: 1 }); fx.ring(P.x, P.z, { r: 4, col: '#ffd27a', dur: 0.6 }); };
+const titleEl = $('#title');
+function begin(fn) { audioInit(); titleEl.classList.add('gone'); fn && fn(); G.paused = false; }
+$('#tContinue').hidden = !G.save.started;
+$('#tContinue').onclick = () => begin(() => hud.banner('Riftwalk', 'Read · Bind · Burn · Break'));
+$('#tNew').onclick = () => { if (G.save.started && !confirm('Start a new game? Your level, Shards and lit shrines are lost (your spells and keys stay).')) return;
+  begin(() => { world.newGame(); world.applyStats(true); world.fade(() => world.loadRegion('valley', 'spawn')); }); };
+$('#tSkip').onclick = () => begin(() => { G.save.tutorial = true; world.save(); if (!G.save.started) world.fade(() => world.loadRegion('valley', 'spawn')); });
+$('#tTrials').onclick = () => { const L = $('#tTrialList'); L.hidden = !L.hidden; };
+$('#tTrialList').innerHTML = BOSSES.map(b => `<button class="btn" data-b="${b.id}">${b.name}</button>`).join('');
+$('#tTrialList').querySelectorAll('[data-b]').forEach(b => (b.onclick = () => begin(() => world.trial(b.dataset.b))));
+$('#tKeys').onclick = () => menus.openKeys(); $('#keysBtn').onclick = () => menus.openKeys();
+$('#play').hidden = true;
 $('#muteBtn').onclick = () => { setSound(!soundOn()); $('#muteBtn').textContent = soundOn() ? 'Sound' : 'Muted'; };
 addEventListener('pointerdown', () => audioInit(), { once: true });
+window.__ready = true;

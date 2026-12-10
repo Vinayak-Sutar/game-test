@@ -2,6 +2,8 @@
 //   Frost Bind (Control): tap = ice grips the soft-locked foe's feet; hold = place a circle, everyone inside is rooted
 //   Ember Bolt (Payoff):  tap = a quick bolt that curves into the target; hold = charge it, aim a line, release a heavy
 //                         straight bolt that bursts (bigger with charge). Fire on a rooted / frostbitten foe = Thaw (×2.5)
+//   Ward (Defense):     held on its slot: the seal held out blocks 70% from the front (stamina per hit). Raised just as a
+//                         blow lands = perfect: no damage, poise damage to the attacker, projectiles fly back, mana back.
 //   Spark (Answer):       near-instant, short range. On a gold (interruptible) windup it cancels the attack and hits
 //                         poise ×3. Builds Charged; Spark on a Burning foe = Flashfire.
 // start(id, ctx) returns an action the player runs: a windup (castT, interruptible), release(), then recovery.
@@ -15,22 +17,25 @@ const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const V = new THREE.Vector3();
 
 export const SPELLS = {
-  frostbind: { name: 'Frost Bind', el: 'cold', role: 'Control', cost: 22, cd: 7, castT: 0.35, range: 10, shape: 'circle', r: 2, hold: true, rootT: 2.5,
+  frostbind: { name: 'Frost Bind', el: 'cold', role: 'Control', cost: 25, cd: 7, castT: 0.35, range: 10, shape: 'circle', r: 2, hold: true, rootT: 2.5,
     desc: 'Ice grips a foe\'s feet: it can\'t walk or turn for 2.5 s (it can still strike what\'s in front of it). Hold to place a circle instead and root everything inside.',
     icon: ['#d8f4ff', '#1a4a8a', 'bind'] },
-  emberbolt: { name: 'Ember Bolt', el: 'fire', role: 'Payoff', cost: 10, costMax: 18, cd: 0, castT: 0.25, range: 15, shape: 'line', hold: true, chargeT: 1,
+  emberbolt: { name: 'Ember Bolt', el: 'fire', role: 'Payoff', cost: 12, costMax: 22, cd: 0, castT: 0.25, range: 15, shape: 'line', hold: true, chargeT: 1,
     desc: 'A quick bolt that curves into your target. Hold to charge it, aim, and release a heavy bolt that bursts. Fire on a rooted or frostbitten foe: Thaw (×2.5).',
     icon: ['#ffb050', '#a0200a', 'orb'] },
-  spark: { name: 'Spark', el: 'light', role: 'Answer', cost: 8, cd: 0.6, castT: 0.12, range: 6.5, hold: false,
+  spark: { name: 'Spark', el: 'light', role: 'Answer', cost: 10, cd: 0.6, castT: 0.12, range: 6.5, hold: false,
     desc: 'A near-instant zap at close range. Cast it while a foe\'s attack glows gold to cancel it and break its poise. On a burning foe: Flashfire.',
     icon: ['#e0ecff', '#2a3a9a', 'bolt'] },
+  ward: { name: 'Ward', el: 'holy', role: 'Defense', cost: 5, cd: 0, castT: 0, hold: false, guard: true,
+    desc: 'Hold to raise the seal: it blocks 70% of a blow from the front, costing stamina. Raise it just as the blow lands for a perfect Ward: no damage, the attacker reels, projectiles fly back, and you gain mana. Red-flare attacks go straight through.',
+    icon: ['#ffe8a0', '#5a4410', 'ward'] },
 };
-export const SPELL_ORDER = ['frostbind', 'emberbolt', 'spark'];
+export const SPELL_ORDER = ['frostbind', 'emberbolt', 'spark', 'ward'];
 
 export function createSpells(G) {
-  const { fx, enemies, level } = G, projs = [];
+  const { fx, enemies } = G, projs = [];
   const P = () => G.P;
-  const dmg = (base, el) => base * G.dmgK(el);
+  const dmg = (base, el) => base * G.dmgK(el), bk = n => n * (G.stats.buildK || 1);
   const hand = () => { G.knight.handL(V); return { x: V.x, y: V.y, z: V.z }; };
   const pose = (set, t, w, s, hold, r, extra = {}) => ({ kind: 'skill', pose: set, ph: phase(t, w, s, hold, r), charge: 0, upper: true, ...extra });
   const clampTo = (x, z, max) => { const p = P(), dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); return l <= max ? { x, z } : { x: p.x + dx / l * max, z: p.z + dz / l * max }; };
@@ -73,7 +78,7 @@ export function createSpells(G) {
       end() { mark.dead = true; },
     };
   }
-  function bindHit(e) { if (!alive(e)) return; enemies.hit(e, { amt: dmg(8, 'cold'), el: 'cold', build: 40, poise: 5 }); if (!e.dead) enemies.root(e, SPELLS.frostbind.rootT); }
+  function bindHit(e) { if (!alive(e)) return; enemies.hit(e, { amt: dmg(8, 'cold'), el: 'cold', build: bk(40), poise: 5 }); if (!e.dead) enemies.root(e, SPELLS.frostbind.rootT); }
 
   /* ================================================================ EMBER BOLT */
   function emberbolt(ctx) {
@@ -102,14 +107,14 @@ export function createSpells(G) {
       s.x += s.vx * dt; s.z += s.vz * dt; L.set(s.x, s.y, s.z);
       for (let i = 0; i < 2; i++) fx.P.add({ x: s.x + rnd(-0.1, 0.1), y: s.y + rnd(-0.1, 0.1), z: s.z + rnd(-0.1, 0.1), vx: -s.vx * 0.08 + rnd(-0.5, 0.5), vy: rnd(0.3, 1.4), vz: -s.vz * 0.08 + rnd(-0.5, 0.5), life: rnd(0.2, 0.35), size: rnd(0.3, 0.45) * sc, size1: 0.05, tile: 7, col: '#ffd27a', col1: '#ff2a08', k: 2.4, k1: 1 });
       if (Math.random() < 0.4) fx.P.add({ x: s.x, y: s.y, z: s.z, vx: rnd(-2, 2), vy: rnd(0, 2), vz: rnd(-2, 2), life: rnd(0.4, 0.8), size: 0.05, tile: 4, col: '#ffb050', k: 4, turb: 5, g: 2 });
-      const e = enemies.nearest(s.x, s.z, 0.5), wall = level.sdf(s.x, s.z) > 0.3;
+      const e = enemies.nearest(s.x, s.z, 0.5), wall = G.level.sdf(s.x, s.z) > 0.3;
       if (e || wall || s.t > (heavy ? 0.75 : 1.0)) { s.done = true; L.release(0.1); impact(s.x, s.z, c, e); return false; }
       return true; } });
   }
   function impact(x, z, c, struck) {
     const heavy = c >= 0, from = { fromX: G.P.x, fromZ: G.P.z };
     if (!heavy) { fx.P.flash(x, 1.1, z, '#ff7a2a', 1.3, 0.18); fx.P.sparks(x, 1.1, z, '#ffb050', 12, 6, { size: 0.05 }); fx.light(x, 1.3, z, '#ff7a2a', 16, 6, 0.2); sfx('hit', 40);
-      if (struck) enemies.hit(struck, { amt: dmg(22, 'fire'), el: 'fire', build: 35, poise: 8, kb: 1.5, ...from }); return; }
+      if (struck) enemies.hit(struck, { amt: dmg(22, 'fire'), el: 'fire', build: bk(35), poise: 8, kb: 1.5, ...from }); return; }
     const R = 1 + c * 1.1;
     fx.P.flash(x, 1.0, z, '#ff7a2a', 1.8 + c * 1.4, 0.25); fx.light(x, 1.5, z, '#ff7a2a', 24 + c * 24, 10, 0.35);
     fx.ring(x, z, { r: R * 1.7, col: '#ff8a3a', k: 3, dur: 0.4, w: 0.13 });
@@ -117,8 +122,8 @@ export function createSpells(G) {
     fx.P.sparks(x, 1, z, '#ffb050', 16, 8, { size: 0.06 }); fx.P.smoke(x, 0.8, z, '#2a1c16', 5, { size: 0.8, sp: 1.4 });
     fx.decal(x, z, 'scorch', { r: R * 0.9, a: 0.7, dur: 6 }); fx.decal(x, z, 'cracks', { r: R * 0.8, add: true, col: '#ffb050', k: 1.6, dur: 1.4 });
     fx.shake(0.1 + c * 0.15); fx.ripple(x, 1, z, 0.01 + c * 0.012, 0.35, 0.12); sfx('boom', 40);
-    if (struck) enemies.hit(struck, { amt: dmg(30 + 30 * c, 'fire'), el: 'fire', build: 45 + 25 * c, poise: 12 + 18 * c, kb: 3 + c * 2, ...from });
-    for (const e of enemies.inRadius(x, z, R)) if (e !== struck) enemies.hit(e, { amt: dmg((30 + 30 * c) * 0.5, 'fire'), el: 'fire', build: 25 + 15 * c, poise: 6 + 8 * c, kb: 2.5, fromX: x, fromZ: z });
+    if (struck) enemies.hit(struck, { amt: dmg(30 + 30 * c, 'fire'), el: 'fire', build: bk(45 + 25 * c), poise: 12 + 18 * c, kb: 3 + c * 2, ...from });
+    for (const e of enemies.inRadius(x, z, R)) if (e !== struck) enemies.hit(e, { amt: dmg((30 + 30 * c) * 0.5, 'fire'), el: 'fire', build: bk(25 + 15 * c), poise: 6 + 8 * c, kb: 2.5, fromX: x, fromZ: z });
   }
 
   /* ================================================================ SPARK */
@@ -134,7 +139,7 @@ export function createSpells(G) {
         if (done) return; done = true; const h = hand(), a = new THREE.Vector3(h.x, h.y, h.z);
         if (alive(e)) { const H = enemies.head(e) * 0.6, b = new THREE.Vector3(e.x, H, e.z);
           fx.beam(a, b, { col: '#9ab8ff', w: 0.45, dur: 0.2, branches: 2, amp: 1.2 }); fx.P.flash(e.x, H, e.z, '#c8dcff', 1.3, 0.15); fx.P.sparks(e.x, H, e.z, '#c8dcff', 14, 7, { size: 0.05 }); fx.light(e.x, H, e.z, '#9ab8ff', 18, 7, 0.2);
-          enemies.hit(e, { amt: dmg(10, 'light'), el: 'light', build: 45, poise: 20, spark: true, kb: 1 }); sfx('zap'); }
+          enemies.hit(e, { amt: dmg(10, 'light'), el: 'light', build: bk(45), poise: 20, spark: true, kb: 1 }); sfx('zap'); }
         else { const yaw = ctx.yaw, b = new THREE.Vector3(p.x + Math.sin(yaw) * S.range, 1.0, p.z + Math.cos(yaw) * S.range);
           fx.beam(a, b, { col: '#9ab8ff', w: 0.3, dur: 0.14, amp: 1.6 }); fx.P.sparks(b.x, b.y, b.z, '#c8dcff', 6, 4, { size: 0.04 }); sfx('zap', 40); }
       },

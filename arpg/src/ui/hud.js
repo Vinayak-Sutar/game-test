@@ -6,7 +6,8 @@ import { SKILLS, SKILL_ORDER } from '../game/skills.js';
 import { SPELLS, SPELL_ORDER } from '../game/spells.js';
 import { EL } from '../game/elements.js';
 import { BUILD_MAX } from '../game/combat.js';
-import { SLOT_KEYS } from '../engine/input.js';
+import { NSPELL, GROUP, NGROUP, PAD_FACE, keyLabel } from '../engine/input.js';
+import { levelOf, levelCost } from '../game/stats.js';
 
 const $ = s => document.querySelector(s);
 const SWORD_ICON = ['#ffe8c0', '#5a4026', 'sword'];
@@ -22,6 +23,7 @@ export function paintIcon(cv, id) {
   const arc = (x, y, r, a0, a1, w = 7) => { g.lineWidth = w; g.beginPath(); g.arc(x, y, r, a0, a1); g.stroke(); };
   const glow = (x, y, r, a = 1) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.35, c1); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = c1; };
   switch (gl) {
+    case 'ward': g.lineWidth = 6; g.beginPath(); g.moveTo(64, 18); g.quadraticCurveTo(104, 26, 100, 58); g.quadraticCurveTo(94, 96, 64, 112); g.quadraticCurveTo(34, 96, 28, 58); g.quadraticCurveTo(24, 26, 64, 18); g.stroke(); glow(64, 62, 20, 0.8); arc(64, 62, 30, 0, 6.3, 3); break;
     case 'sword': P([[30, 98], [92, 36]], 9); P([[92, 36], [104, 24]], 5); P([[38, 78], [50, 90]], 8); P([[22, 106], [32, 96]], 10); arc(64, 64, 52, -2.6, -1.9, 4); break;
     case 'bind': for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, x = 64 + Math.cos(a) * 36, y = 70 + Math.sin(a) * 22; P([[x - 8, y + 8], [x + Math.cos(a) * 6, y - 26], [x + 8, y + 8]], 3, true, true); } g.lineWidth = 4; g.beginPath(); g.ellipse(64, 76, 44, 20, 0, 0, 7); g.stroke(); glow(64, 70, 14, 0.7); break;
     case 'slash': arc(40, 96, 66, -1.45, -0.25, 9); arc(40, 96, 48, -1.4, -0.35, 5); arc(40, 96, 82, -1.3, -0.5, 3); break;
@@ -46,12 +48,26 @@ export function createHUD(G) {
   /* ---------------- sword + spell bar, flasks */
   const mkSlot = (parent, key) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<canvas></canvas><div class="cd"></div><div class="cdt"></div><span class="key">${key}</span>`; parent.appendChild(d); return d; };
   const sep = () => { const s = document.createElement('div'); s.className = 'sep'; slotsEl.appendChild(s); };
-  for (let i = 0; i < 5; i++) { if (i === 1) sep(); const d = mkSlot(slotsEl, SLOT_KEYS[i]); if (i) d.onclick = () => openBook(i); else d.classList.add('sword'); slotEls[i] = d; }
+  { const d = mkSlot(slotsEl, ''); d.classList.add('sword'); slotEls[0] = d; }
+  const grpEls = [];
+  for (let g = 0; g < NGROUP; g++) { sep(); const w = document.createElement('div'); w.className = 'grp'; w.dataset.n = g + 1; slotsEl.appendChild(w); grpEls.push(w);
+    for (let k = 0; k < GROUP; k++) { const i = 1 + g * GROUP + k, d = mkSlot(w, ''); d.onclick = () => openBook(i); slotEls[i] = d; } }
   sep();
   const flask = (id, key, grad, fn) => { const d = mkSlot(slotsEl, key); d.id = id; d.classList.add('flask'); d.querySelector('canvas').remove(); d.insertAdjacentHTML('afterbegin', `<div class="fl" style="background:${grad}"></div><div class="fn"></div>`); d.onclick = fn; return d; };
-  const fHp = flask('potHp', 'Q', 'radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)', () => G.drinkPotion());
-  const fMp = flask('potMp', 'R', 'radial-gradient(circle at 40% 35%,#a8c8ff,#2a5ad8 45%,#081a4a)', () => G.drinkMana());
-  function paintSlots() { for (let i = 0; i < 5; i++) paintIcon(slotEls[i].querySelector('canvas'), slotId(G, i)); touchBtns.forEach(b => paintIcon(b.el.querySelector('canvas'), slotId(G, b.slot))); }
+  const fHp = flask('potHp', '', 'radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)', () => G.drinkPotion());
+  const fMp = flask('potMp', '', 'radial-gradient(circle at 40% 35%,#a8c8ff,#2a5ad8 45%,#081a4a)', () => G.drinkMana());
+  function paintSlots() {
+    for (let i = 0; i <= NSPELL; i++) { paintIcon(slotEls[i].querySelector('canvas'), slotId(G, i)); slotEls[i].querySelector('.key').textContent = G.input.slotLabel(i); slotEls[i].classList.toggle('empty', i > 0 && !slotId(G, i)); }
+    fHp.querySelector('.key').textContent = keyLabel(G.input.binds.hpFlask); fMp.querySelector('.key').textContent = keyLabel(G.input.binds.mpFlask);
+    touchBtns.forEach(b => paintIcon(b.el.querySelector('canvas'), slotId(G, b.slotOf())));
+    padEls.forEach((c, k) => paintIcon(c, slotId(G, 1 + G.input.group * GROUP + k))); padGrp.textContent = 'Group ' + (G.input.group + 1); shownGroup = G.input.group;
+  }
+  /* ---------------- controller: the current group as a diamond (hold LT, then A / B / X / Y) */
+  const pad = document.createElement('div'); pad.id = 'pad'; pad.innerHTML = '<span id="padGrp"></span>' + PAD_FACE.map(f => `<div class="pf f${f}"><canvas></canvas><b>${f}</b></div>`).join('') + '<em>hold LT</em>'; $('#hud').appendChild(pad);
+  const padEls = [...pad.querySelectorAll('canvas')], padGrp = pad.querySelector('#padGrp'); let shownGroup = -1;
+  /* ---------------- the interact prompt, Shards */
+  const promptEl = document.createElement('div'); promptEl.id = 'prompt'; $('#hud').appendChild(promptEl); let promptTxt = '';
+  const shardsEl = document.createElement('div'); shardsEl.id = 'shards'; $('#hud').appendChild(shardsEl); let shownShards = -1;
 
   /* ---------------- stamina (a thin bar over the skill bar; flashes when you run dry) */
   const stam = document.createElement('div'); stam.id = 'stam'; stam.innerHTML = '<b></b><i></i>'; $('#bar').prepend(stam); const stI = stam.querySelector('i'), stB = stam.querySelector('b');
@@ -59,11 +75,11 @@ export function createHUD(G) {
   /* ---------------- touch buttons (arc around the right thumb) */
   const tb = $('#tbtns'), touchBtns = [];
   const TPOS = [[148, 148, true], [70, 160], [80, 86], [150, 66], [6, 116]];
-  TPOS.forEach(([x, y, big], slot) => { const d = document.createElement('div'); d.className = 'tb' + (big ? ' big' : ''); d.style.left = x + 'px'; d.style.top = y + 'px'; d.innerHTML = '<canvas></canvas><div class="cd"></div>'; tb.appendChild(d); G.input.bindTouchButton(d, slot); touchBtns.push({ el: d, slot }); });
+  TPOS.forEach(([x, y, big], k) => { const d = document.createElement('div'); d.className = 'tb' + (big ? ' big' : ''); d.style.left = x + 'px'; d.style.top = y + 'px'; d.innerHTML = '<canvas></canvas><div class="cd"></div>'; tb.appendChild(d);
+    const slotOf = k === 0 ? () => 0 : () => 1 + G.input.group * GROUP + (k - 1); G.input.bindTouchButton(d, slotOf); touchBtns.push({ el: d, slotOf }); });
   for (const [x, y, grad, fn] of [[-60, 176, 'radial-gradient(circle at 40% 35%,#ff9a9a,#c41a24 45%,#4a0408)', () => G.drinkPotion()], [-60, 236, 'radial-gradient(circle at 40% 35%,#a8c8ff,#2a5ad8 45%,#081a4a)', () => G.drinkMana()]]) {
     const d = document.createElement('div'); d.className = 'tb'; d.style.cssText = `left:${x}px;top:${y}px;width:46px;height:46px;background:${grad}`; d.onpointerdown = e => { e.preventDefault(); fn(); }; tb.appendChild(d); }
-  for (const [name, x, y, glyph] of [['dash', 100, 4, '»'], ['jump', -62, 100, '⤒']]) { const d = document.createElement('div'); d.className = 'tb act'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.textContent = glyph; tb.appendChild(d); G.input.bindTouchAction(d, name); }
-  { const d = document.createElement('div'); d.className = 'tb act ward'; d.style.left = '20px'; d.style.top = '36px'; d.textContent = '◈'; tb.appendChild(d); G.input.bindTouchWard(d); }
+  for (const [name, x, y, glyph] of [['dash', 100, 4, '»'], ['jump', -62, 100, '⤒'], ['group', 20, 36, '⟳'], ['interact', -62, 30, '✋']]) { const d = document.createElement('div'); d.className = 'tb act ' + name; d.style.left = x + 'px'; d.style.top = y + 'px'; d.textContent = glyph; tb.appendChild(d); G.input.bindTouchAction(d, name); }
 
   /* ---------------- orbs, xp */
   const hpO = $('#hpOrb'), mpO = $('#mpOrb'), hpF = hpO.querySelector('.fill'), mpF = mpO.querySelector('.fill'), hpV = hpO.querySelector('.val'), mpV = mpO.querySelector('.val');
@@ -85,17 +101,18 @@ export function createHUD(G) {
   function banner(h, p) { const b = $('#banner'); b.querySelector('h1').textContent = h; b.querySelector('p').textContent = p || ''; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
   /* ---------------- the Grimoire: learned spells go into the four quick-slots; the rest are still to be found */
   const book = $('#book'), grid = $('#bookGrid'), bslots = $('#bookSlots'); let bookSel = 1;
-  function openBook(slot = bookSel) { bookSel = Math.max(1, slot); renderBook(); book.classList.add('open'); G.paused = true; }
+  function openBook(slot = bookSel) { bookSel = Math.max(1, Math.min(NSPELL, slot)); renderBook(); book.classList.add('open'); G.paused = true; }
   function closeBook() { book.classList.remove('open'); G.paused = false; }
   $('#bookClose').onclick = closeBook; $('#bookBtn').onclick = () => (book.classList.contains('open') ? closeBook() : openBook());
   book.addEventListener('pointerdown', e => { if (e.target === book) closeBook(); });
   function renderBook() {
-    bslots.innerHTML = ''; for (let i = 1; i < 5; i++) { const d = document.createElement('div'); d.className = 'slot' + (i === bookSel ? ' sel' : ''); d.innerHTML = `<canvas></canvas><span class="key">${SLOT_KEYS[i]}</span>`; paintIcon(d.querySelector('canvas'), slotId(G, i)); d.onclick = () => { bookSel = i; renderBook(); }; bslots.appendChild(d); }
+    bslots.innerHTML = ''; for (let g = 0; g < NGROUP; g++) { const row = document.createElement('div'); row.className = 'brow'; row.innerHTML = `<span class="cine">Group ${g + 1}</span>`; bslots.appendChild(row);
+      for (let k = 0; k < GROUP; k++) { const i = 1 + g * GROUP + k, d = document.createElement('div'); d.className = 'slot' + (i === bookSel ? ' sel' : ''); d.innerHTML = `<canvas></canvas><span class="key">${G.input.slotLabel(i)}</span><span class="pk">${PAD_FACE[k]}</span>`; paintIcon(d.querySelector('canvas'), slotId(G, i)); d.onclick = () => { bookSel = i; renderBook(); }; row.appendChild(d); } }
     { const d = document.createElement('div'); d.className = 'btn'; d.textContent = 'Empty this slot'; d.onclick = () => { G.spellSlots[bookSel - 1] = null; G.saveSlots(); paintSlots(); renderBook(); }; bslots.appendChild(d); }
     grid.innerHTML = '';
     for (const id of SPELL_ORDER) { const s = SPELLS[id], learned = G.learned.has(id), d = document.createElement('div'); d.className = 'sk' + (G.spellSlots[bookSel - 1] === id ? ' on' : '') + (learned ? '' : ' locked'); d.style.setProperty('--c', EL[s.el].col);
-      const cost = s.costMax ? `${s.cost}–${s.costMax} mana` : `${s.cost} mana`, cd = s.cd >= 1 ? ` · ${s.cd}s cooldown` : '', how = s.hold ? 'tap: soft lock · hold: aim' : 'tap only';
-      d.innerHTML = `<canvas></canvas><div><div class="t">${s.role} · ${EL[s.el].name}</div><b>${s.name}</b><p>${s.desc}</p><p style="color:#8f826e;font-size:11px">${cost}${cd} · ${s.castT}s cast · ${how}</p></div>`; paintIcon(d.querySelector('canvas'), id);
+      const cost = s.costMax ? `${s.cost}–${s.costMax} mana` : s.guard ? `${s.cost} mana to raise` : `${s.cost} mana`, cd = s.cd >= 1 ? ` · ${s.cd}s cooldown` : '', how = s.guard ? 'hold' : s.hold ? 'tap: soft lock · hold: aim' : 'tap only';
+      d.innerHTML = `<canvas></canvas><div><div class="t">${s.role} · ${EL[s.el].name}</div><b>${s.name}</b><p>${s.desc}</p><p style="color:#8f826e;font-size:11px">${cost}${cd}${s.castT ? ` · ${s.castT}s cast` : ''} · ${how}</p></div>`; paintIcon(d.querySelector('canvas'), id);
       d.onclick = () => { if (!learned) return; const j = G.spellSlots.indexOf(id); if (j >= 0 && j !== bookSel - 1) G.spellSlots[j] = G.spellSlots[bookSel - 1]; G.spellSlots[bookSel - 1] = id; G.saveSlots(); paintSlots(); renderBook(); }; grid.appendChild(d); }
     const later = document.createElement('div'); later.className = 'later'; later.innerHTML = '<b class="cine">Not yet found</b><span>Greater spells: expensive finishers that cash in a setup. Found at altars and from bosses, later.</span>'; grid.appendChild(later);
     for (const id of SKILL_ORDER) { const s = SKILLS[id]; if (!s || id === 'rive') continue; const d = document.createElement('div'); d.className = 'sk locked'; d.style.setProperty('--c', EL[s.el].col);
@@ -112,16 +129,22 @@ export function createHUD(G) {
     if (Math.abs(hk - shownHp) > 0.001) { shownHp = hk; hpF.style.height = hk * 100 + '%'; hpV.textContent = Math.ceil(P.hp) + ' / ' + P.maxHp; hpO.classList.toggle('low', hk < 0.3); }
     if (Math.abs(mk - shownMp) > 0.001) { shownMp = mk; mpF.style.height = mk * 100 + '%'; mpV.textContent = Math.floor(P.mana) + ' / ' + P.maxMana; }
     mpO.classList.toggle('combat', P.combatT <= 5);
-    xpI.style.width = (P.xp / P.xpNext * 100) + '%'; lvl.textContent = 'Level ' + P.level; plvl.textContent = 'Level ' + P.level;
+    if (G.save) { const L = levelOf(G.save.attrs); xpI.style.width = Math.min(100, G.save.shards / levelCost(L) * 100) + '%'; lvl.textContent = 'Level ' + L; plvl.textContent = 'Level ' + L; }
     fHp.querySelector('.fn').textContent = P.flask.hp; fMp.querySelector('.fn').textContent = P.flask.mp; fHp.classList.toggle('empty', P.flask.hp <= 0); fMp.classList.toggle('empty', P.flask.mp <= 0);
     // stamina: the bar, and a lagging chunk that shows what the last action cost
     const sk = Math.max(0, P.st.v / P.st.max); stI.style.width = sk * 100 + '%'; const lag = parseFloat(stB.style.width) || 100; stB.style.width = Math.max(sk * 100, lag - dt * 60) + '%'; stam.classList.toggle('ex', P.st.ex > 0);
     $('#hurt').style.boxShadow = `inset 0 0 160px rgba(200,0,0,${Math.max(0, (0.35 - hk) * 2) * (0.6 + 0.4 * Math.sin(G.time * 6))})`;
     // cooldowns + mana
-    for (let i = 1; i < 5; i++) { const id = G.spellSlots[i - 1], s = SPELLS[id], el = slotEls[i], cd = G.cds[id] || 0, tot = G.cdTot[id] || s?.cd || 1;
+    for (let i = 1; i <= NSPELL; i++) { const id = G.spellSlots[i - 1], s = SPELLS[id], el = slotEls[i], cd = G.cds[id] || 0, tot = G.cdTot[id] || s?.cd || 1;
       el.querySelector('.cd').style.setProperty('--p', cd > 0 ? (cd / tot * 100) + '%' : '0%'); el.querySelector('.cdt').textContent = cd > 0.05 ? (cd < 1 ? cd.toFixed(1) : Math.ceil(cd)) : '';
-      el.classList.toggle('nomana', !!s && s.cost > P.mana); el.classList.toggle('aim', !!P.aiming && P.aiming.slot === i); }
-    touchBtns.forEach(b => { const id = slotId(G, b.slot), cd = G.cds[id] || 0, tot = G.cdTot[id] || SPELLS[id]?.cd || 1; b.el.querySelector('.cd').style.setProperty('--p', cd > 0 ? (cd / tot * 100) + '%' : '0%'); });
+      el.classList.toggle('nomana', !!s && s.cost > P.mana); el.classList.toggle('aim', !!P.aiming && P.aiming.slot === i || s?.guard && P.wardT != null && G.input.down[i]); }
+    // groups: the controller's and touch's current group is lit; the diamond shows it
+    const I = G.input; if (I.group !== shownGroup) paintSlots(); grpEls.forEach((w, g) => w.classList.toggle('on', (I.pad || I.touch) && g === I.group));
+    pad.classList.toggle('on', I.pad); pad.classList.toggle('lt', I.padSpell);
+    // the prompt (rest, gates) and Shards
+    const pr = G.prompt, pt = pr ? `<kbd>${I.pad ? 'X' : I.touch ? '✋' : keyLabel(I.binds.interact)}</kbd> ${pr.text}` : ''; if (pt !== promptTxt) { promptTxt = pt; promptEl.innerHTML = pt; promptEl.classList.toggle('on', !!pr); }
+    if (G.save && G.save.shards !== shownShards) { shownShards = G.save.shards; shardsEl.innerHTML = `<i></i>${shownShards}`; }
+    touchBtns.forEach(b => { const id = slotId(G, b.slotOf()), cd = G.cds[id] || 0, tot = G.cdTot[id] || SPELLS[id]?.cd || 1; b.el.querySelector('.cd').style.setProperty('--p', cd > 0 ? (cd / tot * 100) + '%' : '0%'); });
     // numbers
     const w = innerWidth, h = innerHeight;
     for (let i = live.length - 1; i >= 0; i--) { const n = live[i]; n.t += dt; const k = n.t / n.life; if (k >= 1) { n.d.style.display = 'none'; pool.push(n.d); live.splice(i, 1); continue; }

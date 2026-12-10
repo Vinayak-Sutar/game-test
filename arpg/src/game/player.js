@@ -9,6 +9,8 @@ import { PS, phase } from './poses.js';
 import { SPELLS } from './spells.js';
 import { DECALS } from '../vfx/textures.js';
 import { createStamina, spendStamina, drainStamina, tickStamina, hasStamina, STAM, wardHit, WARD, interruptRefund } from './combat.js';
+import { MANA, FLASK, manaRegen } from './stats.js';
+import { NSPELL } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -23,11 +25,11 @@ const LIGHT = [
 ];
 
 export function createPlayer(G, spawn) {
-  const { fx, input, level } = G, knight = G.knight;
+  const { fx, input } = G, knight = G.knight;
   const P = { x: spawn.x, z: spawn.z, vx: 0, vz: 0, yaw: Math.PI * 1.25, hp: 200, maxHp: 200, mana: 100, maxMana: 100, st: createStamina(), level: 1, xp: 0, xpNext: 60,
     flask: { hp: 3, mp: 2, hpMax: 3, mpMax: 2 }, action: null, inv: 0, y: 0, vy: 0, air: false, airT: 0, landT: 0, landV: 0, jumpRun: 0, dashT: 0, dashX: 0, dashZ: 1, ghostT: 0,
     ghost: false, dead: false, hurtT: 0, speed: 0, stunT: 0, combatT: 99, casting: false, aiming: null, wardT: null, comboI: -1, comboT: -9, buf: null, bufT: 0,
-    press: Array(5).fill(-1), checkpoint: { x: spawn.x, z: spawn.z } };
+    press: Array(NSPELL + 1).fill(-1), checkpoint: { x: spawn.x, z: spawn.z } };
   G.P = P;
   const lp = { x: 0, z: 0 }, V = new THREE.Vector3();
   const enemies = () => G.enemies, spells = () => G.spells;
@@ -59,10 +61,10 @@ export function createPlayer(G, spawn) {
       fx.P.debris(sx, 0.2, sz, '#6a5a48', 10 + k * 8, 6); fx.shake(heavy ? 0.2 + k * 0.15 : 0.15); sfx('slam', 60); }
     let landed = 0, blocked = 0;
     for (const e of hits) {
-      const r = enemies().hit(e, { amt: (heavy ? 40 + 20 * k : S.dmg) * G.dmgK('phys'), el: 'phys', poise: heavy ? 35 + 15 * k : S.poise, sword: true, heavy, kb: heavy ? 4 + k * 2 : 2, fromX: P.x, fromZ: P.z });
+      const r = enemies().hit(e, { amt: (heavy ? 40 + 20 * k : S.dmg) * G.dmgK('phys'), el: 'phys', poise: (heavy ? 35 + 15 * k : S.poise) * (G.stats.poiseK || 1), sword: true, heavy, kb: heavy ? 4 + k * 2 : 2, fromX: P.x, fromZ: P.z });
       if (!r) continue; if (r.blocked) blocked++; else { landed++; const h = enemies().head(e) * 0.55; fx.P.sparks(e.x, h, e.z, '#ffe2b0', 10, 7, { size: 0.06 }); fx.P.add({ x: e.x, y: h, z: e.z, life: 0.12, size: 1.1, size1: 1.8, tile: 0, col: '#ffe2b0', k: 2.5, fadeIn: 0.01 }); }
     }
-    if (landed) { G.addMana((heavy ? 14 : 6) * landed); fx.hitstop(heavy ? 0.08 + k * 0.04 : 0.05); fx.shake(heavy ? 0.25 : 0.1); sfx(heavy ? 'crit' : 'hit'); }
+    if (landed) { G.addMana((heavy ? MANA.heavy : MANA.light) * landed); fx.hitstop(heavy ? 0.08 + k * 0.04 : 0.05); fx.shake(heavy ? 0.25 : 0.1); sfx(heavy ? 'crit' : 'hit'); }
     if (blocked && !landed) { P.stunT = Math.max(P.stunT, 0.22); fx.hitstop(0.05); }   // bouncing off a shield
     return landed;
   }
@@ -98,7 +100,7 @@ export function createPlayer(G, spawn) {
           enemies().hit(e, { amt: 45 * G.dmgK('phys'), el: 'phys', riposte: true, sword: true, kb: 6, fromX: P.x, fromZ: P.z });
           fx.P.flash(e.x, H, e.z, '#ffd860', 3, 0.3); fx.P.sparks(e.x, H, e.z, '#ffe8a0', 36, 10, { size: 0.07 }); fx.ring(e.x, e.z, { r: 4, col: '#ffd860', k: 3, dur: 0.45 });
           fx.slash(e.x, H, e.z, { yaw: yaw + 1.2, r: 2.4, arc: 2.6, col: '#ffe8a0', k: 3.4, dur: 0.3 }); fx.light(e.x, 2, e.z, '#ffd860', 40, 10, 0.4);
-          fx.hitstop(0.16); fx.shake(0.45); fx.aberr(0.5); sfx('riposte'); G.addMana(20); G.snapCam && G.snapCam(0.3); } } };
+          fx.hitstop(0.16); fx.shake(0.45); fx.aberr(0.5); sfx('riposte'); G.addMana(MANA.riposte); G.snapCam && G.snapCam(0.3); } } };
   }
   const ripTarget = () => { for (const e of enemies().inRadius(P.x, P.z, 2.6)) if (e.state === 'stagger' && Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), faceYaw())) < 1.3) return e; return null; };
   // which way an attack goes: the locked foe, else the cursor
@@ -120,19 +122,20 @@ export function createPlayer(G, spawn) {
   function tapCtx() { const t = softTarget(); return { target: t, x: t ? t.x : G.aim.x, z: t ? t.z : G.aim.z, yaw: t ? Math.atan2(t.x - P.x, t.z - P.z) : Math.atan2(G.aim.x - P.x, G.aim.z - P.z), deliberate: false }; }
   // where a held cast lands: the cursor (mouse) or the drag direction (touch), clamped to range
   function aimPoint(slot, S) {
-    const a = input.touch && input.aim[slot]; let x, z;
+    const a = input.aim[slot]; let x, z;
     if (a) { const d = 2 + a.k * (S.range - 2), wx = a.x * SCR_R[0] + a.y * SCR_F[0], wz = a.x * SCR_R[1] + a.y * SCR_F[1]; x = P.x + wx * d; z = P.z + wz * d; }
     else if (S.shape === 'line' && G.lock && !G.lock.dead) { x = G.lock.x; z = G.lock.z; }   // a held bolt follows the hard lock
     else { x = G.aim.x; z = G.aim.z; }
     const dx = x - P.x, dz = z - P.z, l = Math.hypot(dx, dz) || 1e-3, m = Math.min(l, S.range); return { x: P.x + dx / l * m, z: P.z + dz / l * m, yaw: Math.atan2(dx, dz) };
   }
   function updSpellInput(dt) {
-    for (let s = 1; s < 5; s++) {
+    for (let s = 1; s <= NSPELL; s++) {
       const id = G.spellSlots[s - 1], S = SPELLS[id];
+      if (S && S.guard) { P.press[s] = -1; continue; }   // Ward is held, not cast (see the ward block)
       if (input.pressed[s]) { P.press[s] = 0; if (P.aiming && P.aiming.slot !== s) P.aiming = null;
         if (S && !S.hold) { if (busy()) { P.buf = { kind: 'tap', slot: s }; P.bufT = 0.3; } else if (!P.action || !busy()) { if (P.action) endAction(); castSpell(s, tapCtx()); } P.press[s] = -1; } }
       if (P.press[s] >= 0 && input.down[s]) { P.press[s] += dt;
-        if (!P.aiming && S && S.hold && (P.press[s] > TAP_T || input.touch && input.aim[s])) P.aiming = { slot: s, id, t: 0 }; }
+        if (!P.aiming && S && S.hold && (P.press[s] > TAP_T || input.aim[s])) P.aiming = { slot: s, id, t: 0 }; }
       if (input.released[s] && P.press[s] >= 0) {
         const held = P.press[s]; P.press[s] = -1;
         if (P.aiming && P.aiming.slot === s) { const ap = aimPoint(s, S), ch = S.chargeT ? clamp(P.aiming.t / S.chargeT, 0, 1) : 0; P.aiming = null;
@@ -155,11 +158,12 @@ export function createPlayer(G, spawn) {
     if (F[kind] <= 0) { say(kind === 'hp' ? 'NO HEALING FLASKS' : 'NO MANA FLASKS', '#ff9a8a'); return; }
     if (P.action) endAction(); let done = false;
     sfx('flask');
-    P.action = { t: 0, dur: 0.85, lockT: 0.6, moveK: 0.3, flask: kind,
-      atk: t => ({ kind: 'skill', pose: PS.thrust, ph: phase(t, 0.3, 0.15, 0.2, 0.2), charge: 0, upper: true, glow: 0.2 }),
-      update(dt, t) { if (!done && t >= 0.45) { done = true; F[kind]--;
-        if (kind === 'hp') { G.heal(P.maxHp * 0.45); fx.ring(P.x, P.z, { r: 2.2, col: '#ff5a4a', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#ff7a6a', k: 3 }); } sfx('potion'); }
-        else { G.addMana(60); G.num(P.x, 2.3, P.z, '+60', { col: '#7aa8ff' }); fx.ring(P.x, P.z, { r: 2.2, col: '#5a8aff', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#7aa8ff', k: 3 }); } sfx('potion'); } } } };
+    G.lastFlaskT = G.time;   // bosses read this
+    P.action = { t: 0, dur: FLASK.drinkT, lockT: FLASK.drinkT - 0.15, moveK: FLASK.slow, flask: kind,
+      atk: t => ({ kind: 'skill', pose: PS.thrust, ph: phase(t, 0.35, 0.2, 0.3, 0.25), charge: 0, upper: true, glow: 0.2 }),
+      update(dt, t) { if (!done && t >= FLASK.hitT) { done = true; F[kind]--;
+        if (kind === 'hp') { G.heal(P.maxHp * FLASK.heal); fx.ring(P.x, P.z, { r: 2.2, col: '#ff5a4a', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#ff7a6a', k: 3 }); } sfx('potion'); }
+        else { G.addMana(MANA.flask); G.num(P.x, 2.3, P.z, '+' + MANA.flask, { col: '#7aa8ff' }); fx.ring(P.x, P.z, { r: 2.2, col: '#5a8aff', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#7aa8ff', k: 3 }); } sfx('potion'); } } } };
   }
   G.drinkPotion = () => drink('hp'); G.drinkMana = () => drink('mp');
 
@@ -174,6 +178,7 @@ export function createPlayer(G, spawn) {
     if (w.perfect) {
       const hx = P.x + Math.sin(P.yaw) * 0.8, hz = P.z + Math.cos(P.yaw) * 0.8; fx.P.flash(hx, 1.2, hz, '#ffe8a0', 2.4, 0.25); fx.P.sparks(hx, 1.2, hz, '#ffe8a0', 26, 9, { size: 0.06 });
       fx.ring(hx, hz, { r: 2.4, col: '#ffd860', k: 3, dur: 0.3 }); fx.hitstop(0.09); fx.shake(0.15); sfx('parry'); say('PERFECT WARD', '#ffe08a', { combo: true });
+      if (!P.wardPaid) { P.wardPaid = true; G.addMana(MANA.wardCost); } G.addMana(MANA.wardPerfect); G.onPerfectWard && G.onPerfectWard(o);
       if (o.shot) return { reflect: true };
       if (o.src && !o.src.dead) G.enemies.hit(o.src, { amt: 1, el: 'phys', poise: WARD.perfectPoise, fromX: P.x, fromZ: P.z, noCombo: true });
       return { parry: true };
@@ -203,7 +208,7 @@ export function createPlayer(G, spawn) {
   function updDash(dt) {
     const u = 1 - P.dashT / DASH_T, f = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3 * 0.7, v = DASH_D / DASH_T / 0.895 * f;
     P.vx = P.dashX * v; P.vz = P.dashZ * v; P.x += P.vx * dt; P.z += P.vz * dt;
-    lp.x = P.x; lp.z = P.z; level.push(lp, 0.45); P.x = lp.x; P.z = lp.z; P.speed = v;
+    lp.x = P.x; lp.z = P.z; G.level.push(lp, 0.45); P.x = lp.x; P.z = lp.z; P.speed = v;
     if (P.air) P.vy = Math.max(P.vy, 0) * 0.9;
     P.ghostT -= dt; if (P.ghostT <= 0) { knight.afterimage(); P.ghostT = 0.05; }
     if (Math.random() < 0.6 && !P.air) fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 1, { size: 0.4, life: 0.4 });
@@ -226,7 +231,7 @@ export function createPlayer(G, spawn) {
     tickStamina(P.st, dt, P.wardT != null);
     // mana: none back in a fight, slowly out of it
     let engaged = false; for (const e of G.enemies.list) if (!e.dead && e.state !== 'sleep' && Math.hypot(e.x - P.x, e.z - P.z) < 16) { engaged = true; break; }
-    if (engaged) P.combatT = Math.min(P.combatT, 0); if (P.combatT > 5) P.mana = Math.min(P.maxMana, P.mana + 8 * dt);
+    if (engaged) P.combatT = Math.min(P.combatT, 0); P.mana = manaRegen(P.mana, P.maxMana, dt, P.combatT <= 5);
     if (P.dead) { P.vx *= 0.9; P.vz *= 0.9; P.casting = false; G.reticle.hide(); return; }
     const mv = input.move(); const wx = mv.x * SCR_R[0] + mv.y * SCR_F[0], wz = mv.x * SCR_R[1] + mv.y * SCR_F[1], mag = Math.min(1, Math.hypot(mv.x, mv.y));
     const stunned = P.stunT > 0;
@@ -235,7 +240,11 @@ export function createPlayer(G, spawn) {
     if (!stunned && input.jump && !P.air && P.dashT <= 0 && !busy()) { if (spendStamina(P.st, STAM.jump)) { if (P.action) endAction(true); P.air = true; P.vy = JUMP_V; P.airT = 0; P.jumpRun = clamp(P.speed / SPEED, 0, 1.5); sfx('jump', 60); fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 5, { size: 0.5, life: 0.5 }); } }
     if (P.dashT > 0) { updDash(dt); P.casting = false; wardMat.opacity = 0; G.reticle.hide(); return; }
     // ward (hold F): raised when free (or in an action's recovery)
-    if (!stunned && input.wardDown && hasStamina(P.st)) { if (P.wardT == null && (!busy())) { if (P.action) endAction(); P.aiming = null; P.wardT = 0; sfx('ward', 60); } }
+    // Ward is a spell held on its slot: raising it costs mana (refunded, and more, by a perfect Ward); holding drains stamina
+    let wardKey = -1; for (let s = 1; s <= NSPELL; s++) if (input.down[s] && SPELLS[G.spellSlots[s - 1]]?.guard) { wardKey = s; break; }
+    if (!stunned && wardKey > 0 && hasStamina(P.st)) { if (P.wardT == null && !busy()) {
+        if (P.mana < MANA.wardCost) { if (input.pressed[wardKey]) { say('NOT ENOUGH MANA', '#7aa8ff'); sfx('nomana'); G.hud.flashSlot(wardKey, true); } }
+        else { if (P.action) endAction(); P.aiming = null; P.wardT = 0; P.wardPaid = false; P.mana -= MANA.wardCost; spendStamina(P.st, 0); sfx('ward', 60); G.hud.flashSlot(wardKey); } } }
     else P.wardT = null;
     if (P.wardT != null) { P.wardT += dt; drainStamina(P.st, STAM.wardPerS * dt); if (P.st.v <= 0) { P.wardT = null; say('GUARD BROKEN', '#ff8a5a'); P.stunT = 0.6; } }
     // flasks
@@ -263,7 +272,7 @@ export function createPlayer(G, spawn) {
     const tx = wx * SPEED * speedK * mag, tz = wz * SPEED * speedK * mag, acc = 1 - Math.exp(-(P.air ? 5 : mag > 0 ? 16 : 12) * dt);
     P.vx += (tx - P.vx) * acc; P.vz += (tz - P.vz) * acc;
     P.x += P.vx * dt; P.z += P.vz * dt;
-    lp.x = P.x; lp.z = P.z; level.push(lp, 0.45); P.x = lp.x; P.z = lp.z;
+    lp.x = P.x; lp.z = P.z; G.level.push(lp, 0.45); P.x = lp.x; P.z = lp.z;
     P.speed = Math.hypot(P.vx, P.vz);
     updAir(dt);
     // facing: warding faces the threat (lock, else cursor); free movement faces the way you walk
@@ -286,6 +295,7 @@ export function createPlayer(G, spawn) {
     P.dead = false; P.hp = P.maxHp; P.mana = P.maxMana; P.st = createStamina(P.st.max); P.flask.hp = P.flask.hpMax; P.flask.mp = P.flask.mpMax;
     P.x = P.checkpoint.x; P.z = P.checkpoint.z; P.vx = P.vz = 0; P.y = P.vy = 0; P.air = false; P.dashT = 0; P.action = null; P.aiming = null; P.wardT = null; P.stunT = 0; P.inv = 1;
   }
+  G.placePlayer = (x, z) => { P.x = x; P.z = z; P.vx = P.vz = 0; P.y = P.vy = 0; P.air = false; P.dashT = 0; P.action = null; P.aiming = null; P.wardT = null; P.inv = Math.max(P.inv, 0.5); P.combatT = 99; };
   G.castSpell = castSpell; G.tapCtx = tapCtx;   // (also used by the headless checks)
   return { P, update, pose, respawn, SPEED, DASH_T, endAction };
 }

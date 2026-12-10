@@ -13,10 +13,10 @@ export const STAGGER_T = 2.5, POISE_DELAY = 2, POISE_REGEN = 0.5;   // regen: fr
 export const COMBO = {
   thaw: { name: 'THAW', col: '#ffb27a', mult: 2.5, poise: 50 },
   flashfire: { name: 'FLASHFIRE', col: '#ffcf6a', mult: 1.5, spread: 60, r: 3 },
-  discharge: { name: 'DISCHARGE', col: '#a8c8ff', stun: 0.8, mana: 15 },
+  discharge: { name: 'DISCHARGE', col: '#a8c8ff', stun: 0.8, mana: 10 },
   shatter: { name: 'SHATTER', col: '#bfe8ff', mult: 1.5 },
 };
-export const COMBO_MANA = 10;
+export const COMBO_MANA = 5;
 export const SPARK_WINDUP_K = 3;     // Spark's poise damage on a gold (interruptible) windup
 export const RIPOSTE_K = 3;
 export const FROSTBITE_DMG = 1.2, FROSTBITE_SLOW = 0.6;

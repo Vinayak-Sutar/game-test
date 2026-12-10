@@ -23,18 +23,37 @@ It reads the same saved roster. It always gives the Knight a sword in the right 
 
 ## Controls
 
-| | Mouse + keyboard | Touch |
-|---|---|---|
-| Move | W A S D | left stick |
-| Sword | LMB: tap for a 3-hit light combo; hold to charge a heavy (big poise damage). On a staggered foe in front of you: **riposte** (×3). Hits refill mana. | big button (same tap / hold) |
-| Spells | RMB, 1, 2, 3 (four quick-slots). **Tap**: cast at your target (the locked foe, else the foe nearest the cursor, else the cursor). **Hold**: the spell's shape shows on the ground; release to cast there. Ember Bolt charges while held. LMB or a dash cancels the aim. | spell buttons: tap casts at the nearest foe, drag to aim |
-| Ward | F: hold to raise the seal (blocks 70% of a hit from the front, drains stamina). Raised just as a blow lands (**perfect**, 0.18 s): no damage, the attacker's poise takes a big hit, and projectiles fly back. Red-flare attacks go straight through. | ◈ button (hold) |
-| Lock on | middle mouse or E (again to release) | automatic soft lock |
-| Dash | Shift: along WASD (your facing if standing still); brief invulnerability; costs 25 stamina; cancels a cast (half its mana back) | » button |
-| Jump | Space: clears ground shockwaves | ⤒ button |
-| Flasks | Q health (3), R mana (2); refilled when a room is cleared | red / blue buttons |
-| Grimoire | K, or click a spell slot | Grimoire button |
-| Zoom | mouse wheel | — |
+Every key can be changed in **Keys** (title screen, or the button at the top right).
+
+| | Mouse + keyboard | Controller | Touch |
+|---|---|---|---|
+| Move | W A S D | left stick | left stick |
+| Sword | LMB: tap for a 3-hit light combo; hold to charge a heavy (big poise damage). On a staggered foe in front of you: **riposte** (×3). Hits refill a little mana. | RB | big button |
+| Spells | 12 quick-slots: **1 2 3 4**, **Q E R F**, **Z X C RMB**. **Tap**: cast at your target (the locked foe, else the foe nearest the cursor, else the cursor). **Hold**: the spell's shape shows on the ground; release to cast there. | hold **LT**, then A / B / X / Y casts the current group of 4; D-pad ◀ ▶ switches group; the right stick aims a held cast | four spell buttons follow the current group; ⟳ switches group |
+| Ward | a spell like any other (slot 4 by default): hold it to raise the seal (5 mana; blocks 70% of a hit from the front, drains stamina). Raised just as a blow lands (**perfect**, 0.18 s): no damage, the attacker's poise takes a big hit, projectiles fly back, and you get the 5 mana back plus 5. Red-flare attacks go straight through. | its face button | its spell button |
+| Lock on | Tab or middle mouse (again to release) | R3 | automatic soft lock |
+| Dash | Shift: along WASD; brief invulnerability; 25 stamina; cancels a cast (half its mana back) | B | » |
+| Jump | Space: clears ground shockwaves | A | ⤒ |
+| Flasks | V health, B mana. A drink takes 1.1 s and you crawl while drinking. | D-pad ▲ ▼ | red / blue buttons |
+| Interact | G: rest at a shrine, pass a mist gate | X | ✋ |
+| Grimoire | K, or click a spell slot | View | Grimoire button |
+| Zoom | mouse wheel | — | — |
+
+## Shrines, Shards and death
+
+- **Shrines** are rest points. Press G at one to light it, then rest: health, mana and flasks come back, every
+  ordinary enemy returns, it becomes your respawn point, and the game saves (in this browser).
+- The shrine menu has four tabs:
+  - **Level up**: spend Shards on Vigor (health), Mind (mana), Endurance (stamina), Strength (sword and poise damage)
+    or Attunement (spell damage and build-up). Each level costs more than the last, and gains shrink past 30 in one
+    attribute.
+  - **Flasks**: split 4 flasks between health (45% each) and mana (+40 each).
+  - **Travel**: go to any shrine you have lit.
+  - **Trials**: fight any boss. A trial costs nothing.
+- **Shards** come from kills. When you die they stay where you fell (in a boss arena: at its gate). Walk over the green
+  mark to take them back; die before you do and they are gone.
+- **Mana is scarce.** Out of a fight it creeps back only to 30%. Beyond that it comes from sword hits, combos, perfect
+  Wards and mana flasks.
 
 ## How a fight works
 
@@ -83,23 +102,30 @@ found. They come back later as expensive finishers.
 | Hollow Wisp | three orbs, blinks away from melee | close in, or perfect-Ward the orbs back | weak to storm; can't be Rooted |
 | Ruin Colossus (boss) | slam, gold sweep, stomp, rock rain, red charge; summons Skitters | everything | — |
 
-## The level
+## The world
 
-A valley of five rooms joined by paths, walled by cliffs. Enemies are placed by hand and sleep until you come close;
-waking one wakes its pack. Clearing a room sets your rest point there and refills your flasks. If you die, every enemy
-still alive goes back to its place at full health. Beat the Colossus in the ruin arena, then step into the rift gate to
-run the valley again.
+The world is split into regions; only one is loaded at a time.
+- **The valley**: camp → glade → ruins → hollow → court. Its enemies are placed by hand and sleep until you come
+  close; waking one wakes its pack.
+- **Boss arenas**: a mist gate at the valley's end leads into the Colossus arena. Beating a boss lights a shrine in its
+  arena and opens the way out; the rift gate there ends the run.
+
+More bosses, each behind its own gate, and a tutorial area are coming next.
 
 ## Code map
 
 | Path | What |
 |---|---|
-| `src/main.js` | boot, encounters, lock-on, camera, loop |
+| `src/main.js` | boot, title, lock-on, camera, loop |
+| `src/game/world.js` | regions, shrines, mist gates, Shards and the death drop, the save |
+| `src/game/layouts.js` | region layouts (rooms, paths, shrines, gates, packs) and the boss list |
+| `src/game/stats.js` | attributes, levels, mana and flask numbers (pure; tested in `tests/arpg-stats.test.js`) |
+| `src/ui/menus.js` | the shrine menu and the Keys panel |
 | `src/game/player.js` | movement, dash, jump, stamina, sword, riposte, Ward, flasks, the casting pipeline |
 | `src/game/combat.js` | the rules of a hit (pure; tested in `tests/arpg-combat.test.js`) |
-| `src/game/spells.js` | Frost Bind, Ember Bolt, Spark |
+| `src/game/spells.js` | Frost Bind, Ember Bolt, Spark, Ward |
 | `src/vfx/` | `particles.js` (instanced, velocity-stretched sprites) · `textures.js` (procedural sprite atlas and ground decals) · `fx.js` (shockwaves, slashes, lightning beams, trails, pillars, vortex, ice spikes, magic circles, decals, a light pool, screen shake, ripples, hitstop) · `reticle.js` (aim shapes, lock-on marker) |
-| `src/engine/` | `post.js` (HDR bloom, screen ripples, chromatic pulse, grade) · `input.js` · `audio.js` (synthesised sounds) |
+| `src/engine/` | `post.js` (HDR bloom, screen ripples, chromatic pulse, grade) · `input.js` (remappable keys, 12 quick-slots, gamepad with spell groups) · `audio.js` (synthesised sounds) |
 | `src/game/` | `enemies.js` (models, movesets, AI, telegraphs, boss) · `level.js` · `poses.js` (Knight poses) · `skills.js` (the old AoE skills, kept for later) · `loot.js` (not used for now) |
 | `src/ui/hud.js` | orbs, stamina, quick-slots, painted icons, target frame, damage numbers and combo pops, bars, the Grimoire |
 | `src/actors/`, `src/stylelab/`, `src/render/`, `src/core/`, `src/logic/gear.js`, `src/ui/roster.js` | copied from The Game: the Knight, its armour and body, and the art kit |

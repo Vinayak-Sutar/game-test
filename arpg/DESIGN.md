@@ -147,3 +147,27 @@ The target frame shows an enemy's weakness and resistance icons once you've hit 
   weaknesses found), combo pops, RIPOSTE markers, the Grimoire (the old AoE skills are listed as not yet found).
 
 Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wheel, unlocks, the Colossus rework.
+
+---
+
+## Milestone 2, part A: what's built
+
+- **Ward is a spell** (`spells.js`, `guard: true`): put it on any slot and hold that slot. Raising it costs 5 mana; a
+  perfect Ward refunds that and adds 5.
+- **12 quick-slots in 3 groups of 4.**
+  - Keyboard: 1–4, Q E R F, Z X C and RMB; all keys can be remapped (`input.js`, saved as `rw_keys_v1`).
+  - Controller: hold LT and press a face button to cast the current group; the D-pad switches group.
+  - Touch: the four buttons follow the current group.
+- **Stricter mana** (`stats.js`):
+  - out-of-combat regen stops at 30%;
+  - flask +40 over a 1.1 s drink, during which you crawl;
+  - a pool of 4 flasks split at shrines;
+  - sword +3 / +8 / +12 (light / heavy / riposte);
+  - combos +5, Discharge +10;
+  - spell costs raised.
+- **Shrines, Shards and the save** (`world.js`, `menus.js`): resting, levelling five attributes, the flask split,
+  travel, Trials, the death drop, and the save `rw_save_v1`.
+- **Regions**: `level.js` builds from a layout (`layouts.js`) and disposes it when you leave. Mist gates lead into
+  boss arenas.
+- **Next**: part B (the tutorial, "The Proving Path"), then part C (four bosses on a timeline engine).
+

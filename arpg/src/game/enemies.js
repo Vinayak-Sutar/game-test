@@ -129,7 +129,7 @@ export const MOVES = {
 const KIND_COL = { n: '#ff5a2a', gold: '#ffbe3a', red: '#ff1020' };
 
 export function createEnemies(G) {
-  const { scene, fx, level } = G, list = [], shots = [], teles = [];
+  const { scene, fx } = G, list = [], shots = [], teles = [];
   const ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
   /* ---------------- telegraphs: circle / cone / line, rim + growing fill */
@@ -270,7 +270,7 @@ export function createEnemies(G) {
     const P = G.P;
     for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.light.set(s.x, s.y, s.z);
       if (Math.random() < 0.6) fx.P.add({ x: s.x, y: s.y, z: s.z, vx: rnd(-0.5, 0.5), vy: rnd(-0.5, 0.5), vz: rnd(-0.5, 0.5), life: 0.35, size: 0.22, size1: 0.02, tile: 0, col: s.friendly ? '#ffe8b0' : s.col, k: 2.5 });
-      const wall = level.sdf(s.x, s.z) > 0.5; let end = wall || s.t > s.life;
+      const wall = G.level.sdf(s.x, s.z) > 0.5; let end = wall || s.t > s.life;
       if (s.friendly) { const e = nearest(s.x, s.z, 0.5); if (e) { hit(e, { amt: s.dmg * 2.5, el: 'phys', poise: 30, kb: 4, fromX: s.x - s.vx * 0.05, fromZ: s.z - s.vz * 0.05 }); end = true; } }
       else if (Math.hypot(s.x - P.x, s.z - P.z) < s.r + 0.4 && !P.dead && P.y < 1.6) {
         const res = G.hurtPlayer(s.dmg, { x: s.x, z: s.z, shot: true, src: s.src });
@@ -339,7 +339,7 @@ export function createEnemies(G) {
   function actMove(e, d, toP) {
     const T = e.T, M = e.mv, p = G.P, src = e, red = M.kind === 'red';
     if (M.shots) { const sx = e.x + Math.sin(e.yaw) * 0.6, sz = e.z + Math.cos(e.yaw) * 0.6; for (const off of [-0.2, 0, 0.2]) shoot(sx, 1.5, sz, Math.sin(toP + off), Math.cos(toP + off), { speed: 9, dmg: M.dmg, col: T.accent, src }); return; }
-    if (M.blink) { for (let k = 0; k < 8; k++) { const a = toP + Math.PI + rnd(-1.2, 1.2), x = e.x + Math.sin(a) * 5.5, z = e.z + Math.cos(a) * 5.5; if (level.walkable(x, z, 0.6)) { fx.P.smoke(e.x, 0.8, e.z, '#2a2a3a', 6, { size: 0.7 }); fx.P.flash(e.x, 1.4, e.z, T.accent, 1.2, 0.2); e.x = x; e.z = z; fx.P.flash(x, 1.4, z, T.accent, 1.2, 0.2); sfx('blink', 60); break; } } return; }
+    if (M.blink) { for (let k = 0; k < 8; k++) { const a = toP + Math.PI + rnd(-1.2, 1.2), x = e.x + Math.sin(a) * 5.5, z = e.z + Math.cos(a) * 5.5; if (G.level.walkable(x, z, 0.6)) { fx.P.smoke(e.x, 0.8, e.z, '#2a2a3a', 6, { size: 0.7 }); fx.P.flash(e.x, 1.4, e.z, T.accent, 1.2, 0.2); e.x = x; e.z = z; fx.P.flash(x, 1.4, z, T.accent, 1.2, 0.2); sfx('blink', 60); break; } } return; }
     const T2 = e.tele;
     if (M.shape === 'cone') { fx.slash(e.x, 1.0 * e.scale, e.z, { yaw: e.yaw, r: M.r, arc: M.arc + 0.1, col: red ? '#ff3a2a' : M.kind === 'gold' ? '#ffcf6a' : '#ff6a3a', k: 1.8, dur: 0.24, flip: Math.random() < 0.5 }); sfx('swing', 50);
       if (T2 && inShape(T2, p.x, p.z, 0.3)) G.hurtPlayer(M.dmg, { x: e.x, z: e.z, kb: M.kb ?? 2, red, src }); }
@@ -360,7 +360,7 @@ export function createEnemies(G) {
   function bossStep(e, dt, d, toP) {
     const T = e.T, p = G.P, hpK = e.hp / e.maxHp, rage = hpK < 0.5 ? 1.3 : 1, turn = canMove(e.c) ? 1 : 0;
     if (!e.intro) { e.intro = true; G.bossIntro(e); }
-    if (hpK < 0.66 && !e.sum1 || hpK < 0.33 && !e.sum2) { if (hpK < 0.33) e.sum2 = true; e.sum1 = true; for (let i = 0; i < 4; i++) { const a = i / 4 * 6.28; const x = e.x + Math.cos(a) * 5, z = e.z + Math.sin(a) * 5; if (level.walkable(x, z, 0.5)) spawn('skitter', x, z, { room: e.room }); } G.num(e.x, 7, e.z, 'RISE!', { col: '#ffb070', txt: true }); sfx('roar'); fx.shake(0.4); }
+    if (hpK < 0.66 && !e.sum1 || hpK < 0.33 && !e.sum2) { if (hpK < 0.33) e.sum2 = true; e.sum1 = true; for (let i = 0; i < 4; i++) { const a = i / 4 * 6.28; const x = e.x + Math.cos(a) * 5, z = e.z + Math.sin(a) * 5; if (G.level.walkable(x, z, 0.5)) spawn('skitter', x, z, { room: e.room }); } G.num(e.x, 7, e.z, 'RISE!', { col: '#ffb070', txt: true }); sfx('roar'); fx.shake(0.4); }
     let mv = 0;
     if (e.state === 'chase') {
       face(e, toP, dt * turn, 2.5);
@@ -428,7 +428,7 @@ export function createEnemies(G) {
       e.x += e.kx * dt; e.z += e.kz * dt; const kd = Math.exp(-8 * dt); e.kx *= kd; e.kz *= kd;
       if (canMove(c)) for (const o of list) { if (o === e || o.dead) continue; const dx = e.x - o.x, dz = e.z - o.z, l = Math.hypot(dx, dz), m = (e.T.r + o.T.r) * 0.9; if (l < m && l > 1e-4) { const push = (m - l) * 0.5 * (o.T.mass / (e.T.mass + o.T.mass)) * 2; e.x += dx / l * push; e.z += dz / l * push; } }
       { const p = G.P, dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz), m = e.T.r + 0.4; if (l < m && l > 1e-4 && !p.ghost && p.y < 1 && canMove(c)) { e.x = p.x + dx / l * m; e.z = p.z + dz / l * m; } }
-      tmpP.x = e.x; tmpP.z = e.z; level.push(tmpP, e.T.r * 0.8); e.x = tmpP.x; e.z = tmpP.z;
+      tmpP.x = e.x; tmpP.z = e.z; G.level.push(tmpP, e.T.r * 0.8); e.x = tmpP.x; e.z = tmpP.z;
       // animate: hit flash, or the windup's gold / red glow
       e.flash = Math.max(0, e.flash - dt * 7); e.hurtT = Math.max(0, e.hurtT - dt);
       const kind = e.state === 'wind' && e.mv ? e.mv.kind : null;
