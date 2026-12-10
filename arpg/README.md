@@ -152,7 +152,7 @@ Beating a boss lights a shrine in its arena and opens the mist behind you.
 ### The Far Reaches (beyond the Colossus)
 
 When the Colossus falls, a second mist opens in its arena. It leads to a new region with three shrines, new packs and
-three more bosses, each behind a mist gate. All of them are also in Trials (grouped by region). Names are placeholders.
+six more bosses, each behind a mist gate. All of them are also in Trials (grouped by region). Names are placeholders.
 
 Some bosses have **body parts**: heads, hands and the like that you target and hit separately. The part you're hitting
 shows under the boss bar. One swing hits a boss once, however many parts it touches.
@@ -162,6 +162,9 @@ shows under the boss bar. One swing hits a boss once, however many parts it touc
 | **The Threefold Hound** (three heads) | each head is a part with its own health and its own attacks: the left snaps and lunges, the right seizes (red grab), the centre roars (a push-back blast and a wave) and spits fire orbs (perfect-Ward them back). A gold pounce (Spark it) and a tail sweep if you stay behind. **Sever a head and its attacks are gone**; sever all three and it falls | Threefold Bite strings from the living heads; a fire sweep across the front while the centre head lives | weak to frost; resists fire |
 | **The Blade-Jaw Wolf** (a blade in its jaws) | fast; circles you. Slashes of 2–3 on an uneven rhythm, a whirling spin, a **delayed leaping cleave** (the circle locks late), and a backflip into a gold lunge (Spark it) | the blade glows: slashes send a cutting wind ahead (Ward it back); a triple spin ending in a delayed cleave | weak to fire; resists frost |
 | **The Drowned Titan** (a giant in a lake) | its body is out of reach. A hand rises over you, hangs, and **slams; it then rests on the pier for ~2 s: hit it**. Break a hand and the Titan slumps and **lays its head on the pier**: strike it (a riposte on the head is the big hit). It also sweeps an arm low across the pier (jump), slaps the lake into a wave (jump) and spits stones | parts of the pier flood (step off); Drowning Grasp, a red grab along a line | weak to storm; resists frost |
+| **The Oathbound Paladin** (sword, tower shield, light) | uneven sword cuts (a shield bash if you hug him); a hurled spear of light (perfect-Ward it back); circles of light that rise under you one after another (area: step out, the Ward can't stop them); a **gold Prayer**: Spark him or he heals 8%; a shield charge when you keep away | the sword is wreathed in light (longer reach); Crossing Blades fly in from both sides; three circles; a volley of spears | weak to fire; resists storm |
+| **The Crimson Ronin** (red armour, swift) | **Iaido**: he holds his draw for a varying time (0.3–1.4 s), then cuts through you in one dash; fast cut strings; dashes across the arena (sometimes twice); a **gold Counter Stance**: strike him and he parries and cuts back at once, so wait it out or Spark it | **afterimages**: a red ghost replays each cut 0.4 s later; quicker draws; Crimson Flurry (five cuts, then a delayed draw) | weak to frost; resists fire |
+| **The Vanara Champion** (giant ape, gold crown, great mace) | heavy mace swings (the last sometimes delayed); a **red leaping pound** with a wave (jump it); a whirling mace spin that walks you down (gold at the start: Spark it); a hurled boulder; a red lunging grab | **he grows** to 1.5×: slower, far longer reach, harder hits; Earth-Splitter: two leaping pounds, each with a wide wave | weak to storm; resists fire |
 
 ## Code map
 
@@ -180,7 +183,7 @@ shows under the boss bar. One swing hits a boss once, however many parts it touc
 | `src/vfx/` | `particles.js` (instanced, velocity-stretched sprites) · `textures.js` (procedural sprite atlas and ground decals) · `fx.js` (shockwaves, slashes, lightning beams, trails, pillars, vortex, ice spikes, magic circles, decals, a light pool, screen shake, ripples, hitstop) · `reticle.js` (aim shapes, lock-on marker) |
 | `src/engine/` | `post.js` (HDR bloom, screen ripples, chromatic pulse, grade) · `input.js` (remappable keys, 12 quick-slots, gamepad with spell groups) · `audio.js` (synthesised sounds) |
 | `src/game/` | `enemies.js` (models, movesets, AI, telegraphs, boss) · `level.js` · `poses.js` (Knight poses) · `skills.js` (the old AoE skills, kept for later) · `loot.js` (not used for now) |
-| `src/ui/hud.js` | orbs, stamina, quick-slots, painted icons, target frame, damage numbers and combo pops, bars, the Grimoire |
+| `src/ui/hud.js` | health / mana / stamina bars, quick-slots, painted icons, target frame, damage numbers and combo pops, bars, the Grimoire |
 | `src/actors/`, `src/stylelab/`, `src/render/`, `src/core/`, `src/logic/gear.js`, `src/ui/roster.js` | copied from The Game: the Knight, its armour and body, and the art kit |
 
 The copied files are kept unchanged, so improvements can be copied across between the two games.

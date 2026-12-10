@@ -2,7 +2,8 @@
 // engine's timelines, and turns them into telegraphs, hits, waves, fire and animation.
 //   per hit: { t, shape: 'cone' | 'line' | 'circle', r, arc, len, w, off, yawOff, target (a circle on the player),
 //              kind: 'n' | 'gold' | 'red', dmg, kb, lunge (m/s just before the hit), lungeT, leap (s airborne before it),
-//              wave (a ground ring of this radius after it), fire (leaves burning ground), lead (telegraph time), fn }
+//              wave (a ground ring of this radius after it), fire (leaves burning ground), lead (telegraph time),
+//              aoe (an area blast: the Ward can't stop it), fn }
 //   per move: start(e, B, X), update(e, B, dt, X), pose (animation), make(phase, rand) → a variant (variable strings)
 import * as THREE from 'three';
 import { timeline, tracking, dueHits, select, follow, newState, tick, PHASE2 } from './engine.js';
@@ -62,7 +63,7 @@ export function createBossRuntime(X) {
     if (h.shape === 'line') { const f = fwd(yaw); fx.slash(o.x + f[0] * h.len * 0.3, 1.2, o.z + f[1] * h.len * 0.3, { yaw, r: h.len * 0.7, arc: 2.0, col, k: 2.2, dur: 0.25, chop: true, flip: true }); fx.P.debris(o.x + f[0] * h.len * 0.5, 0.2, o.z + f[1] * h.len * 0.5, '#5a5046', 10, 5); sfx('swing', 50); fx.shake(0.2); }
     if (h.shape === 'circle') { X.slamFx(o.x, o.z, h.r, red ? '#ff2a1a' : B.D.accent || '#ff7a2a'); }
     if (h.shape && h.dmg && inside(e, B, h, p.x, p.z) && !(h.ground && p.y > 0.45)) {
-      G.hurtPlayer(Math.round(h.dmg * (B.phase === 2 ? B.D.p2dmg ?? 1.1 : 1)), { x: o.x, z: o.z, kb: h.kb ?? 4, red, src: e, grab: h.grab, ground: h.ground }); }
+      G.hurtPlayer(Math.round(h.dmg * (B.phase === 2 ? B.D.p2dmg ?? 1.1 : 1)), { x: o.x, z: o.z, kb: h.kb ?? 4, red, src: e, grab: h.grab, ground: h.ground, aoe: h.aoe }); }
     if (h.wave) wave(o.x, o.z, h.wave, h.waveDmg ?? Math.round((h.dmg || 20) * 0.5), h.waveSpeed);
     if (h.fire || B.phase === 2 && B.D.fireTrail && h.shape && h.shape !== 'circle') burn(o.x, o.z, yaw, h.shape === 'line' ? h.len : h.r, h.fireW ?? 1.3, h.fireT ?? 1.8);
     h.fn && h.fn(e, B, X, h);

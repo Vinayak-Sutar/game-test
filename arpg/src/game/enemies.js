@@ -19,6 +19,9 @@ import { colossus } from './bosses/colossus.js';
 import { hound } from './bosses/hound.js';
 import { bladewolf } from './bosses/bladewolf.js';
 import { titan } from './bosses/titan.js';
+import { paladin } from './bosses/paladin.js';
+import { ronin } from './bosses/ronin.js';
+import { vanara } from './bosses/vanara.js';
 import { manaDrop } from './stats.js';
 import { createParts, partHit } from './bosses/parts.js';
 import { createFoe, resolveHit, root as rootFoe, tickFoe, canAct, canMove, speedK, inFront, COMBO, STATUS_NAME } from './combat.js';
@@ -164,7 +167,7 @@ export const MOVES = {
 
 // bosses: data + models in ./bosses/ (run by the boss runtime)
 const H = { THREE, enemyMat, glowMat, kit, ico, cyl };
-for (const D of [gatekeeper, witch, ravager, colossus, hound, bladewolf, titan]) {
+for (const D of [gatekeeper, witch, ravager, colossus, hound, bladewolf, titan, paladin, ronin, vanara]) {
   TYPES[D.id] = { name: D.name, accent: D.accent, hp: D.hp, speed: D.speed, r: D.r, xp: D.xp, mass: D.mass, keep: D.keep, boss: true, foe: D.foe, def: D,
     model: D.model ? a => D.model(a, H) : colossusModel };
 }

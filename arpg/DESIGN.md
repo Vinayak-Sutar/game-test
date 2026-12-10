@@ -179,6 +179,24 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 - **Glare pass**: falling rocks, slam rings and long ground waves are dimmer, and a wave ring keeps a thin absolute
   width.
 
+## Milestone 3, push E: three warriors, souls-style bars
+
+- **Bars**: health, mana and stamina are horizontal bars at the top left (`#pbars`), replacing the orbs.
+  - Each bar's length grows with its maximum.
+  - A pale chunk shows what you just lost; it holds for about 0.5 s, then drains.
+  - Health glows red below 30%; stamina flashes when you are exhausted.
+- **Shared boss kit** (`bosses/kit.js`):
+  - `posed()` animates joints between windup and strike poses;
+  - `echo()` is an afterimage: a red ghost that replays a cut 0.4 s later, telegraphed;
+  - `lob()` throws an object in an arc onto a target circle.
+- **Runtime**: a hit with `aoe: true` is an area blast, so the Ward can't stop it.
+- **Bosses**: Oathbound Paladin (`paladin.js`), Crimson Ronin (`ronin.js`), Vanara Champion (`vanara.js`).
+  - The Ronin's Counter Stance uses `def.onHit` to parry sword strokes and start its counter move. A Spark still
+    breaks the stance.
+  - The Vanara's phase 2 grows `e.scale`, and its moves scale their reach with it (`make`).
+- **Region 2**: a second stretch past the Titan gate (the Ridge, the Sunken Temple, the Grove), with three shrines
+  and gates for the Paladin, the Ronin and the Vanara.
+
 ## After Milestone 2: shield, flinch, mana sources
 
 - **Ward is a real shield** (`combat.js` `wardHit`, `blockCost`). A blocked hit costs stamina, never health. A broken

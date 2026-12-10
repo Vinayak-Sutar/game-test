@@ -1,4 +1,4 @@
-// HUD: health / mana orbs, stamina, the sword + four spell quick-slots (painted icons, cooldown sweeps), flasks,
+// HUD: health / mana / stamina bars (top left), the sword + four spell quick-slots (painted icons, cooldown sweeps), flasks,
 // the target frame (health, poise, build-up meters, statuses, discovered weaknesses), floating numbers and combo pops,
 // enemy health bars with the RIPOSTE marker, toasts, banners, the Grimoire and the touch buttons.
 import * as THREE from 'three';
@@ -69,8 +69,19 @@ export function createHUD(G) {
   const promptEl = document.createElement('div'); promptEl.id = 'prompt'; $('#hud').appendChild(promptEl); let promptTxt = '';
   const shardsEl = document.createElement('div'); shardsEl.id = 'shards'; $('#hud').appendChild(shardsEl); let shownShards = -1;
 
-  /* ---------------- stamina (a thin bar over the skill bar; flashes when you run dry) */
-  const stam = document.createElement('div'); stam.id = 'stam'; stam.innerHTML = '<b></b><i></i>'; $('#bar').prepend(stam); const stI = stam.querySelector('i'), stB = stam.querySelector('b');
+  /* ---------------- health, mana, stamina: souls-style bars at the top left */
+  // a bar's length grows with its maximum; the pale chunk behind it holds what you just lost, then drains
+  const pbar = id => { const el = $(id); return { el, i: el.querySelector('i'), b: el.querySelector('b'), t: el.querySelector('span'), k: -1, lag: 1, hold: 0, w: 0, txt: '' }; };
+  const hpB = pbar('#pbHp'), mpB = pbar('#pbMp'), stB = pbar('#pbSt');
+  function setBar(B, v, max, dt, px, txt) {
+    const k = Math.max(0, Math.min(1, v / max));
+    if (k < B.k - 0.002) B.hold = 0.55; B.hold -= dt;
+    B.lag = k >= B.lag ? k : B.hold > 0 ? B.lag : Math.max(k, B.lag - dt * 0.7);
+    if (Math.abs(k - B.k) > 0.0005) { B.k = k; B.i.style.width = k * 100 + '%'; }
+    B.b.style.width = B.lag * 100 + '%';
+    const w = Math.round(Math.min(window.innerWidth * 0.42, px)); if (w !== B.w) { B.w = w; B.el.style.width = w + 'px'; }
+    if (B.t && txt !== B.txt) { B.txt = txt; B.t.textContent = txt; }
+  }
 
   /* ---------------- touch buttons (arc around the right thumb) */
   const tb = $('#tbtns'), touchBtns = [];
@@ -82,7 +93,6 @@ export function createHUD(G) {
   for (const [name, x, y, glyph] of [['dash', 100, 4, '»'], ['jump', -62, 100, '⤒'], ['group', 20, 36, '⟳'], ['interact', -62, 30, '✋']]) { const d = document.createElement('div'); d.className = 'tb act ' + name; d.style.left = x + 'px'; d.style.top = y + 'px'; d.textContent = glyph; tb.appendChild(d); G.input.bindTouchAction(d, name); }
 
   /* ---------------- orbs, xp */
-  const hpO = $('#hpOrb'), mpO = $('#mpOrb'), hpF = hpO.querySelector('.fill'), mpF = mpO.querySelector('.fill'), hpV = hpO.querySelector('.val'), mpV = mpO.querySelector('.val');
   const xpI = $('#xp i'), lvl = $('#lvl'), plvl = $('#plvl');
   /* ---------------- floating numbers */
   const nums = $('#nums'), pool = [], live = [];
@@ -126,13 +136,14 @@ export function createHUD(G) {
   function update(dt, camera) {
     const P = G.P;
     const hk = Math.max(0, P.hp / P.maxHp), mk = Math.max(0, P.mana / P.maxMana);
-    if (Math.abs(hk - shownHp) > 0.001) { shownHp = hk; hpF.style.height = hk * 100 + '%'; hpV.textContent = Math.ceil(P.hp) + ' / ' + P.maxHp; hpO.classList.toggle('low', hk < 0.3); }
-    if (Math.abs(mk - shownMp) > 0.001) { shownMp = mk; mpF.style.height = mk * 100 + '%'; mpV.textContent = Math.floor(P.mana) + ' / ' + P.maxMana; }
-    mpO.classList.toggle('combat', P.combatT <= 5);
+    setBar(hpB, P.hp, P.maxHp, dt, 110 + P.maxHp * 0.75, Math.ceil(Math.max(0, P.hp)) + ' / ' + P.maxHp);
+    setBar(mpB, P.mana, P.maxMana, dt, 80 + P.maxMana * 0.9, Math.floor(P.mana) + ' / ' + P.maxMana);
+    setBar(stB, P.st.v, P.st.max, dt, 80 + P.st.max * 0.9);
+    if ((hk < 0.3) !== shownHp) { shownHp = hk < 0.3; hpB.el.classList.toggle('low', shownHp); }
     if (G.save) { const L = levelOf(G.save.attrs); xpI.style.width = Math.min(100, G.save.shards / levelCost(L) * 100) + '%'; lvl.textContent = 'Level ' + L; plvl.textContent = 'Level ' + L; }
     fHp.querySelector('.fn').textContent = P.flask.hp; fMp.querySelector('.fn').textContent = P.flask.mp; fHp.classList.toggle('empty', P.flask.hp <= 0); fMp.classList.toggle('empty', P.flask.mp <= 0);
     // stamina: the bar, and a lagging chunk that shows what the last action cost
-    const sk = Math.max(0, P.st.v / P.st.max); stI.style.width = sk * 100 + '%'; const lag = parseFloat(stB.style.width) || 100; stB.style.width = Math.max(sk * 100, lag - dt * 60) + '%'; stam.classList.toggle('ex', P.st.ex > 0);
+    stB.el.classList.toggle('ex', P.st.ex > 0);
     $('#hurt').style.boxShadow = `inset 0 0 160px rgba(200,0,0,${Math.max(0, (0.35 - hk) * 2) * (0.6 + 0.4 * Math.sin(G.time * 6))})`;
     // cooldowns + mana
     for (let i = 1; i <= NSPELL; i++) { const id = G.spellSlots[i - 1], s = SPELLS[id], el = slotEls[i], cd = G.cds[id] || 0, tot = G.cdTot[id] || s?.cd || 1;
