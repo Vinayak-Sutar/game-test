@@ -53,7 +53,7 @@ export function createBossRuntime(X) {
 
   /* ---------------- a hit lands */
   function land(e, B, h) {
-    const p = P(), o = origin(e, B, h), yaw = e.yaw + (h.yawOff || 0), red = h.kind === 'red', col = red ? '#ff3a2a' : h.kind === 'gold' ? '#ffcf6a' : (B.D.slashCol || '#ff7a3a');
+    const p = P(), o = origin(e, B, h), yaw = e.yaw + (h.yawOff || 0), red = h.kind === 'red', col = red ? '#ff3a2a' : h.kind === 'gold' ? '#ffa030' : (B.D.slashCol || '#ff7a3a');
     if (h.tele) { h.tele.cancel = true; h.tele = null; }
     if (h.shape === 'cone') { fx.slash(o.x, (h.y ?? 1.3) * e.scale, o.z, { yaw, r: h.r, arc: h.arc + 0.1, col, k: 2, dur: 0.26, flip: h.i % 2 === 1, inner: 0.2 }); sfx('swing', 50); fx.shake(0.12 + (h.dmg || 0) / 300); }
     if (h.shape === 'line') { const f = fwd(yaw); fx.slash(o.x + f[0] * h.len * 0.3, 1.2, o.z + f[1] * h.len * 0.3, { yaw, r: h.len * 0.7, arc: 2.0, col, k: 2.2, dur: 0.25, chop: true, flip: true }); fx.P.debris(o.x + f[0] * h.len * 0.5, 0.2, o.z + f[1] * h.len * 0.5, '#5a5046', 10, 5); sfx('swing', 50); fx.shake(0.2); }

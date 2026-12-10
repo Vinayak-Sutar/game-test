@@ -27,7 +27,7 @@ function glyphs(e, B, X) {
   const G = X.G, p = G.P, fast = B.phase === 2 ? 0.72 : 1, sp = 3.1, cells = [];
   const ox = p.x, oz = p.z, safe = Math.floor(Math.random() * 3);
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { if ((i + j + 6) % 3 === safe) continue; const x = ox + i * sp, z = oz + j * sp; if (!G.level.walkable(x, z, 0)) continue;
-    const dur = (0.9 + (j + 2) * 0.38) * fast; const T = X.tele(x, z, { r: 1.45, dur, col: '#ffcf6a' }); e.teles.push(T); cells.push({ x, z, T, at: dur, done: false }); }
+    const dur = (0.9 + (j + 2) * 0.38) * fast; const T = X.tele(x, z, { r: 1.45, dur, col: '#ff9a1e' }); e.teles.push(T); cells.push({ x, z, T, at: dur, done: false }); }
   B.glyph = { cells, t: 0 };
 }
 

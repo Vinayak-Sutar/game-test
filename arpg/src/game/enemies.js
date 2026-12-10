@@ -130,7 +130,7 @@ export const TYPES = {
   skitter: { name: 'Skitter', model: skitterModel, accent: '#ffbf3a', hp: 30, speed: 5.0, r: 0.38, xp: 4, mass: 0.6, keep: 1.0, foe: { poise: 8, weak: { fire: 1.5 } }, moves: ['bite'] },
   shield: { name: 'Shieldbearer', model: shieldModel, accent: '#ffb84a', hp: 170, speed: 2.4, r: 0.6, xp: 30, mass: 2, keep: 1.9, foe: { poise: 70, blockArc: 2.1, weak: { light: 1.4 } }, moves: ['bash', 'overhead'], guard: true },
   brute: { name: 'Brute', model: bruteModel, accent: '#ff4a2a', hp: 380, speed: 2.2, r: 1.0, xp: 60, mass: 3, elite: true, keep: 2.6, foe: { poise: 140, weak: { cold: 1.4 }, resist: { fire: 0.6 }, rootK: 0.5, burnDps: 12 }, moves: ['sweep', 'slam', 'grab'] },
-  wisp: { name: 'Hollow Wisp', model: wispModel, accent: '#6affc8', hp: 70, speed: 3.0, r: 0.45, xp: 16, mass: 0.8, ranged: true, keep: 8, foe: { poise: 20, noRoot: true, weak: { light: 1.5 } }, moves: ['orbs', 'blink'] },
+  wisp: { name: 'Hollow Wisp', model: wispModel, accent: '#9a6aff', hp: 70, speed: 3.0, r: 0.45, xp: 16, mass: 0.8, ranged: true, keep: 8, foe: { poise: 20, noRoot: true, weak: { light: 1.5 } }, moves: ['orbs', 'blink'] },
   // training foes (the Proving Path)
   dummy: { name: 'Training Dummy', model: dummyModel, accent: '#ffd27a', hp: 160, speed: 0, r: 0.45, xp: 0, mass: 60, keep: 0, still: true, immortal: true, foe: { poise: 45 }, moves: [] },
   sentinel: { name: 'Sentinel', model: sentinelModel, accent: '#9ad8ff', hp: 999, speed: 0, r: 0.6, xp: 0, mass: 60, ranged: true, keep: 30, immortal: true, foe: { poise: 999, noRoot: true }, moves: ['orbSlow'] },
@@ -166,7 +166,8 @@ for (const D of [gatekeeper, witch, ravager, colossus]) {
 }
 TYPES.witchDecoy = { name: 'The Lantern Witch', accent: '#ffd27a', hp: 1, speed: 2.6, r: 0.6, xp: 0, mass: 1, ranged: true, keep: 8, foe: { poise: 1, noRoot: true }, moves: ['orbs', 'blink'],
   model: a => witch.model(a, H) };
-const KIND_COL = { n: '#ff5a2a', gold: '#ffbe3a', red: '#ff1020' };
+// gold is a warm amber: a pale yellow reads as lime once it glows over green grass
+const KIND_COL = { n: '#ff5a2a', gold: '#ff9a1e', red: '#ff1020' };
 
 export function createEnemies(G) {
   const { scene, fx } = G, list = [], shots = [], teles = [];
@@ -177,14 +178,14 @@ export function createEnemies(G) {
     const g = new THREE.Group(); g.position.set(x, 0.05, z); g.rotation.y = o.yaw || 0; scene.add(g);
     const red = new THREE.Color(o.col ?? '#ff2a14');
     let rim, fill;
-    const mat = (k, op) => new THREE.MeshBasicMaterial({ color: red.clone().multiplyScalar(k), transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mat = (k, op) => new THREE.MeshBasicMaterial({ color: red.clone().multiplyScalar(k), transparent: true, opacity: op, depthWrite: false });   // normal blending: true colour over grass
     if (o.shape === 'cone') {
       const geo = new THREE.CircleGeometry(1, 32, Math.PI / 2 - o.arc / 2, o.arc).rotateX(-Math.PI / 2);
-      rim = new THREE.Mesh(geo, mat(0.9, 0.28)); fill = new THREE.Mesh(geo, mat(1.6, 0.4));
+      rim = new THREE.Mesh(geo, mat(0.8, 0.22)); fill = new THREE.Mesh(geo, mat(1.1, 0.42));
       rim.scale.set(o.r, 1, -o.r); fill.scale.z = -o.r;
     } else if (o.shape === 'line') {
       const geo = new THREE.PlaneGeometry(o.w, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
-      rim = new THREE.Mesh(geo, mat(0.9, 0.25)); fill = new THREE.Mesh(geo, mat(1.6, 0.4)); rim.scale.z = o.len;
+      rim = new THREE.Mesh(geo, mat(0.8, 0.2)); fill = new THREE.Mesh(geo, mat(1.1, 0.42)); rim.scale.z = o.len;
     } else {
       rim = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: DECALS.tele, color: red.clone().multiplyScalar(1.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       fill = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: DECALS.pool, color: red.clone().multiplyScalar(1.2), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -338,7 +339,7 @@ export function createEnemies(G) {
   function shoot(x, y, z, dx, dz, o) {
     const s = { x, y, z, vx: dx * o.speed, vz: dz * o.speed, t: 0, life: o.life ?? 2.2, dmg: o.dmg, col: o.col, done: false, r: o.r ?? 0.45, src: o.src, friendly: false, red: !!o.red, near: 99,
       delay: o.delay || 0, speed: o.speed, aimed: o.aimed ?? (dx === 0 && dz === 0) };
-    s.core = fx.core(s, { col: o.col, r: 0.28, hot: '#ffffff' }); s.trail = fx.trail(s, { col: o.col, w: 0.35, life: 0.18, k: 2 }); s.light = fx.heldLight(o.col, 6, 6);
+    s.core = fx.core(s, { col: o.col, k: 1.3, r: 0.22, hot: o.col, hk: 2.0 }); s.trail = fx.trail(s, { col: o.col, w: 0.28, life: 0.16, k: 1.0, core: 0.6 }); s.light = fx.heldLight(o.col, 2.2, 4);
     shots.push(s); sfx('spit');
   }
   function updShots(dt) {
@@ -429,7 +430,7 @@ export function createEnemies(G) {
     if (M.blink) { for (let k = 0; k < 8; k++) { const a = toP + Math.PI + rnd(-1.2, 1.2), x = e.x + Math.sin(a) * 5.5, z = e.z + Math.cos(a) * 5.5; if (G.level.walkable(x, z, 0.6)) { fx.P.smoke(e.x, 0.8, e.z, '#2a2a3a', 6, { size: 0.7 }); fx.P.flash(e.x, 1.4, e.z, T.accent, 1.2, 0.2); e.x = x; e.z = z; fx.P.flash(x, 1.4, z, T.accent, 1.2, 0.2); sfx('blink', 60); break; } } return; }
     const T2 = e.tele, hp0 = p.hp;
     if (G.ev && !M.dash) queueMicrotask(() => G.ev('foeMove', { e, kind: M.kind, hit: p.hp < hp0, near: d < M.range + 1.5 }));
-    if (M.shape === 'cone') { fx.slash(e.x, 1.0 * e.scale, e.z, { yaw: e.yaw, r: M.r, arc: M.arc + 0.1, col: red ? '#ff3a2a' : M.kind === 'gold' ? '#ffcf6a' : '#ff6a3a', k: 1.8, dur: 0.24, flip: Math.random() < 0.5 }); sfx('swing', 50);
+    if (M.shape === 'cone') { fx.slash(e.x, 1.0 * e.scale, e.z, { yaw: e.yaw, r: M.r, arc: M.arc + 0.1, col: red ? '#ff3a2a' : M.kind === 'gold' ? '#ffa030' : '#ff6a3a', k: 1.8, dur: 0.24, flip: Math.random() < 0.5 }); sfx('swing', 50);
       if (T2 && inShape(T2, p.x, p.z, 0.3)) G.hurtPlayer(M.dmg, { x: e.x, z: e.z, kb: M.kb ?? 2, red, src }); }
     if (M.shape === 'circle') { const cx = T2 ? T2.g.position.x : e.x, cz = T2 ? T2.g.position.z : e.z; slamFx(cx, cz, M.r, red ? '#ff2a1a' : T.accent);
       const inner = T2 && inShape(T2, p.x, p.z, 0.2); if (inner) G.hurtPlayer(M.dmg, { x: cx, z: cz, kb: M.kb ?? 4, red, src });
@@ -488,13 +489,13 @@ export function createEnemies(G) {
   function bossAct(e) {
     const p = G.P, T = e.T;
     if (e.move === 'slam') { const T2 = e.teles[0], x = T2.g.position.x, z = T2.g.position.z; slamFx(x, z, 4.2, T.accent); fx.ring(x, z, { r: 9, col: '#ff7a2a', k: 3, dur: 0.7 }); fx.light(x, 2, z, '#ff7a2a', 40, 14, 0.4); fx.shake(0.6); fx.ripple(x, 0, z, 0.05, 0.6, 0.3); if (inShape(T2, p.x, p.z, 0.2)) G.hurtPlayer(T.dmg, { x, z, kb: 8, src: e }); }
-    if (e.move === 'sweep') { const T2 = e.teles[0]; fx.slash(e.x, 1.4, e.z, { yaw: T2.o.yaw, r: 8, arc: 2.4, col: '#ffcf6a', k: 2.2, dur: 0.35, inner: 0.25 }); fx.P.debris(e.x + Math.sin(T2.o.yaw) * 4, 0.3, e.z + Math.cos(T2.o.yaw) * 4, '#5a5046', 16, 6); sfx('swing'); fx.shake(0.35); if (inShape(T2, p.x, p.z, 0.2)) G.hurtPlayer(T.dmg * 0.8, { x: e.x, z: e.z, kb: 9, src: e }); }
+    if (e.move === 'sweep') { const T2 = e.teles[0]; fx.slash(e.x, 1.4, e.z, { yaw: T2.o.yaw, r: 8, arc: 2.4, col: '#ffa030', k: 2.2, dur: 0.35, inner: 0.25 }); fx.P.debris(e.x + Math.sin(T2.o.yaw) * 4, 0.3, e.z + Math.cos(T2.o.yaw) * 4, '#5a5046', 16, 6); sfx('swing'); fx.shake(0.35); if (inShape(T2, p.x, p.z, 0.2)) G.hurtPlayer(T.dmg * 0.8, { x: e.x, z: e.z, kb: 9, src: e }); }
     if (e.move === 'stomp') { slamFx(e.x, e.z, 7, T.accent); fx.ring(e.x, e.z, { r: 11, col: '#ffb070', k: 3, dur: 0.6 }); fx.shake(0.7); fx.ripple(e.x, 0, e.z, 0.06, 0.7, 0.4); if (Math.hypot(p.x - e.x, p.z - e.z) < 7.9) G.hurtPlayer(T.dmg * 0.9, { x: e.x, z: e.z, kb: 12, ground: true, src: e }); }
     if (e.move !== 'rain') { for (const T2 of e.teles) T2.cancel = true; } e.teles = [];
   }
 
   /* ---------------- per-frame */
-  const tmpP = { x: 0, z: 0 }, GOLD = new THREE.Color('#ffb020').multiplyScalar(2.2), RED = new THREE.Color('#ff1a10').multiplyScalar(2.4);
+  const tmpP = { x: 0, z: 0 }, GOLD = new THREE.Color('#ff8a10').multiplyScalar(1.5), RED = new THREE.Color('#ff1a10').multiplyScalar(2.4);
   function update(dt) {
     updTeles(dt); updShots(dt);
     for (let i = list.length - 1; i >= 0; i--) {
