@@ -15,7 +15,7 @@ node arpg/tools/serve.mjs
 ```
 
 Then open http://localhost:8080. Any static server works (for example `npx serve` or `python -m http.server`).
-`node tools/stamp.mjs` (run before every commit) also versions this game's modules, so phones load new builds.
+`node tools/stamp.mjs` (run before every commit) also versions this game's modules and writes `arpg/version.json`. The game compares that with its own build on launch and whenever the tab comes back. On the title screen it reloads into a newer build by itself; mid-run it shows a "Refresh now" banner. **Force refresh** (title screen) and **Refresh** (top-right) clear the caches and reload, skipping the browser cache.
 
 If you have made a character in The Game on the same browser and site, Riftwalk dresses the Knight as that character.
 It reads the same saved roster. It always gives the Knight a sword in the right hand and an Ember Seal in the left.

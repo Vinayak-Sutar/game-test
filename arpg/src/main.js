@@ -13,6 +13,7 @@ import { createEnemies } from './game/enemies.js';
 import { createSkills, SKILLS, DEFAULT_SLOTS } from './game/skills.js';
 import { createLoot } from './game/loot.js';
 import { createHUD } from './ui/hud.js';
+import './ui/update.js';
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
