@@ -64,8 +64,14 @@ Every key can be changed in **Keys** (title screen, or the button at the top rig
   (+10) refill it, and so does the mana flask. Out of a fight it slowly returns.
 - **Every cast has a windup.** A hit during it interrupts the cast and refunds half the mana. Melee foes come for you
   faster while you cast near them.
-- **Enemy windups are colour-coded:** dull red is a normal attack; a **gold glow** can be interrupted by Spark;
-  a **red flare** can't be warded, so dodge or jump.
+- **Attacks are read from the body**, not the ground: a raised arm, a twisted torso, a weapon drawn back. Some
+  attacks hold at the top for a random moment, and a foe stops turning just before its blow lands, so a late step
+  aside works.
+  - A small glint on the weapon marks the moment of the hit: white for a normal attack.
+  - A **gold** glint and a rising hum: Spark interrupts it.
+  - A **red** flash: unblockable, so dodge or jump.
+- **Area attacks warn in the world:** a shadow grows where something will fall or land, cracks glow and embers rise
+  where the ground will erupt, a faint rune ring turns under a spell.
 - **Poise:** every hit wears it down (the thin gold bar under a health bar). When it breaks, the foe is **staggered**
   for 2.5 s: kneeling, marked RIPOSTE.
 - **Build-up and statuses:** fire, frost and storm hits fill meters on the target frame. Full: **Burning** (damage over

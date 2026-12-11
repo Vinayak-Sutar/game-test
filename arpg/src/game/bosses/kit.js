@@ -34,7 +34,7 @@ export function echo(e, X, h, delay = 0.4) {
 export function lob(e, X, to, o) {
   const { fx, G } = X, dur = o.dur ?? 0.9, x0 = e.x, z0 = e.z, h0 = (o.h0 ?? 3) * e.scale;
   const mesh = o.mesh(); mesh.position.set(x0, h0, z0); G.level.scene.add(mesh);
-  const T = X.tele(to.x, to.z, { r: o.r, dur, col: X.KIND_COL[o.kind || 'n'] });
+  const T = X.tele(to.x, to.z, { r: o.r, dur, col: X.KIND_COL[o.kind || 'n'], cue: 'shadow' });   // its shadow grows where it will land
   let done = false;
   fx.every(dur + 0.05, (dt, t) => {
     const k = Math.min(1, t / dur); mesh.position.set(x0 + (to.x - x0) * k, h0 * (1 - k) + Math.sin(k * Math.PI) * (o.arc ?? 5), z0 + (to.z - z0) * k);

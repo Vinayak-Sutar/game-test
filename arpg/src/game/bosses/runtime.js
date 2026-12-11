@@ -49,7 +49,9 @@ export function createBossRuntime(X) {
   }
   function makeTele(e, B, h) {
     const o = origin(e, B, h), yaw = e.yaw + (h.yawOff || 0), col = KIND_COL[h.kind || 'n'], dur = Math.max(0.15, h.at - B.t);
-    const T = h.shape === 'circle' ? tele(o.x, o.z, { r: h.r, dur, col }) : tele(o.x, o.z, { shape: h.shape, r: h.r, arc: h.arc, len: h.len, w: h.w, yaw, dur, col });
+    // weapon blows show nothing on the ground (read the pose); a blow that lands on your spot casts a shadow, a spell a glyph
+    const cue = h.cue || (h.target ? (h.aoe ? 'glyph' : 'shadow') : 'none'), cc = cue === 'glyph' ? B.D.accent || col : col;
+    const T = h.shape === 'circle' ? tele(o.x, o.z, { r: h.r, dur, col: cc, cue }) : tele(o.x, o.z, { shape: h.shape, r: h.r, arc: h.arc, len: h.len, w: h.w, yaw, dur, col: cc, cue });
     h.tele = T; e.teles.push(T);
     if (h.i > 0 && h.kind === 'red') redFlash(e); else if (h.i > 0 && h.kind === 'gold') sfx('goldwind', 80);
   }

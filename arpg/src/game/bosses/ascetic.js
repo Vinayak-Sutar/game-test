@@ -61,7 +61,7 @@ export const ascetic = {
       hits: [{ t: 0, fn: (e, B, X) => { X.G.ashT = 6; X.fx.P.smoke(e.x, 1, e.z, '#4a4644', 40, { size: 3, a: 0.45 }); X.G.num(e.x, X.head(e) + 0.6, e.z, 'ASH CLOUD', { txt: true, col: '#c8c0b8', small: true });
         blink(e, X, spot(X, X.G.P.x, X.G.P.z, 8, 12)); } }], rec: 0.5 },
     { id: 'summon', range: [0, 40], weight: 1.6, cd: 16, windup: 1.4, track: 0, pose: 'chant', hits: [{ t: 0, kind: 'gold', fn: summon }], rec: 0.6 },
-    { id: 'staff', read: 'hug', range: [0, 3], cd: 3, windup: 0.32, track: 8, lockAt: 0.1, pose: 'sweep',
+    { id: 'staff', read: 'hug', range: [0, 3], cd: 3, windup: 0.36, track: 8, lockAt: 0.1, pose: 'sweep',
       hits: [{ t: 0, shape: 'cone', r: 3, arc: 2.4, dmg: 18, kb: 10 }], rec: 0.3, next: [{ id: 'away', p: 1 }] },
     { id: 'away', chainOnly: true, windup: 0.15, track: 0, pose: 'cast', hits: [{ t: 0, fn: (e, B, X) => blink(e, X, spot(X, X.G.P.x, X.G.P.z, 7, 10)) }], rec: 0.4 },
     { id: 'turn', read: 'behind', range: [0, 5], cd: 5, windup: 0.4, track: 14, lockAt: 0.12, pose: 'sweep', hits: [{ t: 0, shape: 'cone', r: 3.2, arc: 3.2, dmg: 16, kb: 8 }], rec: 0.5 },

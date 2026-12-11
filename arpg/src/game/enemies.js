@@ -174,28 +174,28 @@ export const TYPES = {
 };
 // kind: n (normal) · gold (interruptible) · red (unblockable). rec = recovery after the hit (the punish window)
 export const MOVES = {
-  claw: { id: 'claw', kind: 'n', wind: 0.5, range: 2.3, dmg: 18, shape: 'cone', r: 2.5, arc: 1.5, rec: 0.55, step: 5, chain: 'claw2', chainP: 0.5 },
-  claw2: { id: 'claw2', kind: 'n', wind: 0.3, range: 3, dmg: 16, shape: 'cone', r: 2.5, arc: 1.5, rec: 0.75, step: 5, noPick: true },
-  lunge: { id: 'lunge', kind: 'gold', wind: 0.8, range: 6, minR: 2.8, dmg: 26, shape: 'line', len: 5.6, w: 1.6, rec: 0.9, dash: 17, dashT: 0.3 },
-  bite: { id: 'bite', kind: 'n', wind: 0.32, range: 1.7, dmg: 8, shape: 'cone', r: 1.9, arc: 1.4, rec: 0.5, step: 6 },
-  bash: { id: 'bash', kind: 'gold', wind: 0.65, range: 2.5, dmg: 22, kb: 6, shape: 'cone', r: 2.7, arc: 1.3, rec: 0.75, step: 6 },
-  overhead: { id: 'overhead', kind: 'red', wind: 0.95, range: 2.8, dmg: 34, shape: 'circle', r: 1.6, off: 1.7, rec: 1.15 },
-  sweep: { id: 'sweep', kind: 'gold', wind: 1.0, range: 3.8, dmg: 36, kb: 7, shape: 'cone', r: 4.1, arc: 2.6, rec: 1.0 },
-  slam: { id: 'slam', kind: 'n', wind: 1.1, range: 3.3, dmg: 30, kb: 6, shape: 'circle', r: 2.4, off: 1.9, rec: 1.1, wave: 6.5 },
-  grab: { id: 'grab', kind: 'red', wind: 0.75, range: 4.3, minR: 1.6, dmg: 45, kb: 12, shape: 'line', len: 4.8, w: 1.4, rec: 1.2 },
+  claw: { id: 'claw', kind: 'n', wind: 0.5, range: 2.3, dmg: 18, shape: 'cone', r: 2.5, arc: 1.5, rec: 0.55, step: 5, chain: 'claw2', chainP: 0.5, pose: { w: [-0.3, -0.2, -2.6, 0.9, -0.15, 0.75, -0.05], s: [-0.4, 0, -1.2, -0.3, 0.35, -0.6, -0.08] } },
+  claw2: { id: 'claw2', kind: 'n', wind: 0.3, range: 3, dmg: 16, shape: 'cone', r: 2.5, arc: 1.5, rec: 0.75, step: 5, noPick: true, pose: { w: [-2.6, -0.9, -0.3, 0.2, -0.15, -0.75, -0.05], s: [-1.2, 0.3, -0.4, 0, 0.35, 0.6, -0.08] } },
+  lunge: { id: 'lunge', kind: 'gold', wind: 0.8, range: 6, minR: 2.8, dmg: 26, shape: 'line', len: 5.6, w: 1.6, rec: 0.9, dash: 17, dashT: 0.3, pose: { w: [0.9, -0.4, 0.9, 0.4, 0.45, 0, -0.18], s: [-1.6, -0.2, -1.6, 0.2, 0.3, 0, -0.05] }, holdR: 0.3 },
+  bite: { id: 'bite', kind: 'n', wind: 0.32, range: 1.7, dmg: 8, shape: 'cone', r: 1.9, arc: 1.4, rec: 0.5, step: 6, pose: { w: [0, 0, 0, 0, -0.55, 0, 0.05], s: [0, 0, 0, 0, 0.35, 0, -0.05], arms: false } },
+  bash: { id: 'bash', kind: 'gold', wind: 0.65, range: 2.5, dmg: 22, kb: 6, shape: 'cone', r: 2.7, arc: 1.3, rec: 0.75, step: 6, pose: { w: [-1.0, 0.6, -0.3, 0.2, 0.2, -0.6, -0.12], s: [-1.5, 0.1, -0.5, 0, 0.45, 0.4, -0.05] } },
+  overhead: { id: 'overhead', kind: 'red', wind: 0.95, range: 2.8, dmg: 34, shape: 'circle', r: 1.6, off: 1.7, rec: 1.15, pose: { w: [-0.6, -0.3, -3.2, 0.1, -0.35, 0.2, 0], s: [-0.8, -0.2, -0.9, 0, 0.5, 0, -0.12] }, holdR: 0.25 },
+  sweep: { id: 'sweep', kind: 'gold', wind: 1.0, range: 3.8, dmg: 36, kb: 7, shape: 'cone', r: 4.1, arc: 2.6, rec: 1.0, pose: { w: [-0.4, -0.2, -1.5, 1.3, -0.05, 0.95, -0.12], s: [-0.4, -0.2, -1.5, -0.6, 0.2, -0.9, -0.08] }, holdR: 0.2 },
+  slam: { id: 'slam', kind: 'n', wind: 1.1, range: 3.3, dmg: 30, kb: 6, shape: 'circle', r: 2.4, off: 1.9, rec: 1.1, wave: 6.5, pose: { w: [-3.0, -0.3, -3.0, 0.3, -0.35, 0, 0.05], s: [-0.9, 0, -0.9, 0, 0.6, 0, -0.15] }, holdR: 0.3 },
+  grab: { id: 'grab', kind: 'red', wind: 0.75, range: 4.3, minR: 1.6, dmg: 45, kb: 12, shape: 'line', len: 4.8, w: 1.4, rec: 1.2, pose: { w: [-1.3, -1.1, -1.3, 1.1, 0.3, 0, -0.2], s: [-1.6, 0.3, -1.6, -0.3, 0.4, 0, -0.1] } },
   // the soldier: a quick cut, a second, then (sometimes) a held third: a delayed thrust that punishes rolling early
-  sCut: { id: 'sCut', kind: 'n', wind: 0.45, range: 2.4, dmg: 15, shape: 'cone', r: 2.6, arc: 1.6, rec: 0.42, step: 5, chain: 'sCut2', chainP: 0.75 },
-  sCut2: { id: 'sCut2', kind: 'n', wind: 0.32, range: 3.2, dmg: 15, shape: 'cone', r: 2.6, arc: 1.6, rec: 0.5, step: 5, noPick: true, chain: 'sHeld', chainP: 0.6 },
-  sHeld: { id: 'sHeld', kind: 'gold', wind: 1.05, range: 4, dmg: 24, shape: 'line', len: 3.6, w: 1.3, rec: 0.95, step: 9, noPick: true },
-  sThrust: { id: 'sThrust', kind: 'gold', wind: 0.75, range: 5, minR: 2.6, dmg: 22, shape: 'line', len: 4.6, w: 1.3, rec: 0.85, dash: 14, dashT: 0.26 },
+  sCut: { id: 'sCut', kind: 'n', wind: 0.45, range: 2.4, dmg: 15, shape: 'cone', r: 2.6, arc: 1.6, rec: 0.42, step: 5, chain: 'sCut2', chainP: 0.75, pose: { w: [-0.9, -0.3, -2.8, 0.6, -0.1, 0.7, -0.05], s: [-0.8, -0.3, -1.1, -0.5, 0.3, -0.6, -0.08] } },
+  sCut2: { id: 'sCut2', kind: 'n', wind: 0.32, range: 3.2, dmg: 15, shape: 'cone', r: 2.6, arc: 1.6, rec: 0.5, step: 5, noPick: true, chain: 'sHeld', chainP: 0.6, pose: { w: [-0.9, -0.3, -1.4, -0.9, 0, -0.7, -0.05], s: [-0.9, -0.3, -1.3, 0.9, 0.3, 0.6, -0.08] } },
+  sHeld: { id: 'sHeld', kind: 'gold', wind: 1.05, range: 4, dmg: 24, shape: 'line', len: 3.6, w: 1.3, rec: 0.95, step: 9, noPick: true, pose: { w: [-0.9, -0.4, 0.8, 0.4, 0.1, 0.9, -0.15], s: [-0.6, -0.3, -1.6, 0, 0.4, -0.3, -0.1] }, holdR: 0.35 },
+  sThrust: { id: 'sThrust', kind: 'gold', wind: 0.75, range: 5, minR: 2.6, dmg: 22, shape: 'line', len: 4.6, w: 1.3, rec: 0.85, dash: 14, dashT: 0.26, pose: { w: [-0.9, -0.4, 0.4, 0.2, 0.25, 0.6, -0.18], s: [-0.6, -0.3, -1.6, 0, 0.35, -0.2, -0.08] } },
   // the archer: an aimed shot (fast), and a three-arrow volley
-  arrow: { id: 'arrow', kind: 'n', wind: 0.85, range: 20, minR: 2, dmg: 14, rec: 0.55, shots: 1, speed: 19, life: 1.6, arrow: true },
-  volley: { id: 'volley', kind: 'n', wind: 1.1, range: 16, minR: 3, dmg: 11, rec: 0.9, shots: 3, speed: 15, life: 1.5, arrow: true },
-  orbs: { id: 'orbs', kind: 'n', wind: 0.7, range: 12, minR: 3.4, dmg: 14, rec: 0.6, shots: 3 },
+  arrow: { id: 'arrow', kind: 'n', wind: 0.85, range: 20, minR: 2, dmg: 14, rec: 0.55, shots: 1, speed: 19, life: 1.6, arrow: true, pose: { w: [-1.6, -0.1, -1.3, -0.5, -0.05, 0.45, 0], s: [-1.6, -0.1, -0.6, 0.3, -0.05, 0.45, 0] } },
+  volley: { id: 'volley', kind: 'n', wind: 1.1, range: 16, minR: 3, dmg: 11, rec: 0.9, shots: 3, speed: 15, life: 1.5, arrow: true, pose: { w: [-2.2, -0.1, -2.0, -0.5, -0.25, 0.45, 0], s: [-2.2, -0.1, -1.2, 0.3, -0.25, 0.45, 0] } },
+  orbs: { id: 'orbs', kind: 'n', wind: 0.7, range: 12, minR: 3.4, dmg: 14, rec: 0.6, shots: 3, pose: { w: [-2.2, -0.7, -2.2, 0.7, -0.2, 0, 0], s: [-1.5, -0.2, -1.5, 0.2, 0.2, 0, 0] } },
   // training moves: slow, light, long recovery
-  tClaw: { id: 'tClaw', kind: 'n', wind: 0.85, range: 2.4, dmg: 10, shape: 'cone', r: 2.6, arc: 1.5, rec: 1.3, step: 4 },
-  tLunge: { id: 'tLunge', kind: 'gold', wind: 1.4, range: 6, dmg: 12, shape: 'line', len: 5.6, w: 1.6, rec: 1.5, dash: 15, dashT: 0.3 },
-  tOver: { id: 'tOver', kind: 'red', wind: 1.3, range: 2.8, dmg: 14, shape: 'circle', r: 1.7, off: 1.7, rec: 1.6 },
+  tClaw: { id: 'tClaw', kind: 'n', wind: 0.85, range: 2.4, dmg: 10, shape: 'cone', r: 2.6, arc: 1.5, rec: 1.3, step: 4, pose: { w: [-0.3, -0.2, -2.6, 0.9, -0.15, 0.75, -0.05], s: [-0.4, 0, -1.2, -0.3, 0.35, -0.6, -0.08] } },
+  tLunge: { id: 'tLunge', kind: 'gold', wind: 1.4, range: 6, dmg: 12, shape: 'line', len: 5.6, w: 1.6, rec: 1.5, dash: 15, dashT: 0.3, pose: { w: [0.9, -0.4, 0.9, 0.4, 0.45, 0, -0.18], s: [-1.6, -0.2, -1.6, 0.2, 0.3, 0, -0.05] } },
+  tOver: { id: 'tOver', kind: 'red', wind: 1.3, range: 2.8, dmg: 14, shape: 'circle', r: 1.7, off: 1.7, rec: 1.6, pose: { w: [-3.0, -0.2, -3.0, 0.2, -0.3, 0, 0], s: [-1.0, 0, -1.0, 0, 0.5, 0, -0.1] } },
   orbSlow: { id: 'orbSlow', kind: 'n', wind: 0.9, range: 30, dmg: 8, rec: 0.8, shots: 1, speed: 5.5, life: 4 },
   orbRed: { id: 'orbRed', kind: 'red', wind: 1.1, range: 30, dmg: 10, rec: 0.8, shots: 1, speed: 6, life: 4 },
   blink: { id: 'blink', kind: 'n', wind: 0.25, range: 3.4, rec: 0.3, blink: true, w: 6 },
@@ -219,11 +219,27 @@ export function createEnemies(G) {
   const { scene, fx } = G, list = [], shots = [], teles = [];
   const ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
-  /* ---------------- telegraphs: circle / cone / line, rim + growing fill */
+  /* ---------------- telegraphs: the hit shape of an attack (circle / cone / line), and how it is shown
+     Attacks are read from the body (wind-up poses, a glint, a red glow), so by default nothing is drawn: the object
+     only carries the hit shape. Area attacks that land on you use a cue that belongs in the world:
+       shadow  something falling or landing on you: a dark disc that grows and sharpens, dust just before
+       embers  an eruption from the ground: cracks brightening, embers rising faster
+       glyph   sorcery: a thin rune ring in the caster's colour
+       water   a flood: bubbles and spray
+     localStorage 'rw.zones' = '1' draws the old ground shapes instead (for testing). */
+  const ZONES = (() => { try { return localStorage.getItem('rw.zones') === '1'; } catch (_) { return false; } })();
   function tele(x, z, o) {
     const fy = G.level.groundAt(x, z), g = new THREE.Group(); g.position.set(x, fy + 0.05, z); g.rotation.y = o.yaw || 0; scene.add(g);
-    const red = new THREE.Color(o.col ?? '#ff2a14');
-    let rim, fill;
+    const red = new THREE.Color(o.col ?? '#ff2a14'), cue = ZONES ? 'zone' : o.cue || 'none';
+    let rim = null, fill = null;
+    if (cue !== 'zone') {
+      const blend = cue === 'shadow' ? THREE.NormalBlending : THREE.AdditiveBlending;
+      const map = cue === 'embers' ? DECALS.cracks : cue === 'glyph' ? DECALS.circle : cue === 'shadow' || cue === 'water' ? DECALS.pool : null;
+      if (map) { fill = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map, color: cue === 'shadow' ? new THREE.Color('#000000') : cue === 'water' ? new THREE.Color('#4a9ad8').multiplyScalar(0.5) : red.clone().multiplyScalar(cue === 'glyph' ? 0.9 : 1.2), transparent: true, opacity: 0, depthWrite: false, blending: blend }));
+        fill.renderOrder = 4; fill.scale.setScalar(o.r || 1); g.add(fill); }
+      const T = { g, t: 0, dur: o.dur, o, fill, rim, x, z, y: fy, follow: o.follow, cue, fx: 0 };
+      teles.push(T); return T;
+    }
     const mat = (k, op) => new THREE.MeshBasicMaterial({ color: red.clone().multiplyScalar(k), transparent: true, opacity: op, depthWrite: false });   // normal blending: true colour over grass
     if (o.shape === 'cone') {
       const geo = new THREE.CircleGeometry(1, 32, Math.PI / 2 - o.arc / 2, o.arc).rotateX(-Math.PI / 2);
@@ -238,15 +254,34 @@ export function createEnemies(G) {
       rim.scale.setScalar(o.r);
     }
     rim.renderOrder = fill.renderOrder = 4; g.add(rim, fill);
-    const T = { g, t: 0, dur: o.dur, o, fill, rim, x, z, y: fy, follow: o.follow };
+    const T = { g, t: 0, dur: o.dur, o, fill, rim, x, z, y: fy, follow: o.follow, cue };
     teles.push(T); return T;
   }
   function updTeles(dt) {
     for (let i = teles.length - 1; i >= 0; i--) { const T = teles[i]; T.t += dt; const k = Math.min(1, T.t / T.dur), o = T.o;
       if (T.follow) { T.g.position.x = T.follow.x; T.g.position.z = T.follow.z; T.y = T.follow.y ?? T.y; T.g.position.y = T.y + 0.05; }
-      if (o.shape === 'cone') { T.fill.scale.set(o.r * k, 1, -o.r * k); } else if (o.shape === 'line') { T.fill.scale.z = o.len * k; } else T.fill.scale.setScalar(o.r * k);
-      T.rim.material.opacity = (o.shape === 'circle' || !o.shape ? 1 : 0.28) * (0.7 + 0.3 * Math.sin(T.t * 20));
+      if (T.cue === 'zone') { if (o.shape === 'cone') { T.fill.scale.set(o.r * k, 1, -o.r * k); } else if (o.shape === 'line') { T.fill.scale.z = o.len * k; } else T.fill.scale.setScalar(o.r * k);
+        T.rim.material.opacity = (o.shape === 'circle' || !o.shape ? 1 : 0.28) * (0.7 + 0.3 * Math.sin(T.t * 20)); }
+      else if (T.cue !== 'none' && !T.cancel) cueStep(T, k, dt);
       if (T.t >= T.dur + 0.05 || T.cancel) { scene.remove(T.g); T.g.traverse(c => { if (c.material) c.material.dispose(); if (c.geometry && c.geometry !== ringGeo) c.geometry.dispose(); }); teles.splice(i, 1); } }
+  }
+  // the in-world cues of area attacks (see tele)
+  function cueStep(T, k, dt) {
+    const o = T.o, r = o.r || 1, x = T.g.position.x, z = T.g.position.z, F = T.fill, rp = () => { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r; return [x + Math.cos(a) * d, z + Math.sin(a) * d]; };
+    if (T.cue === 'shadow') {   // whatever is coming down: its shadow grows and darkens; dust lifts in the last moment
+      F.scale.setScalar(r * (0.3 + 0.7 * k)); F.material.opacity = 0.12 + 0.6 * k * k;
+      if (k > 0.75 && Math.random() < dt * 30) { const [px, pz] = rp(); fx.P.smoke(px, 0.05, pz, '#6a5e50', 1, { size: 0.5, life: 0.5, up: 0.3, sp: 0.4 }); }
+    } else if (T.cue === 'embers') {   // cracks warm up; embers rise faster as it nears
+      F.material.opacity = 0.05 + 0.75 * k * k * (0.85 + 0.15 * Math.sin(T.t * 30)); F.rotation.y = r;
+      if (Math.random() < dt * (4 + 26 * k)) { const [px, pz] = rp(); fx.P.add({ x: px, y: 0.05, z: pz, vy: 1 + 2.5 * k, life: 0.6, size: 0.06, tile: 4, col: '#ffb060', k: 2.2, turb: 1 }); }
+      if (k > 0.8 && Math.random() < dt * 12) { const [px, pz] = rp(); fx.P.smoke(px, 0.1, pz, '#3a3028', 1, { size: 0.5, life: 0.5 }); }
+    } else if (T.cue === 'glyph') {   // a faint rune ring that turns and brightens; motes drift up from it
+      F.material.opacity = 0.1 + 0.55 * k; F.rotation.y += dt * (0.4 + k);
+      if (Math.random() < dt * (3 + 14 * k)) { const a = Math.random() * 6.28; fx.P.add({ x: x + Math.cos(a) * r * 0.9, y: 0.1, z: z + Math.sin(a) * r * 0.9, vy: 0.8 + k, life: 0.7, size: 0.05, tile: 4, col: '#' + new THREE.Color(o.col ?? '#ffd27a').getHexString(), k: 2.4 }); }
+    } else if (T.cue === 'water') {   // the ground wells up: bubbles, then spray
+      F.material.opacity = 0.1 + 0.35 * k;
+      if (Math.random() < dt * (6 + 30 * k)) { const [px, pz] = rp(); fx.P.add({ x: px, y: 0.05, z: pz, vy: 0.5 + 2.5 * k * k, life: 0.4, size: 0.07, tile: 4, col: '#bfe4ff', k: 1.4 }); }
+    }
   }
   function inShape(T, px, pz, pad = 0.4) {
     if (Math.abs(G.P.y - (T.y ?? 0)) > SAME) return false;   // a blow lands only on its own floor (a jump does not lift you out of it)
@@ -335,8 +370,8 @@ export function createEnemies(G) {
   function glint(e, kind) {
     const H = head(e), f = (e.T.r * 0.8 + 0.3) * e.scale, x = e.x + Math.sin(e.yaw) * f, z = e.z + Math.cos(e.yaw) * f, y = H * 0.78;
     const col = kind === 'red' ? '#ff5a3a' : kind === 'gold' ? '#ffd27a' : '#ffffff';
-    const big = e.boss || e.elite, gk = big ? 1 : 0.6;   // small foes glint smaller: three of them at once must not white out the knight
-    fx.P.add({ x, y, z, life: 0.22, size: 0.3 * gk, size1: 1.5 * gk * Math.sqrt(e.scale), tile: 3, col, k: big ? 4 : 2.4, fadeIn: 0.03, rot: Math.random() * 6 }); fx.P.flash(x, y, z, col, big ? 0.9 : 0.35, 0.14);
+    const big = e.boss || e.elite, gk = big ? 0.75 : 0.45;   // a small star on the weapon, not a flare: the pose is the read, the glint only times it
+    fx.P.add({ x, y, z, life: 0.2, size: 0.2 * gk, size1: 1.1 * gk * Math.sqrt(e.scale), tile: 3, col, k: big ? 2.8 : 1.8, fadeIn: 0.03, rot: Math.random() * 6 }); fx.P.flash(x, y, z, col, big ? 0.5 : 0.2, 0.12);
   }
   // attack turns: at most two melee foes (and two casters) wind up at once; the rest circle and wait
   const MAX_ATK = 2;
@@ -468,6 +503,7 @@ export function createEnemies(G) {
   }
   function startMove(e, M) {
     cancelWind(e); e.state = 'wind'; e.t = 0; e.mv = M; e.hitDone = false; e.dashHurt = false; e.dashRep = false; e.glint = false;
+    e.windT = M.wind + (M.holdR ? Math.random() * M.holdR : 0);   // some moves hold at the top for a random moment: watch the body, don't count
     const col = KIND_COL[M.kind], f = [Math.sin(e.yaw), Math.cos(e.yaw)];
     if (M.shape === 'cone') e.tele = tele(e.x, e.z, { shape: 'cone', r: M.r, arc: M.arc, yaw: e.yaw, dur: M.wind, follow: e, col });
     if (M.shape === 'line') e.tele = tele(e.x, e.z, { shape: 'line', w: M.w, len: M.len, yaw: e.yaw, dur: M.wind, follow: e, col });
@@ -504,12 +540,12 @@ export function createEnemies(G) {
         else { const M = pickMove(e, d); if (M) startMove(e, M); else if (T.ranged && d > T.keep + 2) e.cd = 0.3; } }
     } else if (e.state === 'wind') {
       const M = e.mv;
-      face(e, toP, dt * turn, M.kind === 'red' ? 2 : 3.5);
+      if (e.t < (e.windT ?? M.wind) - 0.2 || M.shots) face(e, toP, dt * turn, M.kind === 'red' ? 2 : 3.5);   // locked for the last moment before the hit
       if (e.tele && (M.shape === 'cone' || M.shape === 'line')) { e.tele.o.yaw = e.yaw; e.tele.g.rotation.y = e.yaw; }
       if (e.tele && M.shape === 'circle' && M.off && e.t < M.wind * 0.6) { e.tele.g.position.x = e.x + Math.sin(e.yaw) * M.off; e.tele.g.position.z = e.z + Math.cos(e.yaw) * M.off; }
       if (M.shots && Math.random() < 0.5) fx.P.gather(e.x + Math.sin(e.yaw) * 0.55, 1.55, e.z + Math.cos(e.yaw) * 0.55, T.accent, 0.9, 1);
-      if (!e.glint && !M.shots && !M.blink && e.t >= M.wind - 0.2) { e.glint = true; glint(e, M.kind); }
-      if (e.t >= M.wind) { e.state = 'act'; e.t = 0; actMove(e, d, toP); }
+      if (!e.glint && !M.shots && !M.blink && e.t >= (e.windT ?? M.wind) - 0.2) { e.glint = true; glint(e, M.kind); }
+      if (e.t >= (e.windT ?? M.wind)) { e.state = 'act'; e.t = 0; actMove(e, d, toP); }
     } else if (e.state === 'act') {
       const M = e.mv;
       if (M.dash && e.t < M.dashT && canMove(c)) { const k = 1 - e.t / M.dashT; e.x += Math.sin(e.yaw) * M.dash * k * dt; e.z += Math.cos(e.yaw) * M.dash * k * dt; if (Math.random() < 0.7) fx.P.smoke(e.x, 0.1, e.z, '#6a6058', 1, { size: 0.5, life: 0.5 });
@@ -625,17 +661,25 @@ export function createEnemies(G) {
       e.flash = Math.max(0, e.flash - dt * 7); e.hurtT = Math.max(0, e.hurtT - dt);
       const kind = e.state === 'wind' && e.mv ? e.mv.kind : null;
       let glow = e.flash * e.flash;
-      if (kind === 'gold' || kind === 'red') { const g = (kind === 'gold' ? 0.35 : 0.45) + 0.3 * (0.5 + 0.5 * Math.sin(G.time * 24)); if (e.flash < 0.15) { for (const m of M.mats) m.userData.u.uFlashCol.value.copy(kind === 'gold' ? GOLD : RED); glow = g; } }
+      if (kind === 'gold' || kind === 'red') { const g = kind === 'gold' ? 0.035 : 0.05 + 0.3 * Math.exp(-e.t * 5) + (e.glint ? 0.2 * Math.exp(-Math.max(0, e.t - ((e.windT ?? e.mv.wind ?? 1) - 0.2)) * 8) : 0); /* red: a flash as it starts, again just before it lands */ if (e.flash < 0.15) { for (const m of M.mats) m.userData.u.uFlashCol.value.copy(kind === 'gold' ? GOLD : RED); glow = g; } }
       for (const m of M.mats) m.userData.u.uFlash.value = glow;
       const stag = e.state === 'stagger', stun = e.state === 'stun';
       e.walk += dt * (mv ? Math.abs(mv) * e.T.speed * 2.6 : 0) * (canMove(c) ? 1 : 0);
       const sw = Math.sin(e.walk) * (mv ? 0.6 : 0);
       M.legs.forEach((L, j) => { L.rotation.x = stag ? (j ? 1.2 : -0.4) : sw * (j % 2 ? 1 : -1); });
       const wind = e.mv?.wind || e.T.wind || 0.5, wk = e.state === 'wind' ? Math.min(1, e.t / wind) : 0, ak = e.state === 'act' ? Math.max(0, 1 - e.t / 0.3) : 0;
-      if (M.arms) M.arms.forEach((A, j) => { A.rotation.x = stag ? 0.6 : e.boss ? -(e.raise || 0) * 2.4 - wk * (e.move === 'sweep' ? 1.2 : 0) + ak * 1.3 : -sw * 0.8 * (j ? 1 : -1) - wk * 2.2 + ak * 1.8;
-        if (e.boss && e.move === 'sweep') A.rotation.z = (j ? 1 : -1) * wk * 0.8; });
-      if (M.shield && !stag) { const up = (e.state === 'chase' || e.state === 'sleep' || e.state === 'wind' && e.mv?.kind !== 'red') ? 1 : 0; M.arms[0].rotation.x = -1.15 * up - (e.mv?.id === 'bash' ? wk * 0.6 : 0); M.arms[0].rotation.z = 0.5 * up; }
-      M.body.rotation.x = stag ? 0.55 : e.state === 'flinch' ? -0.42 * Math.sin(Math.min(1, e.t / e.flinchD) * Math.PI) - 0.1 : (e.hurtT > 0 ? -0.25 * e.hurtT / 0.18 : 0) + wk * (e.boss ? -0.15 : -0.2) + ak * 0.35 + (stun ? -0.2 : 0);
+      // the move's pose: [arm0 x, arm0 z, arm1 x, arm1 z, lean, twist, crouch]. Ease into the wind-up (faster toward its
+      // end, then held at the top), snap into the strike, ease back out
+      const PZ = !e.boss && e.mv && e.mv.pose && (e.state === 'wind' || e.state === 'act') && !stag ? e.mv.pose : null, pc = e.pc || (e.pc = [0, 0, 0, 0, 0, 0, 0]);
+      e.pw = (e.pw || 0) + ((PZ ? 1 : 0) - (e.pw || 0)) * Math.min(1, dt * (PZ ? 10 : 5));
+      if (PZ) { const tg = e.state === 'wind' ? PZ.w : PZ.s || PZ.w, rate = e.state === 'wind' ? 3 + Math.min(1, e.t / Math.max(0.1, (e.windT ?? e.mv.wind ?? 0.5) * 0.75)) * 9 : e.t < 0.1 ? 34 : 8; for (let q = 0; q < 7; q++) pc[q] += (tg[q] - pc[q]) * Math.min(1, dt * rate); e.pArms = PZ.arms !== false; }
+      const pw = e.pw, pa = pw * (e.pArms === false ? 0 : 1);
+      if (M.arms && !e.boss && pa > 0.01) M.arms.forEach((A, j) => { const bx = stag ? 0.6 : -sw * 0.8 * (j ? 1 : -1); A.rotation.x = bx + (pc[j * 2] - bx) * pa; A.rotation.z = pc[j * 2 + 1] * pa; });
+      else if (M.arms) M.arms.forEach((A, j) => { A.rotation.x = stag ? 0.6 : e.boss ? -(e.raise || 0) * 2.4 - wk * (e.move === 'sweep' ? 1.2 : 0) + ak * 1.3 : -sw * 0.8 * (j ? 1 : -1) - wk * 2.2 + ak * 1.8;
+        if (e.boss && e.move === 'sweep') A.rotation.z = (j ? 1 : -1) * wk * 0.8; else if (!e.boss) A.rotation.z = 0; });
+      if (M.shield && !stag && pa < 0.5) { const up = (e.state === 'chase' || e.state === 'sleep' || e.state === 'wind' && e.mv?.kind !== 'red') ? 1 : 0; M.arms[0].rotation.x = -1.15 * up - (e.mv?.id === 'bash' ? wk * 0.6 : 0); M.arms[0].rotation.z = 0.5 * up; }
+      M.body.rotation.x = stag ? 0.55 : e.state === 'flinch' ? -0.42 * Math.sin(Math.min(1, e.t / e.flinchD) * Math.PI) - 0.1 : (e.hurtT > 0 ? -0.25 * e.hurtT / 0.18 : 0) + (e.boss ? wk * -0.15 + ak * 0.35 : 0) + (stun ? -0.2 : 0) + pc[4] * pw;
+      if (!e.boss) { M.body.rotation.y = pc[5] * pw; M.body.position.y = pc[6] * pw; }
       if (stag && Math.random() < 0.4) { const a = G.time * 5 + Math.random(), H = head(e); fx.P.add({ x: e.x + Math.cos(a) * 0.5 * e.scale, y: H * 0.85, z: e.z + Math.sin(a) * 0.5 * e.scale, life: 0.4, size: 0.1, tile: 3, col: '#ffd860', k: 3 }); }
       const bob = M.float ? Math.sin(G.time * 2 + i) * 0.15 + 0.35 : stag ? -0.2 * e.scale * M.h * 0.15 : Math.abs(Math.sin(e.walk)) * 0.06 * (mv ? 1 : 0);
       if (e.state !== 'spawn') M.g.position.set(e.x, e.y + bob, e.z); else M.g.position.x = e.x, M.g.position.z = e.z;

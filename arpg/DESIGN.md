@@ -179,6 +179,33 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 - **Glare pass**: falling rocks, slam rings and long ground waves are dimmer, and a wave ring keeps a thin absolute
   width.
 
+## Reading attacks (after push G): no ground markers
+
+Attacks read from the body, in the Lies of P style. Nothing is painted on the ground. The playtest feedback was
+that the old red / gold / orange zones felt like indicators.
+- `tele()` still builds every attack's hit shape (used by `inShape`), but by default it draws nothing.
+  `localStorage 'rw.zones' = '1'` brings the old shapes back for testing.
+- **Normal foes** have a pose per move (`MOVES[id].pose`): `{ w, s }`, wind-up and strike values for
+  `[arm0 x, arm0 z, arm1 x, arm1 z, lean, twist, crouch]`.
+  - The foe eases into the wind-up, faster toward its end, then holds there; it snaps into the strike, then eases
+    back.
+  - `holdR` adds a random hold (husk lunge, soldier held thrust, brute slam and sweep, shield overhead).
+  - The foe stops turning 0.2 s before the hit.
+- **Cues kept:**
+  - a small glint 0.2 s before a hit (white, gold, or red);
+  - the gold wind-up hum;
+  - a short red flash as an unblockable attack starts, and again as it lands;
+  - the swing trail at the hit.
+- **Area attacks** use in-world cues (`o.cue`):
+  - `shadow`: boss leaps onto you, thrown or falling rocks;
+  - `embers`: the Colossus's quake;
+  - `glyph`: the Witch's cells, the Paladin's and Sovereign's strikes;
+  - `water`: the Titan's flood.
+
+  The Colossus's beam shows only its core charging.
+- **Bosses** already animate wind-ups from their pose tables. Their quickest single blows now take at least
+  0.36 s (punishes) or 0.4 s.
+
 ## Milestone 4, push G: real heights and the castle's outer part
 
 - **Heights** are kept everywhere, but old regions are unchanged: their level reports `groundAt = 0`, nothing solid

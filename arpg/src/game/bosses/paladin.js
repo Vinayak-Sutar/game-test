@@ -40,7 +40,7 @@ export const paladin = {
   moves: [
     { id: 'cuts', range: [0, 4.2], weight: 3, cd: 0.5, windup: 0.5, hold: [0, 0.2], track: 5, lockAt: 0.22, make: cuts, hits: [], rec: 0.7,
       next: [{ id: 'bash', p: 0.25, if: 'near' }] },
-    { id: 'bash', read: 'hug', range: [0, 2.8], cd: 4, windup: 0.32, track: 8, lockAt: 0.1, pose: 'bash',
+    { id: 'bash', read: 'hug', range: [0, 2.8], cd: 4, windup: 0.36, track: 8, lockAt: 0.1, pose: 'bash',
       hits: [{ t: 0, shape: 'cone', r: 2.8, arc: 2.4, dmg: 14, kb: 13, y: 1.1 }], rec: 0.5, next: [{ id: 'cuts', p: 0.5 }] },
     { id: 'spear', range: [4, 30], weight: 2.2, cd: 3, windup: 0.85, track: 6, lockAt: 0.15, pose: 'throw',
       hits: [{ t: 0, fn: (e, B, X) => { if (B.phase === 2) { spearAt(e, B, X, -0.22); spearAt(e, B, X, 0); spearAt(e, B, X, 0.22); } else spearAt(e, B, X); } }], rec: 0.8 },

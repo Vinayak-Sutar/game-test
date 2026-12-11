@@ -15,14 +15,18 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function rain(e, B, X) {
   const p = X.G.P, n = B.phase === 2 ? 7 : 5; B.rocks = [];
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, rr = i === 0 ? 0 : rnd(1.5, 7), x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr;
-    const T = X.tele(x, z, { r: 2.2, dur: 1.3 + i * 0.14, col: '#ff7a2a' }); e.teles.push(T); B.rocks.push(T); }
+    const T = X.tele(x, z, { r: 2.2, dur: 1.3 + i * 0.14, col: '#ff7a2a', cue: 'shadow' }); e.teles.push(T); B.rocks.push(T); }
 }
 function beamStart(e, B, X) {
   const yaw0 = e.yaw; B.beam = { yaw0, mesh: null, tick: 0 };
-  const T = X.tele(e.x, e.z, { shape: 'cone', r: 15, arc: 3.4, yaw: yaw0, dur: B.tl.firstAt, col: '#ff2a14' }); e.teles.push(T);
+  X.sfx('goldwind', 80);
 }
 function beamUpdate(e, B, dt, X) {
-  const b = B.beam; if (!b) return; const t = B.t - B.tl.firstAt; if (t < 0) return;
+  const b = B.beam; if (!b) return; const t = B.t - B.tl.firstAt;
+  if (t < 0) {   // the wind-up: heat gathers into the core, brighter and faster toward the sweep (no mark on the ground)
+    const k = 1 + t / B.tl.firstAt, H = X.head(e) * 0.55, f = [Math.sin(e.yaw), Math.cos(e.yaw)];
+    if (Math.random() < 0.4 + k) X.fx.P.gather(e.x + f[0] * 1.3, H, e.z + f[1] * 1.3, '#ff6a2a', 1.6 + k, 1);
+    if (e.M.core) e.M.core.scale.setScalar(1.2 + k * 1.4 + Math.sin(X.G.time * 30) * 0.15 * k); return; }
   const k = Math.min(1, t / 2.2), yaw = b.yaw0 - 1.6 + 3.2 * k;
   if (!b.mesh) { const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5a2a').multiplyScalar(3), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
     b.mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 15).translate(0, 0, 7.5), mat); X.G.scene.add(b.mesh); b.L = X.fx.heldLight('#ff5a2a', 30, 16); X.fx.shake(0.4); X.sfx('thunder', 80); }
@@ -36,7 +40,7 @@ function beamEnd(e, B) { const b = B.beam; if (b && b.mesh) { b.mesh.parent && b
 function quakeStart(e, B, X) {
   const G = X.G, sp = 3.2, safe = Math.random() < 0.5 ? 0 : 1; B.tiles = [];
   for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { if ((i + j + 8) % 2 === safe) continue; const x = e.x + i * sp, z = e.z + j * sp; if (Math.hypot(i, j) > 4.6 || !G.level.walkable(x, z, 0)) continue;
-    const T = X.tele(x, z, { r: 1.55, dur: B.tl.firstAt, col: '#ff7a2a' }); e.teles.push(T); B.tiles.push({ x, z }); }
+    const T = X.tele(x, z, { r: 1.55, dur: B.tl.firstAt, col: '#ff7a2a', cue: 'embers' }); e.teles.push(T); B.tiles.push({ x, z }); }
 }
 
 export const colossus = {
@@ -60,7 +64,7 @@ export const colossus = {
     B.legs = [LEG, LEG];
     e.M.anim = (e2, dt) => { const b = e2.B; if (!b) return; const pose = b.m && b.m.pose, k = b.tl ? Math.min(1, b.t / Math.max(0.1, b.tl.firstAt)) : 0;
       const target = b.tl && b.t < b.tl.firstAt && (pose === 'raise' || pose === 'sweep') ? k : 0; e2.raise = (e2.raise || 0) + (target - (e2.raise || 0)) * Math.min(1, dt * (target ? 4 : 10));
-      if (e2.M.core) e2.M.core.scale.setScalar(b.phase === 2 ? 1.5 + Math.sin(X.G.time * 8) * 0.3 : 0.7 + Math.sin(X.G.time * 4) * 0.3); };
+      if (e2.M.core && !(b.beam && b.tl && b.t < b.tl.firstAt)) e2.M.core.scale.setScalar(b.phase === 2 ? 1.5 + Math.sin(X.G.time * 8) * 0.3 : 0.7 + Math.sin(X.G.time * 4) * 0.3); };
   },
   // a hit on a leg: from the side you stand on. Break one: it kneels
   onHit(e, h, r) {

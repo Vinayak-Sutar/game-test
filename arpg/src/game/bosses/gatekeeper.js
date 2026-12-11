@@ -30,7 +30,7 @@ export const gatekeeper = {
       hits: [{ t: 0, shape: 'line', len: 9, w: 1.5, dmg: 32, kind: 'gold', kb: 6, lunge: 22, lungeT: 0.32 }], rec: 1.3 },
     { id: 'cleave', range: [0, 5], weight: 1.6, cd: 4, windup: 0.5, hold: [0.6, 1.0], track: 3.5, lockAt: 0.3, pose: 'low',
       hits: [{ t: 0, shape: 'cone', r: 5, arc: 2.1, dmg: 34, kb: 6, lunge: 4 }], rec: 1.2 },
-    { id: 'shove', read: 'hug', range: [0, 2.8], cd: 4, windup: 0.3, track: 8, lockAt: 0.1, pose: 'shove',
+    { id: 'shove', read: 'hug', range: [0, 2.8], cd: 4, windup: 0.36, track: 8, lockAt: 0.1, pose: 'shove',
       hits: [{ t: 0, shape: 'cone', r: 2.8, arc: 2.4, dmg: 14, kb: 12, y: 1.1 }], rec: 0.4, next: [{ id: 'over', p: 0.5 }] },
     { id: 'turn', read: 'behind', range: [0, 6], cd: 5, windup: 0.42, track: 14, lockAt: 0.12, pose: 'cutL',
       hits: [{ t: 0, shape: 'cone', r: 4, arc: 3.2, dmg: 24, kb: 6 }], rec: 0.7 },

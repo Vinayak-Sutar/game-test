@@ -27,7 +27,7 @@ function glyphs(e, B, X) {
   const G = X.G, p = G.P, fast = B.phase === 2 ? 0.72 : 1, sp = 3.1, cells = [];
   const ox = p.x, oz = p.z, safe = Math.floor(Math.random() * 3);
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { if ((i + j + 6) % 3 === safe) continue; const x = ox + i * sp, z = oz + j * sp; if (!G.level.walkable(x, z, 0)) continue;
-    const dur = (0.9 + (j + 2) * 0.38) * fast; const T = X.tele(x, z, { r: 1.45, dur, col: '#ff9a1e' }); e.teles.push(T); cells.push({ x, z, T, at: dur, done: false }); }
+    const dur = (0.9 + (j + 2) * 0.38) * fast; const T = X.tele(x, z, { r: 1.45, dur, col: '#ff9a1e', cue: 'glyph' }); e.teles.push(T); cells.push({ x, z, T, at: dur, done: false }); }
   B.glyph = { cells, t: 0 };
 }
 
@@ -42,7 +42,7 @@ export const witch = {
           if (Math.hypot(p.x - c.x, p.z - c.z) < 1.5) X.G.hurtPlayer(22, { x: c.x, z: c.z, kb: 3 }); } },
       end(e, B) { B.glyph = null; } },
     { id: 'blink', read: 'hug', range: [0, 3.5], cd: 4, windup: 0.25, track: 0, pose: 'raise', hits: [{ t: 0, fn: blinkAway }], rec: 0.5, next: [{ id: 'seekers', p: 0.6 }] },
-    { id: 'swipe', range: [0, 2.8], weight: 2, cd: 1.5, windup: 0.35, track: 7, lockAt: 0.15, pose: 'swipe', hits: [{ t: 0, shape: 'cone', r: 2.9, arc: 2.0, dmg: 20, kb: 6 }], rec: 0.5, next: [{ id: 'blink', p: 0.5 }] },
+    { id: 'swipe', range: [0, 2.8], weight: 2, cd: 1.5, windup: 0.42, track: 7, lockAt: 0.15, pose: 'swipe', hits: [{ t: 0, shape: 'cone', r: 2.9, arc: 2.0, dmg: 20, kb: 6 }], rec: 0.5, next: [{ id: 'blink', p: 0.5 }] },
     { id: 'rite', range: [0, 40], weight: 1.2, cd: 14, windup: 2.0, track: 0, pose: 'rite',
       hits: [{ t: 0, kind: 'gold', fn: (e, B, X) => { X.rt.wave(e.x, e.z, 18, 36, 9); X.fx.pillar(e.x, e.z, { r: 2, h: 16, col: '#ffd27a', k: 3, dur: 1 }); X.fx.shake(0.5); } }], rec: 1.4,
       start(e, B, X) { e.mv.kind = 'gold'; X.sfx('goldwind'); },

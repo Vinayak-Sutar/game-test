@@ -35,7 +35,7 @@ export const ronin = {
   backoff: true,
   moves: [
     { id: 'iaido', range: [0, 8], weight: 2.6, cd: 2, windup: 0.45, hold: [0.3, 1.4], track: 4, lockAt: 0.25, pose: 'draw', make: iaido, hits: [], rec: 1.1 },
-    { id: 'quick', range: [0, 3.8], weight: 3, cd: 0.6, windup: 0.32, track: 7, lockAt: 0.16, pose: 'cutR', make: quick, hits: [], rec: 0.7 },
+    { id: 'quick', range: [0, 3.8], weight: 3, cd: 0.6, windup: 0.4, track: 7, lockAt: 0.16, pose: 'cutR', make: quick, hits: [], rec: 0.7 },
     { id: 'dash', range: [6, 30], weight: 2, cd: 4, windup: 0.5, track: 5, lockAt: 0.2, pose: 'draw',
       hits: [{ t: 0, shape: 'line', len: 14, w: 1.6, dmg: 30, kb: 6, lunge: 46, lungeT: 0.3, fn: ghost }], rec: 0.6, next: [{ id: 'dash2', p: 0.5 }] },
     { id: 'dash2', chainOnly: true, windup: 0.4, track: 8, lockAt: 0.15, pose: 'draw',
@@ -44,7 +44,7 @@ export const ronin = {
       start: (e, B, X) => { B.counter = true; X.G.num(e.x, X.head(e) + 0.7, e.z, 'COUNTER STANCE', { txt: true, col: '#ffd27a', small: true }); },
       end: (e, B) => { B.counter = false; },
       hits: [{ t: 0, shape: 'cone', r: 3.6, arc: 2.4, dmg: 22, kb: 5, kind: 'gold', fn: (e, B) => { B.counter = false; } }], rec: 0.8 },
-    { id: 'turn', read: 'behind', range: [0, 6], cd: 4, windup: 0.36, track: 14, lockAt: 0.1, pose: 'cutL',
+    { id: 'turn', read: 'behind', range: [0, 6], cd: 4, windup: 0.4, track: 14, lockAt: 0.1, pose: 'cutL',
       hits: [{ t: 0, shape: 'cone', r: 3.8, arc: 3.2, dmg: 20, kb: 6 }], rec: 0.6 },
     { id: 'flurry', phase: 2, range: [0, 6], weight: 3.4, cd: 6, windup: 0.45, track: 6, lockAt: 0.2, pose: 'cutR', make: flurry, hits: [], rec: 1.3 },
     COUNTER,

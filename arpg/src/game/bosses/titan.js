@@ -21,13 +21,13 @@ const slam = side => ({ id: 'slam' + side, range: [0, 40], weight: 3, cd: 2.5, w
 function rocks(e, B, X) {
   const p = X.G.P, n = B.phase === 2 ? 6 : 4; B.rocks = [];
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, rr = i === 0 ? 0 : rnd(1.5, 6), x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr;
-    const T = X.tele(x, z, { r: 2.0, dur: 1.3 + i * 0.15, col: '#ff7a2a' }); e.teles.push(T); B.rocks.push(T); }
+    const T = X.tele(x, z, { r: 2.0, dur: 1.3 + i * 0.15, col: '#ff7a2a', cue: 'shadow' }); e.teles.push(T); B.rocks.push(T); }
 }
 // phase 2: two of the pier's quarters flood for a while
 function floodStart(e, B, X) {
   const pier = X.G.level.rooms.find(r => r.id === 'pier') || X.G.level.rooms[0], q = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, 2), R = pier.r * 0.5;
   B.floodNext = q.map(i => { const a = i * Math.PI / 2 + Math.PI / 4; return { x: pier.x + Math.cos(a) * R, z: pier.z + Math.sin(a) * R, r: pier.r * 0.48 }; });
-  for (const f of B.floodNext) { const T = X.tele(f.x, f.z, { r: f.r, dur: B.tl.firstAt, col: '#4a9ad8' }); e.teles.push(T); }
+  for (const f of B.floodNext) { const T = X.tele(f.x, f.z, { r: f.r, dur: B.tl.firstAt, col: '#4a9ad8', cue: 'water' }); e.teles.push(T); }
 }
 function floodLand(e, B, X) {
   const scene = X.G.level.scene;
