@@ -42,10 +42,11 @@ export function createWorld(G) {
 
   /* ---------------- stats from attributes */
   function applyStats(full) {
-    const d = derive(S.attrs), P = G.P;
-    P.maxHp = d.maxHp; P.maxMana = d.maxMana; P.st.max = d.maxStam;
-    Object.assign(G.stats, d); G.dmgK = el => (el === 'phys' ? d.swordK : d.spellK);
-    const f = splitFlasks(FLASK.pool, S.flaskHp); P.flask.hpMax = f.hp; P.flask.mpMax = f.mp;
+    const d = derive(S.attrs), P = G.P, T = G.tune;   // T: the Balance panel's multipliers
+    P.maxHp = Math.round(d.maxHp * T.hp); P.maxMana = Math.round(d.maxMana * T.mana); P.st.max = Math.round(d.maxStam * T.stam); P.st.v = Math.min(P.st.v, P.st.max);
+    P.st.regenK = T.stamRegen; P.st.costK = T.stamCost;
+    Object.assign(G.stats, d, { poiseK: d.poiseK * T.poise }); G.dmgK = el => (el === 'phys' ? d.swordK * T.dmg : d.spellK * T.spell);
+    const f = splitFlasks(T.flasks, S.flaskHp); P.flask.hpMax = f.hp; P.flask.mpMax = f.mp;
     if (full) { P.hp = P.maxHp; P.mana = P.maxMana; P.st.v = P.st.max; P.flask.hp = f.hp; P.flask.mp = f.mp; }
     else { P.hp = Math.min(P.hp, P.maxHp); P.mana = Math.min(P.mana, P.maxMana); }
   }

@@ -10,6 +10,7 @@ import { SPELLS } from './spells.js';
 import { DECALS } from '../vfx/textures.js';
 import { createStamina, spendStamina, drainStamina, tickStamina, hasStamina, STAM, wardHit, WARD, interruptRefund } from './combat.js';
 import { MANA, FLASK, manaRegen } from './stats.js';
+import { takenK } from './tuning.js';
 import { NSPELL } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 
@@ -175,7 +176,7 @@ export function createPlayer(G, spawn) {
     P.action = { t: 0, dur: FLASK.drinkT, lockT: FLASK.drinkT - 0.15, moveK: FLASK.slow, flask: kind,
       atk: t => ({ kind: 'skill', pose: PS.thrust, ph: phase(t, 0.35, 0.2, 0.3, 0.25), charge: 0, upper: true, glow: 0.2 }),
       update(dt, t) { if (!done && t >= FLASK.hitT) { done = true; F[kind]--; G.ev && G.ev('flask', { kind });
-        if (kind === 'hp') { G.heal(P.maxHp * FLASK.heal); fx.ring(P.x, P.z, { r: 2.2, col: '#ff5a4a', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#ff7a6a', k: 3 }); } sfx('potion'); }
+        if (kind === 'hp') { G.heal(P.maxHp * FLASK.heal * G.tune.flaskHeal); fx.ring(P.x, P.z, { r: 2.2, col: '#ff5a4a', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#ff7a6a', k: 3 }); } sfx('potion'); }
         else { G.addMana(MANA.flask); G.num(P.x, 2.3, P.z, '+' + MANA.flask, { col: '#7aa8ff' }); fx.ring(P.x, P.z, { r: 2.2, col: '#5a8aff', k: 2, dur: 0.4 }); for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28; fx.P.add({ x: P.x + Math.cos(a) * 0.6, y: 0.2, z: P.z + Math.sin(a) * 0.6, vy: 2.5, life: 0.6, size: 0.08, tile: 1, stretch: 0.05, col: '#7aa8ff', k: 3 }); } sfx('potion'); } } } };
   }
   G.drinkPotion = () => drink('hp'); G.drinkMana = () => drink('mp');
@@ -183,6 +184,7 @@ export function createPlayer(G, spawn) {
   /* ---------------- getting hit */
   G.hurtPlayer = (dmg, o = {}) => {
     if (P.dead || P.ghost) return null;
+    { const s = o.src, boss = s ? !!(s.boss || s.part || (s.owner && s.owner.boss)) : !!(G.world && G.world.boss && !G.world.boss.dead); const k = takenK(G.tune, boss); if (k !== 1) dmg = Math.round(dmg * k); }   // the Balance panel
     // a perfect dodge: dashing through a real attack (not burning ground) refunds mana and stamina, once per dash
     if (P.inv > 0) { if (P.dodgeWin > 0 && !P.dodgeGot && (o.src || o.shot || o.ground)) perfectDodge(); return null; }
     if (o.ground && G.pAbove() > 0.45) { say('JUMPED', '#ffe0a0'); return null; }   // shockwaves along the ground pass under a jump

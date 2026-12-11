@@ -293,8 +293,8 @@ export function createEnemies(G) {
 
   /* ---------------- spawning */
   function spawn(type, x, z, o = {}) {
-    const T = TYPES[type], M = T.model(o.accent || T.accent);
-    const e = { type, T, M, x, z, y: G.level.groundAt(x, z), yaw: o.yaw ?? Math.random() * 6.28, hp: T.hp * (o.hpK || 1), maxHp: T.hp * (o.hpK || 1), state: o.sleep ? 'sleep' : 'spawn', t: 0, cd: rnd(0.6, 1.4),
+    const T = TYPES[type], M = T.model(o.accent || T.accent), tk = T.xp > 0 ? (T.boss ? G.tune.bossHp : G.tune.enemyHp) : 1;   // the Balance panel (not training foes)
+    const e = { type, T, M, x, z, y: G.level.groundAt(x, z), yaw: o.yaw ?? Math.random() * 6.28, hp: T.hp * (o.hpK || 1) * tk, maxHp: T.hp * (o.hpK || 1) * tk, state: o.sleep ? 'sleep' : 'spawn', t: 0, cd: rnd(0.6, 1.4),
       kx: 0, kz: 0, flash: 0, dead: false, diss: 0, walk: Math.random() * 6, room: o.room, pack: o.pack, scale: o.scale || 1, elite: T.elite || o.elite, boss: T.boss, lastHit: -9, hitEl: 'phys', hurtT: 0,
       c: createFoe(T.foe), home: { x, z, yaw: o.yaw ?? 0 }, strafe: Math.random() < 0.5 ? 1 : -1, mv: null, tele: null, teles: [], immortal: o.immortal ?? T.immortal, script: o.script, si: 0 };
     M.g.position.set(x, e.y, z); M.g.scale.setScalar(e.scale); M.g.rotation.y = e.yaw; scene.add(M.g);

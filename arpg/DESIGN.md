@@ -179,6 +179,18 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 - **Glare pass**: falling rocks, slam rings and long ground waves are dimmer, and a wave ring keeps a thin absolute
   width.
 
+## Balance panel (tuning)
+
+`game/tuning.js` (pure, tested) holds the multipliers. They are saved in `localStorage 'rw.tune'`, apart from the
+save game. The hooks:
+- `world.applyStats`: max health, mana and stamina; sword, spell and poise multipliers; the flask pool;
+- `combat.js` stamina: `costK` and `regenK` on the stamina object;
+- `player.js`: flask healing; `hurtPlayer` scales a hit by damage taken × boss or enemy damage (by the source);
+- `enemies.js` `spawn`: enemy and boss health (training foes are left alone).
+
+Changing a value keeps your bars' fill, gives you any flasks gained, and rescales living foes' health. Body-part
+sever thresholds are not scaled.
+
 ## Reading attacks (after push G): no ground markers
 
 Attacks read from the body, in the Lies of P style. Nothing is painted on the ground. The playtest feedback was

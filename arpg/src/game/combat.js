@@ -99,9 +99,9 @@ export const STAM = { max: 100, regen: 40, delay: 0.5, dash: 25, light: 12, heav
 export function createStamina(max = STAM.max) { return { v: max, max, t: 99, ex: 0 }; }
 // souls rule: an action is allowed with any stamina left (it can go to 0), not while exhausted
 export const hasStamina = s => s.v > 0 && s.ex <= 0;
-export function spendStamina(s, n) { if (!hasStamina(s)) return false; s.v = Math.max(0, s.v - n); s.t = 0; if (s.v <= 0) s.ex = STAM.exhaust; return true; }
-export function drainStamina(s, n) { s.v = Math.max(0, s.v - n); s.t = 0; if (s.v <= 0 && s.ex <= 0) s.ex = STAM.exhaust; }
-export function tickStamina(s, dt, holding = false) { s.ex = Math.max(0, s.ex - dt); s.t += dt; if (s.t > STAM.delay && !holding) s.v = Math.min(s.max, s.v + STAM.regen * dt); }
+export function spendStamina(s, n) { if (!hasStamina(s)) return false; s.v = Math.max(0, s.v - n * (s.costK ?? 1)); s.t = 0; if (s.v <= 0) s.ex = STAM.exhaust; return true; }
+export function drainStamina(s, n) { s.v = Math.max(0, s.v - n * (s.costK ?? 1)); s.t = 0; if (s.v <= 0 && s.ex <= 0) s.ex = STAM.exhaust; }
+export function tickStamina(s, dt, holding = false) { s.ex = Math.max(0, s.ex - dt); s.t += dt; if (s.t > STAM.delay && !holding) s.v = Math.min(s.max, s.v + STAM.regen * (s.regenK ?? 1) * dt); }
 
 /* ---------------------------------------------------------------- the player's Ward */
 // Ward is a real shield: a blocked hit costs stamina, never health. Area attacks (ground waves, burning

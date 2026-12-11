@@ -39,6 +39,17 @@ Every key can be changed in **Keys** (title screen, or the button at the top rig
 | Grimoire | K, or click a spell slot | View | Grimoire button |
 | Zoom | mouse wheel | — | — |
 
+## Balance panel
+
+**Balance** (top bar) changes the numbers so you can feel out an encounter with a different balance. It pauses the
+game while open, and changes apply at once.
+- **You**: max health, damage taken, sword and spell damage, poise damage (how fast foes stagger), max stamina,
+  stamina recovery and costs, max mana, flask healing, the number of flasks.
+- **Enemies** and **Bosses**: health and damage, set separately.
+
+Values are kept on this device, also for a new game. The button stays lit while anything is off normal.
+**All to normal** resets everything.
+
 ## Shrines, Shards and death
 
 - **Shrines** are rest points. Press G at one to light it, then rest: health, mana and flasks come back, every
@@ -133,7 +144,8 @@ The world is split into regions; only one is loaded at a time.
   The card at the top shows the steps with the keys of whatever you are playing on (keyboard, controller or touch).
   Dying restarts the room.
 
-- **The High Bastion** (a castle, the first legacy dungeon; first part): take the road west of the valley camp.
+- **The High Bastion** (a castle, the first legacy dungeon; first part): from the valley camp, follow the short road
+  west (down-left on screen) to its end and press the interact key: "Take the road to the castle".
   - Real heights: the approach and court are 3 m up, the flooded cistern at 0, the rampart walks at 8.
   - Walking off a ledge drops you. A fall over 4 m hurts, and the chasm around the walls kills.
   - Foes never leave their floor. A blow lands only on its own floor, and foes wake only if they can see you or

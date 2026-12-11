@@ -21,6 +21,7 @@ import { createSpells, SPELLS, SPELL_ORDER } from './game/spells.js';
 import { createPlayer } from './game/player.js';
 import { createHUD } from './ui/hud.js';
 import { updXray } from './render/xray.js';
+import { loadTune } from './game/tuning.js';
 import './ui/update.js';
 
 const $ = s => document.querySelector(s);
@@ -49,6 +50,7 @@ const input = createInput(canvas);
 const aim = { x: 0, z: 0 };
 const G = { scene, camera, fx, level: null, input, aim, sfx, time: 0, paused: true, hover: null, lock: null, lastTarget: null, lastTargetT: -9, cds: {}, cdTot: {}, stats: { dmg: 1 } };
 G.dmgK = () => G.stats.dmg;
+G.tune = loadTune(localStorage);   // balance multipliers (the Balance panel)
 window.__G = G;
 
 // the Knight, dressed as the active saved character (from the main game, same device), sword in the right hand and a seal in the left
@@ -153,7 +155,7 @@ function frame() {
   acc += dt; frames++; if (acc > 2) { const avg = acc / frames; if (avg > 1 / 45 && PR > 0.75) { PR = Math.max(0.75, PR - 0.15); resize(); } else if (avg < 1 / 58 && PR < PR_MAX) { PR = Math.min(PR_MAX, PR + 0.1); resize(); } acc = 0; frames = 0; }
   input.poll();
   if (input.book && !G.menuOpen) hud.bookOpen ? hud.closeBook() : hud.openBook();
-  if (input.esc) { if (hud.bookOpen) hud.closeBook(); else if (menus.shrineOpen) menus.closeShrine(); }
+  if (input.esc) { if (hud.bookOpen) hud.closeBook(); else if (menus.shrineOpen) menus.closeShrine(); else if (menus.tuneOpen) menus.closeTune(); }
   // hitstop: the world nearly freezes for a few frames on big hits
   let sim = dt; if (fx.screen.stop > 0) { fx.screen.stop -= dt; sim = dt * 0.06; }
   if (!G.paused) {
@@ -187,7 +189,7 @@ $('#tSkip').onclick = () => begin(() => { G.save.tutorial = true; world.save(); 
 $('#tTrials').onclick = () => { const L = $('#tTrialList'); L.hidden = !L.hidden; };
 $('#tTrialList').innerHTML = Object.keys(REGION_NAMES).map(r => `<div class="rgrp">${REGION_NAMES[r]}</div>` + BOSSES.filter(b => b.from === r).map(b => `<button class="btn" data-b="${b.id}">${b.name}</button>`).join('')).join('');
 $('#tTrialList').querySelectorAll('[data-b]').forEach(b => (b.onclick = () => begin(() => world.trial(b.dataset.b))));
-$('#tKeys').onclick = () => menus.openKeys(); $('#keysBtn').onclick = () => menus.openKeys();
+$('#tKeys').onclick = () => menus.openKeys(); $('#keysBtn').onclick = () => menus.openKeys(); $('#tuneBtn').onclick = () => menus.openTune();
 $('#play').hidden = true;
 $('#muteBtn').onclick = () => { setSound(!soundOn()); $('#muteBtn').textContent = soundOn() ? 'Sound' : 'Muted'; };
 addEventListener('pointerdown', () => audioInit(), { once: true });
