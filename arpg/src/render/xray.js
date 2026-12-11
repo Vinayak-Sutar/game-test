@@ -46,13 +46,13 @@ export function xray(mat) {
 
 // called once per frame with the Knight's chest position
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), sz = new THREE.Vector2();
-export function updXray(renderer, camera, x, y, z, on, third) {
+export function updXray(renderer, camera, x, y, z, on, third, rad = 1.6) {
   XR.on.value = on ? 1 : 0; if (!on) return;
   renderer.getDrawingBufferSize(sz);
   v.set(x, y + 1.1, z).project(camera);
   XR.p.value.set((v.x * 0.5 + 0.5) * sz.x, (v.y * 0.5 + 0.5) * sz.y); XR.z.value = v.z * 0.5 + 0.5;
   // radius: about 1.6 m around the chest, in screen pixels at the current zoom
-  v2.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(1.6).add(v.set(x, y + 1.1, z)).project(camera);
+  v2.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(rad).add(v.set(x, y + 1.1, z)).project(camera);
   v.set(x, y + 1.1, z).project(camera);
   XR.r.value = Math.max(40, Math.hypot((v2.x - v.x) * 0.5 * sz.x, (v2.y - v.y) * 0.5 * sz.y));
   if (third) {   // third person: one soft circle over both the Knight and the crosshair (screen centre), so leaves and

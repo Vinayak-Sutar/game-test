@@ -101,6 +101,8 @@ found. They come back later as expensive finishers.
 | Shieldbearer | blocks everything from the front; gold shield bash; red overhead | Bind it and walk round, break its guard with a heavy, or Spark it (lightning goes through the shield) | weak to storm |
 | Brute | gold sweep, slam with a shockwave (jump it), red grab | read and answer; Bind holds it only half as long | weak to frost, resists fire |
 | Hollow Wisp | three orbs, blinks away from melee | close in, or perfect-Ward the orbs back | weak to storm; can't be Rooted |
+| Bastion Soldier | two quick cuts, then sometimes a held gold thrust; a gold lunge from range | don't roll the third early: it waits for you | weak to light |
+| Bastion Archer | an aimed arrow and a three-arrow volley; keeps its distance, posted on walls | close in, or get out of its line of sight | weak to fire |
 
 ## The world
 
@@ -124,6 +126,18 @@ The world is split into regions; only one is loaded at a time.
 
   The card at the top shows the steps with the keys of whatever you are playing on (keyboard, controller or touch).
   Dying restarts the room.
+
+- **The High Bastion** (a castle, the first legacy dungeon; first part): take the road west of the valley camp.
+  - Real heights: the approach and court are 3 m up, the flooded cistern at 0, the rampart walks at 8.
+  - Walking off a ledge drops you. A fall over 4 m hurts, and the chasm around the walls kills.
+  - Foes never leave their floor. A blow lands only on its own floor, and foes wake only if they can see you or
+    are very close. Archers on the walls shoot down at you.
+  - The way in:
+    1. The main gate is shut, with archers above it.
+    2. Go round by the moat bank, down the breach and into the cistern (mind the ambush).
+    3. Climb up through the barracks into the gate court.
+    4. The winch there raises the main gate. This is a shortcut, and it is saved.
+  - Two shrines: Bastion Approach and the Gatehouse. The inner gate past the mess hall is barred, for now.
 
 ## Bosses
 
@@ -177,6 +191,8 @@ shows under the boss bar. One swing hits a boss once, however many parts it touc
 | `src/game/bosses/` | `engine.js` (pure move timelines, selection, reads, strings, phases; tested in `tests/arpg-bosses.test.js`) · `runtime.js` (telegraphs, hits, waves, fire) · one file per boss: moves and model |
 | `src/game/world.js` | regions, shrines, mist gates, Shards and the death drop, the save |
 | `src/game/layouts.js` | region layouts (rooms, paths, shrines, gates, packs) and the boss list |
+| `src/game/castlegrid.js` | the castle grid: 1.5 m cells with heights (floor, wall, stair, parapet, chasm), floor height, push-out, line of sight, lifts (pure; tested in `tests/arpg-castle.test.js`) |
+| `src/game/castle.js` · `castlemap.js` | builds a castle region from a grid (mesh, braziers, props, portcullises) with the same API as `level.js` · the High Bastion's layout |
 | `src/game/stats.js` | attributes, levels, mana and flask numbers (pure; tested in `tests/arpg-stats.test.js`) |
 | `src/ui/menus.js` | the shrine menu and the Keys panel |
 | `src/game/player.js` | movement, dash, jump, stamina, sword, riposte, Ward, flasks, the casting pipeline |

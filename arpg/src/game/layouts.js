@@ -9,6 +9,8 @@
 //   rift:    true                           the rift gate (the run's end) at the far side of the first room
 //   tint:    the region's light (fog, sky)
 
+import { buildCastle } from './castlemap.js';
+
 export const LAYOUTS = {
   /* ---------------------------------------------------------------- the valley: camp → glade → ruins → hollow → court */
   valley: {
@@ -26,6 +28,7 @@ export const LAYOUTS = {
       { a: 'ruins', b: 'hollow', pts: [[-6, 58], [-3, 63], [3, 68]] },
       { a: 'hollow', b: 'court', pts: [[5, 84], [2, 89], [0, 92]] },
       { a: 'court', b: null, pts: [[0, 108], [0, 116]] },
+      { a: 'camp', b: null, pts: [[-7, -3], [-12, -6], [-16, -7]] },   // the road to the castle
     ],
     shrines: [
       { id: 'camp', u: 2.5, v: 2, name: 'Camp' },
@@ -33,6 +36,7 @@ export const LAYOUTS = {
       { id: 'hollow', u: 3, v: 70, name: 'The Hollow' },
       { id: 'court', u: 3, v: 97, name: 'The Last Court' },
     ],
+    links: [{ u: -15.5, v: -7, region: 'castle', at: 'spawn', name: 'Take the road to the castle' }],
     gates: [   // a boss behind each: beat it to pass (you come out on the far side)
       { id: 'gatekeeper', boss: 'gatekeeper', u: 0, v: 38, along: [-1, 1] },
       { id: 'witch', boss: 'witch', u: -3, v: 63, along: [3, 5] },
@@ -244,4 +248,5 @@ export const BOSSES = [
   { id: 'ascetic', name: 'The Ash Ascetic', region: 'arena_ascetic', gate: 'ascetic', from: 'reaches' },
   { id: 'sovereign', name: 'The Storm Sovereign', region: 'arena_sovereign', gate: 'sovereign', from: 'reaches' },
 ];
-export const REGION_NAMES = { valley: 'The Valley', reaches: 'The Far Reaches' };
+export const REGION_NAMES = { valley: 'The Valley', reaches: 'The Far Reaches', castle: 'The High Bastion' };
+LAYOUTS.castle = buildCastle();

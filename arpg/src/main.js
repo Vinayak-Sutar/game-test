@@ -20,6 +20,7 @@ import { BOSSES, REGION_NAMES } from './game/layouts.js';
 import { createSpells, SPELLS, SPELL_ORDER } from './game/spells.js';
 import { createPlayer } from './game/player.js';
 import { createHUD } from './ui/hud.js';
+import { updXray } from './render/xray.js';
 import './ui/update.js';
 
 const $ = s => document.querySelector(s);
@@ -94,6 +95,7 @@ G.onKill = e => {
 /* ---------------------------------------------------------------- aim, soft target, lock-on */
 const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitV = new THREE.Vector3(), ndc = new THREE.Vector2();
 function updAim() {
+  ground.constant = -camT.y;   // the cursor points at the floor you stand on
   if (!input.touch && !input.pad) { ndc.set(input.mouse.x / innerWidth * 2 - 1, -(input.mouse.y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); if (ray.ray.intersectPlane(ground, hitV)) { aim.x = hitV.x; aim.z = hitV.z; }
     G.hover = enemies.nearest(aim.x, aim.z, 3); $('#cur').classList.toggle('hot', !!G.hover); }
   else { const t = G.lock && !G.lock.dead ? G.lock : enemies.nearest(P.x, P.z, 14); G.hover = t;
@@ -101,8 +103,9 @@ function updAim() {
     else if (t) { aim.x = t.x; aim.z = t.z; } else { aim.x = P.x + Math.sin(P.yaw) * 7; aim.z = P.z + Math.cos(P.yaw) * 7; } }
 }
 function updLock() {
-  if (input.lock) { if (G.lock) G.lock = null; else { const t = (!input.touch && enemies.nearest(aim.x, aim.z, 5)) || enemies.nearest(P.x, P.z, 14); if (t) { G.lock = t; sfx('ward', 0); } } }
-  if (G.lock && (G.lock.dead || G.lock.hidden || G.lock.untargetable || Math.hypot(G.lock.x - P.x, G.lock.z - P.z) > 22)) G.lock = null;
+  const seen = t => t && G.level.los(P.x, P.y + 1.4, P.z, t.x, (t.part ? t.owner.y : t.y || 0) + 1.2, t.z);
+  if (input.lock) { if (G.lock) G.lock = null; else { let t = (!input.touch && enemies.nearest(aim.x, aim.z, 5)) || enemies.nearest(P.x, P.z, 14); if (!seen(t)) t = null; if (t) { G.lock = t; sfx('ward', 0); } } }
+  if (G.lock && (G.lock.dead || G.lock.hidden || G.lock.untargetable || Math.hypot(G.lock.x - P.x, G.lock.z - P.z) > 22 || (G.time % 0.25 < 0.02 && !seen(G.lock)))) G.lock = null;
   reticle.setLock(G.lock);
 }
 
@@ -110,17 +113,18 @@ function updLock() {
 let camDist = TOUCH ? 27 : 30, camT = new THREE.Vector3(P.x, 0, P.z), trauma = 0;
 const CAM_YAW = Math.PI / 4, CAM_PITCH = 0.92;
 addEventListener('wheel', e => { camDist = clamp(camDist + Math.sign(e.deltaY) * 2, 20, 42); }, { passive: true });
-G.snapCam = k => { camT.lerp(new THREE.Vector3(P.x, 0, P.z), k); };
+G.snapCam = k => { camT.lerp(new THREE.Vector3(P.x, G.level ? G.level.groundAt(P.x, P.z) : 0, P.z), k); };
 function updCamera(dt) {
   // lean toward the cursor, or frame the locked foe with you
   const L = G.lock && !G.lock.dead ? G.lock : null, lead = L ? 0.4 : input.touch ? 0 : 0.12, tx = L ? L.x : aim.x, tz = L ? L.z : aim.z;
   const lx = (tx - P.x) * lead, lz = (tz - P.z) * lead, ll = Math.hypot(lx, lz), m = Math.min(1, (L ? 5 : 2.5) / (ll || 1));
-  const want = new THREE.Vector3(P.x + lx * m, 0, P.z + lz * m); camT.lerp(want, 1 - Math.exp(-7 * dt));
+  const fy = P.air ? Math.min(camT.y, P.y) : P.y;   // the floor you stand on (a jump doesn't lift the view; a fall lowers it)
+  const want = new THREE.Vector3(P.x + lx * m, camT.y, P.z + lz * m); camT.lerp(want, 1 - Math.exp(-7 * dt)); camT.y += (fy - camT.y) * (1 - Math.exp(-5 * dt));
   trauma = Math.max(fx.screen.trauma, trauma); fx.screen.trauma = 0; trauma = Math.max(0, trauma - dt * 1.6); const sh = trauma * trauma, t = G.time;
   const sx = (Math.sin(t * 47) + Math.sin(t * 83) * 0.5) * sh * 0.5, sy = (Math.sin(t * 59 + 1) + Math.sin(t * 97) * 0.5) * sh * 0.5;
-  camera.position.set(camT.x + Math.sin(CAM_YAW) * Math.cos(CAM_PITCH) * camDist + sx, Math.sin(CAM_PITCH) * camDist + sy, camT.z + Math.cos(CAM_YAW) * Math.cos(CAM_PITCH) * camDist - sx);
-  camera.lookAt(camT.x + sx * 0.3, 0.9, camT.z - sx * 0.3);
-  moon.position.set(camT.x - 14, 26, camT.z + 9); moon.target.position.set(camT.x, 0, camT.z);
+  camera.position.set(camT.x + Math.sin(CAM_YAW) * Math.cos(CAM_PITCH) * camDist + sx, camT.y + Math.sin(CAM_PITCH) * camDist + sy, camT.z + Math.cos(CAM_YAW) * Math.cos(CAM_PITCH) * camDist - sx);
+  camera.lookAt(camT.x + sx * 0.3, camT.y + 0.9, camT.z - sx * 0.3);
+  moon.position.set(camT.x - 14, camT.y + 26, camT.z + 9); moon.target.position.set(camT.x, camT.y, camT.z);
 }
 
 /* ---------------------------------------------------------------- the Knight */
@@ -128,16 +132,16 @@ const wind = new THREE.Vector2(0.6, 0.3);
 function updKnight(dt) {
   const A = P.action;
   knight.root.position.set(P.x, P.y, P.z);
-  const atk = player.pose(), dash = P.dashT > 0 ? 1 - P.dashT / player.DASH_T : 0;
+  const atk = player.pose(), dash = P.dashT > 0 ? 1 - P.dashT / player.DASH_T : 0, gFloor = G.level.groundAt(P.x, P.z), gRef = P.air ? gFloor : P.y;
   knight.setSilhouette(!P.dead);   // the knight shows through whatever stands in front of him (foes, pillars)
   { // the knight's ground ring: faint alone, stronger when foes crowd him, so he can always be found in a scrum
     let near = 0; for (const o of G.enemies.list) if (!o.dead && !o.part && Math.hypot(o.x - P.x, o.z - P.z) < 3.5 + o.T.r) near++;
     const want = (near >= 2 ? 0.55 : 0.18) * (P.dead ? 0 : 1); meRing.material.opacity += (want - meRing.material.opacity) * Math.min(1, dt * 6);
-    meRing.position.set(P.x, 0.035, P.z); }
-  knight.update({ dt, ground: 0, air: P.air ? { vy: P.vy, t: P.airT, h: P.y, run: P.jumpRun, jumped: true } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV, moving: Math.min(1, P.speed / player.SPEED) } : null,
+    meRing.position.set(P.x, gFloor + 0.035, P.z); }
+  knight.update({ dt, ground: gFloor, air: P.air ? { vy: P.vy, t: P.airT, h: P.y - gFloor, run: P.jumpRun, jumped: true } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV, moving: Math.min(1, P.speed / player.SPEED) } : null,
     move: P.air ? 0 : P.speed > 0.3 ? Math.min(1, P.speed / player.SPEED) : 0, speed: P.air || atk && !atk.upper ? 0 : P.speed, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false,
     dashT: 0, roll: 0, dash, dashRel: 0, throwK: 0, rel: 0, hurt: P.hurtT > 0 ? P.hurtT / 0.35 : 0, atk, lift: 0, trailLife: A && A.trailLife || (A ? 0.2 : undefined), plunge: null, charges: 0,
-    trailCol: (A && A.trailCol) || '#fff0d8', elemCol: '#ff8a3d', wind, whip: 0, squash: 0, canFire: false, heightAt: () => 0, mvYaw: Math.atan2(P.vx, P.vz), strafe: null, elev: 0 });
+    trailCol: (A && A.trailCol) || '#fff0d8', elemCol: '#ff8a3d', wind, whip: 0, squash: 0, canFire: false, heightAt: G.level.flat ? () => 0 : (x, z) => clamp(G.level.groundAt(x, z), gRef - 0.6, gRef + 0.6), mvYaw: Math.atan2(P.vx, P.vz), strafe: null, elev: 0 });
 }
 
 /* ---------------------------------------------------------------- loop */
@@ -165,6 +169,7 @@ function frame() {
   updCamera(dt);
   hud.update(dt, camera);
   $('#cur').style.transform = `translate(${input.mouse.x}px,${input.mouse.y}px)`;
+  updXray(renderer, camera, P.x, P.y, P.z, !G.level.flat && !P.dead, false, 2.8);
   post.render(fx.screen, P.dead ? 0.6 : Math.max(0, 0.3 - P.hp / P.maxHp) * 1.5);
   input.endFrame();
 }

@@ -179,6 +179,47 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
 - **Glare pass**: falling rocks, slam rings and long ground waves are dimmer, and a wave ring keeps a thin absolute
   width.
 
+## Milestone 4, push G: real heights and the castle's outer part
+
+- **Heights** are kept everywhere, but old regions are unchanged: their level reports `groundAt = 0`, nothing solid
+  above the floor, and clear sight. So every height rule reduces to the old flat behaviour.
+  - `P.y` and `e.y` are world heights. `G.pAbove()` is the height above the floor (jumps, ground waves, hazards).
+  - Effects take `y` as a height above the floor under them (`fx.setGround`). World-space sources (shots, hands,
+    the blade tip) pass `abs: true` or subtract the floor.
+- **The castle grid** (`castlegrid.js`, 1.5 m cells):
+  - you step up at most 0.55 m;
+  - a drop over 0.6 m is a ledge: the player walks off it, foes never do;
+  - stairs are smooth ramps (the mesh shows steps), so foot IK looks right;
+  - sight is sampled every 0.5 m; walls block it, and parapets block only their lower half, so archers lean over;
+  - one floor per cell (no bridges over walkways), which keeps the floor height single-valued.
+- **Same floor** (`SAME = 1.7 m`):
+  - blows, waves and separation apply only on one floor;
+  - melee foes facing you from another floor hold their attacks;
+  - shots and bolts fly in 3D, aimed at the chest.
+- **Falls**: a drop over 4 m deals `(drop − 4) × 14 + 10` and a short stun. Below −12 m you die ("FELL").
+- **The camera** follows the floor you stand on, not your jumps. The aim plane sits at that floor.
+- **Lock-on and Spark** need line of sight.
+- **The wall cut-out** (`render/xray.js`): it dithers away whatever stands between the camera and the knight, in
+  castles only. Walls are also built low where a floor lies just behind them from the camera.
+- **Castle things**:
+  - portcullises (`doors`), which block bodies and sight;
+  - winches (`levers`), whose opened gates are saved in `S.flags` as `region:door:id`;
+  - barred gates ("from the other side");
+  - drop-down ambushes, which spring once per rest, with foes leaping from a ledge (`spawn` `drop`);
+  - roads between regions (`links`).
+
+  The prompt shown is the nearest one.
+- **The High Bastion, outer part** (`castlemap.js`). The loop is the first shortcut:
+  1. The approach, with the main gate shut and archers above it.
+  2. The moat bank, then the breach down into the flooded cistern (the ambush).
+  3. The barracks: corners, a shieldbearer with an archer behind it in the west corridor.
+  4. The gate court and its winch, which opens the main gate.
+- **New foes**:
+  - The **Soldier** has a two-cut string, then sometimes a held gold thrust (it punishes an early roll), and a gold
+    lunge from range.
+  - The **Archer** keeps 11 m away. It fires an aimed arrow and a volley, and moves to find a line of sight. It
+    wakes at 16 m.
+
 ## Milestone 3, push F: the Ash Ascetic and the Storm Sovereign
 
 - **Engine**: `maxPhase` on a move limits it to early phases (the mounted moves); tested.

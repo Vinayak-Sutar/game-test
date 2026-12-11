@@ -45,7 +45,7 @@ function pyre(e, B, X) {
     const k = t < 4 ? t / 4 : t < 6.5 ? 1 : 1 - (t - 6.5) / 1.5, R = R0 + (R1 - R0) * Math.max(0, k);
     for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28; fx.P.fire(c.x + Math.sin(a) * R, 0.3, c.z + Math.cos(a) * R, 0.8, { n: 1 }); }
     tick -= dt; const p = G.P;
-    if (tick <= 0 && !e.dead && Math.hypot(p.x - c.x, p.z - c.z) > R && p.y < 0.5) { tick = 0.45; G.hurtPlayer(8, { x: p.x, z: p.z, aoe: true }); }
+    if (tick <= 0 && !e.dead && Math.hypot(p.x - c.x, p.z - c.z) > R && G.pAbove() < 0.5) { tick = 0.45; G.hurtPlayer(8, { x: p.x, z: p.z, aoe: true }); }
     if (t >= T - 0.05) B.pyre = false;
   });
 }

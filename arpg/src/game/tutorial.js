@@ -53,7 +53,7 @@ export function createTutorial(G) {
           const m = R.barLen * 0.5; R.barL.set(c.x + dx * m, 1, c.z + dz * m);
           if (Math.random() < dt * 40) { const q = Math.random() * R.barLen; G.fx.P.fire(c.x + dx * q, 0.5, c.z + dz * q, 0.35, { n: 1 }); }
           const px = P.x - c.x, pz = P.z - c.z, along = Math.max(0, Math.min(R.barLen, px * dx + pz * dz)), d = Math.hypot(px - dx * along, pz - dz * along);
-          if (d < 0.6 && P.y < 0.8 && R.hitCd <= 0) { R.hitCd = 0.7;
+          if (d < 0.6 && G.pAbove() < 0.8 && R.hitCd <= 0) { R.hitCd = 0.7;
             if (P.dashT > 0 || P.inv > 0) { credit('dash'); G.num(P.x, 2.4, P.z, 'DODGED', { txt: true, col: '#ffe0a0' }); }
             else G.hurtPlayer(6, { x: c.x + dx * along, z: c.z + dz * along, kb: 7 }); }
         } else {
@@ -61,7 +61,7 @@ export function createTutorial(G) {
           R.tot.position.y += (0.8 - R.tot.position.y) * Math.min(1, dt * 3);
           R.pulse -= dt; if (R.pulse <= 0) { R.pulse = 2.8; R.waveR = 0; R.waveHit = false; G.fx.ring(c.x, c.z, { r: 9, col: '#ffb070', k: 2.6, dur: 9 / 6.5, w: 0.05, ease: t => t }); G.fx.shake(0.12); sfx('slam', 60); }
           if (R.waveR >= 0) { R.waveR += dt * 6.5; const d = Math.hypot(P.x - c.x, P.z - c.z);
-            if (!R.waveHit && Math.abs(d - R.waveR) < 0.45) { R.waveHit = true; if (P.y > 0.45) { credit('jump'); G.num(P.x, 2.4, P.z, 'JUMPED', { txt: true, col: '#ffe0a0' }); } else G.hurtPlayer(6, { x: c.x, z: c.z, kb: 5, ground: true }); }
+            if (!R.waveHit && Math.abs(d - R.waveR) < 0.45) { R.waveHit = true; if (G.pAbove() > 0.45) { credit('jump'); G.num(P.x, 2.4, P.z, 'JUMPED', { txt: true, col: '#ffe0a0' }); } else G.hurtPlayer(6, { x: c.x, z: c.z, kb: 5, ground: true }); }
             if (R.waveR > 9) R.waveR = -1; }
         }
       },

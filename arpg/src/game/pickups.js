@@ -36,7 +36,7 @@ export function createPickups(G) {
         fx.P.flash(P.x, 1.1, P.z, '#6aa8ff', 1.0, 0.15); sfx('pickup', 40); remove(i); continue;
       }
       const fade = o.t > LIFE - 3 ? 0.5 + 0.5 * Math.sin(o.t * 18) : 1;
-      o.g.position.set(o.x, o.y, o.z); o.halo.material.opacity = (0.25 + 0.12 * Math.sin(G.time * 6 + i)) * fade; o.g.visible = fade > 0.1;
+      o.g.position.set(o.x, o.y + G.level.groundAt(o.x, o.z), o.z);   // o.y is a height above the floor o.halo.material.opacity = (0.25 + 0.12 * Math.sin(G.time * 6 + i)) * fade; o.g.visible = fade > 0.1;
       if (Math.random() < dt * 6) fx.P.add({ x: o.x, y: o.y, z: o.z, vy: 0.6, life: 0.5, size: 0.05, tile: 4, col: '#8ab8ff', k: 3 });
     }
   }

@@ -5,6 +5,7 @@
 //   a mist gate leads into a boss arena; beat the boss and the gate is gone, a shrine lights in the arena
 import * as THREE from 'three';
 import { createLevel, W as toWorld } from './level.js';
+import { createCastle } from './castle.js';
 import { LAYOUTS, BOSSES } from './layouts.js';
 import { newAttrs, derive, splitFlasks, FLASK, ATTRS } from './stats.js';
 import { brazierGeo } from '../stylelab/kit.js';
@@ -27,15 +28,16 @@ export function mistWall(parent, x, z, yaw, col, w = 8, h = 5) {
 }
 
 export function newSave() {
-  return { v: 1, attrs: newAttrs(), shards: 0, lit: [], rest: { region: 'valley', shrine: 'camp' }, bosses: [], tutorial: false, flaskHp: FLASK.defHp, drop: null, learned: null, started: false };
+  return { v: 1, attrs: newAttrs(), shards: 0, lit: [], flags: [], rest: { region: 'valley', shrine: 'camp' }, bosses: [], tutorial: false, flaskHp: FLASK.defHp, drop: null, learned: null, started: false };
 }
 
 export function createWorld(G) {
   const { scene, fx } = G;
-  const S = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) { s.attrs = { ...newAttrs(), ...s.attrs }; return s; } } catch (_) {} return newSave(); })();
+  const S = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) { s.attrs = { ...newAttrs(), ...s.attrs }; s.flags = s.flags || []; return s; } } catch (_) {} return newSave(); })();
   G.save = S;
   const save = () => { const L = G.tut && G.tut.active ? G.tut.saved : { learned: G.learned, slots: G.spellSlots }; S.learned = [...L.learned]; S.slots = L.slots; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (_) {} };
-  const st = { region: null, dead: new Set(), shrines: [], gates: [], drop: null, exit: null, trial: null, boss: null, t: 0 };
+  const st = { region: null, dead: new Set(), shrines: [], gates: [], drop: null, exit: null, trial: null, boss: null, t: 0, levers: [], links: [], amb: new Set() };
+  const flag = k => S.flags.includes(st.region + ':' + k), setFlag = k => { const key = st.region + ':' + k; if (!S.flags.includes(key)) S.flags.push(key); };
   G.world = st;
 
   /* ---------------- stats from attributes */
@@ -50,19 +52,19 @@ export function createWorld(G) {
 
   /* ---------------- props: shrines, mist gates, the dropped Shards */
   function makeShrine(L, def, lit) {
-    const p = toWorld(def.u, def.v), g = new THREE.Group(); g.position.set(p.x, 0, p.z); G.level.scene.add(g);
+    const p = toWorld(def.u, def.v), g = new THREE.Group(); g.position.set(p.x, G.level.groundAt(p.x, p.z), p.z); G.level.scene.add(g);
     const base = new THREE.Mesh(brazierGeo({ flat: true, smooth: false }, PAL), G.level.mat); base.scale.setScalar(1.15); base.castShadow = true; g.add(base);
     const ring = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: DECALS.circle, color: new THREE.Color('#ffd27a').multiplyScalar(0.9), transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
     ring.position.y = 0.05; ring.renderOrder = 3; g.add(ring);
     const light = new THREE.PointLight('#ffc070', 0, 14, 1.6); light.position.y = 2; g.add(light);
-    G.level.colliders.push({ x: p.x, z: p.z, r: 0.6 });
+    G.level.colliders.push({ x: p.x, z: p.z, r: 0.6, y: g.position.y });
     const S2 = { id: def.id, key: L + ':' + def.id, name: def.name, x: p.x, z: p.z, g, ring, light, lit, t: Math.random() };
     return S2;
   }
   function makeGate(def) {
     const p = toWorld(def.u, def.v), a = toWorld(...def.along), yaw = Math.atan2(a.x, a.z), l = Math.hypot(a.x, a.z), fx_ = a.x / l, fz = a.z / l;
     const mat = new THREE.ShaderMaterial({ vertexShader: MIST_VS, fragmentShader: MIST_FS, uniforms: { uT: { value: 0 }, uA: { value: 1 }, uCol: { value: new THREE.Color('#e8e0ff').multiplyScalar(1.3) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 5), mat); m.position.set(p.x, 2.4, p.z); m.rotation.y = yaw; m.renderOrder = 7; G.level.scene.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 5), mat); m.position.set(p.x, 2.4 + G.level.groundAt(p.x, p.z), p.z); m.rotation.y = yaw; m.renderOrder = 7; G.level.scene.add(m);
     const wall = G.level.addWall(p.x, p.z, yaw, 8.5);
     return { ...def, x: p.x, z: p.z, fx: fx_, fz, m, mat, wall, near: { x: p.x - fx_ * 2.6, z: p.z - fz * 2.6 }, far: { x: p.x + fx_ * 2.6, z: p.z + fz * 2.6 } };
   }
@@ -74,8 +76,36 @@ export function createWorld(G) {
   }
   function makeDrop(x, z, amt) {
     const mat = new THREE.MeshBasicMaterial({ map: DECALS.circle, color: new THREE.Color('#8affc8').multiplyScalar(1.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), mat); m.position.set(x, 0.06, z); m.renderOrder = 4; G.level.scene.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), mat); m.position.set(x, 0.06 + G.level.groundAt(x, z), z); m.renderOrder = 4; G.level.scene.add(m);
     return { x, z, amt, m, t: 0 };
+  }
+
+  /* ---------------- castle things: levers (saved), shut gates, drop-down ambushes, roads to other regions */
+  const postMat = new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 0.8 }), ironMat = new THREE.MeshStandardMaterial({ color: '#3a3438', roughness: 0.5, metalness: 0.7 });
+  const cellPos = (L, c, r) => G.level.cellAt ? G.level.cellAt(c, r) : toWorld(c, r);   // castles author by cell, others by u / v
+  function makeThings(L) {
+    st.levers = []; st.links = []; st.amb.clear(); st.shut = [];
+    for (const D of L.doors || []) if (flag('door:' + D.id)) G.level.setDoor(D.id, true, true);
+    for (const V of L.levers || []) { const p = cellPos(L, V.c, V.r), y = G.level.groundAt(p.x, p.z), g = new THREE.Group(); g.position.set(p.x, y, p.z); G.level.scene.add(g);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.3, 0.35), postMat); post.position.y = 0.65; post.castShadow = true; g.add(post);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.07, 6, 14), ironMat); wheel.position.set(0, 1.2, 0.25); wheel.castShadow = true; g.add(wheel);
+      for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.06), ironMat); sp.rotation.z = k * Math.PI / 3; wheel.add(sp); }
+      G.level.colliders.push({ x: p.x, z: p.z, r: 0.45, y });
+      st.levers.push({ ...V, x: p.x, z: p.z, y, wheel, done: flag('lever:' + V.id), spin: 0 }); }
+    for (const D of L.doors || []) if (D.outside) { const p = cellPos(L, ...D.outside); st.shut.push({ id: D.id, x: p.x, z: p.z, barred: D.barred }); }
+    for (const K of L.links || []) { const p = K.c != null ? cellPos(L, K.c, K.r) : toWorld(K.u, K.v); st.links.push({ ...K, x: p.x, z: p.z }); }
+  }
+  function pull(V) {   // turn a winch: its gate rises, for good
+    V.done = true; setFlag('lever:' + V.id); setFlag('door:' + V.door); G.level.setDoor(V.door, true); save();
+    sfx('ward', 0); G.hud.banner('A gate rises', ''); fx.shake(0.25);
+  }
+  function ambushes(L, P) {
+    for (const A of L.ambushes || []) { if (st.amb.has(A.id)) continue; const [c0, r0, c1, r1] = A.rect, a = cellPos(L, c0, r0), b = cellPos(L, c1, r1);
+      if (P.x < Math.min(a.x, b.x) || P.x > Math.max(a.x, b.x) || P.z < Math.min(a.z, b.z) || P.z > Math.max(a.z, b.z) || P.dead) continue;
+      st.amb.add(A.id);
+      A.spawns.forEach(([type, c, r, h], i) => { const sid = st.region + ':amb:' + A.id + ':' + i; if (st.dead.has(sid)) return; const p = cellPos(L, c, r);
+        setTimeout(() => { if (L !== LAYOUTS[st.region] || G.P.dead) return; const e = G.enemies.spawn(type, p.x, p.z, { drop: h || 3, yaw: Math.atan2(P.x - p.x, P.z - p.z) }); e.sid = sid; }, 180 + i * 260); });
+      if (A.text) G.hud.toast(A.text, '', '#ff8a5a'); }
   }
 
   /* ---------------- loading a region */
@@ -93,14 +123,14 @@ export function createWorld(G) {
     const L = LAYOUTS[id];
     G.enemies.clear(); G.lock = null; G.hover = null; G.lastTarget = null;
     if (G.level) G.level.dispose();
-    G.level = createLevel(scene, fx, L); G.ashT = 0; st.region = id; st.trial = o.trial || null; st.boss = null; st.exit = null; st.won = false;
+    G.level = L.grid ? createCastle(scene, fx, L) : createLevel(scene, fx, L); G.ashT = 0; fx.setGround(G.level.flat ? null : G.level.groundAt); st.region = id; st.trial = o.trial || null; st.boss = null; st.exit = null; st.won = false;
     scene.fog.color.set(L.tint?.fog || '#1b1a26'); scene.background.set(L.tint?.sky || '#15141d');
     st.shrines = L.shrines.map(d => makeShrine(id, d, S.lit.includes(id + ':' + d.id)));
     st.gates = L.gates.filter(d => !S.bosses.includes(d.boss)).map(makeGate);
     if (L.exit) st.exit = makeExit(L);
     st.onward = L.onward ? makeExit(L, L.onward.at) : null;   // a beaten arena's way on to the next region
     if (L.boss) { if (o.trial || !S.bosses.includes(L.boss)) spawnBoss(L); else { st.won = true; litArena(L, false); } }
-    spawnPacks(L);
+    spawnPacks(L); makeThings(L);
     st.drop = S.drop && S.drop.region === id ? makeDrop(S.drop.x, S.drop.z, S.drop.amt) : null;
     // place the player
     const P = G.P; let p = G.level.spawn;
@@ -121,7 +151,7 @@ export function createWorld(G) {
   function rest(s) {
     if (!s.lit) { s.lit = true; S.lit.includes(s.key) || S.lit.push(s.key); G.hud.banner('Shrine Lit', s.name); sfx('level'); fx.pillar(s.x, s.z, { r: 1.2, h: 12, col: '#ffd27a', k: 3, dur: 1.2 }); }
     S.rest = { region: st.region, shrine: s.id }; S.started = true;
-    st.dead.clear(); G.enemies.clear(); if (st.region && LAYOUTS[st.region].boss && !st.won) spawnBoss(LAYOUTS[st.region]); spawnPacks(LAYOUTS[st.region]);
+    st.dead.clear(); st.amb.clear(); G.enemies.clear(); if (st.region && LAYOUTS[st.region].boss && !st.won) spawnBoss(LAYOUTS[st.region]); spawnPacks(LAYOUTS[st.region]);
     applyStats(true); G.player.endAction(); save();
     fx.ring(s.x, s.z, { r: 4, col: '#ffd27a', k: 2.4, dur: 0.6 }); for (let i = 0; i < 20; i++) { const a = Math.random() * 6.28; fx.P.add({ x: s.x + Math.cos(a) * 0.8, y: 0.4, z: s.z + Math.sin(a) * 0.8, vy: 2.5 + Math.random() * 2, life: 1.2, size: 0.07, tile: 4, col: '#ffe0a0', k: 3, turb: 2 }); }
     sfx('flask'); G.openShrine && G.openShrine(s);
@@ -136,6 +166,7 @@ export function createWorld(G) {
   function onDeath() {
     if (st.trial || st.region === 'proving') return;   // trials and the tutorial cost nothing
     const P = G.P, L = LAYOUTS[st.region]; let x = P.x, z = P.z, region = st.region;
+    if (G.level.groundAt(x, z) < -5 && P.safeX != null) { x = P.safeX; z = P.safeZ; }   // fell: the Shards wait at the edge
     if (L.boss) { const g = BOSSES.find(b => b.region === st.region), V = LAYOUTS[g.from || 'valley'], d = V.gates.find(q => q.id === g.gate); if (d) { const c = toWorld(d.u, d.v), a = toWorld(...d.along), l = Math.hypot(a.x, a.z); x = c.x - a.x / l * 3; z = c.z - a.z / l * 3; region = g.from || 'valley'; } }
     S.drop = S.shards > 0 ? { region, x, z, amt: S.shards } : null; S.shards = 0; save();
   }
@@ -154,12 +185,20 @@ export function createWorld(G) {
 
   /* ---------------- per frame: prompts, gates, the drop */
   function update(dt) {
-    st.t += dt; const P = G.P; let prompt = null;
+    st.t += dt; const P = G.P; let prompt = null, best = 9;
+    const offer = (d, p) => { if (d < best && !P.dead) { best = d; prompt = p; } };
     for (const s of st.shrines) { s.t += dt; const d = Math.hypot(P.x - s.x, P.z - s.z), k = s.lit ? 1 : 0.25;
       s.ring.material.opacity += ((d < 3 ? 0.8 : 0.35) * k - s.ring.material.opacity) * Math.min(1, dt * 4); s.ring.rotation.y += dt * 0.3;
       s.light.intensity = s.lit ? 10 + Math.sin(st.t * 9 + s.t) * 1.5 : 2;
       if (s.t > (s.lit ? 0.05 : 0.3) && d < 40) { s.t = 0; fx.P.add({ x: s.x + (Math.random() - 0.5) * 0.4, y: 1.5, z: s.z + (Math.random() - 0.5) * 0.4, vy: 1.2 + Math.random(), life: 0.8, size: s.lit ? 0.45 : 0.25, size1: 0.05, tile: 7, col: s.lit ? '#fff0c0' : '#8a8a9a', col1: s.lit ? '#ffb040' : '#4a4a5a', k: s.lit ? 2.6 : 1, turb: 1 }); }
-      if (d < 2.6 && !P.dead) prompt = { key: 'interact', text: s.lit ? 'Rest' : 'Light the shrine', act: () => rest(s) }; }
+      if (d < 2.6) offer(d, { key: 'interact', text: s.lit ? 'Rest' : 'Light the shrine', act: () => rest(s) }); }
+    const L_ = LAYOUTS[st.region];
+    for (const V of st.levers) { V.spin += ((V.done ? 1 : 0) - V.spin) * Math.min(1, dt * 1.2); V.wheel.rotation.z = V.spin * Math.PI * 4; const d = Math.hypot(P.x - V.x, P.z - V.z);
+      if (!V.done && d < 2.2 && Math.abs(P.y - V.y) < 1.5) offer(d, { key: 'interact', text: 'Turn the winch', act: () => pull(V) }); }
+    for (const D of st.shut) { const door = G.level.doors && G.level.doors[D.id]; if (!door || door.want) continue; const d = Math.hypot(P.x - D.x, P.z - D.z);
+      if (d < 2.4) offer(d + 0.5, { key: 'interact', text: D.barred ? 'Barred from the other side' : 'Shut fast. Raised from within', act: () => sfx('hit', 60) }); }
+    for (const K of st.links) { const d = Math.hypot(P.x - K.x, P.z - K.z); if (d < 2.6) offer(d, { key: 'interact', text: K.name, act: () => { sfx('blink'); fade(() => loadRegion(K.region, K.at || 'spawn')); } }); }
+    if (L_.ambushes) ambushes(L_, P);
     for (const g of st.gates) { g.mat.uniforms.uT.value = st.t; const d = Math.hypot(P.x - g.near.x, P.z - g.near.z);
       if (d < 2.6 && !P.dead) { const B = BOSSES.find(b => b.gate === g.id); prompt = { key: 'interact', text: 'Pass through the mist', act: () => { sfx('blink'); fade(() => loadRegion(B.region, 'spawn')); } }; } }
     if (st.exit) { st.exit.mat.uniforms.uT.value = st.t; st.exit.mat.uniforms.uA.value += ((st.exit.open ? 1 : 0) - st.exit.mat.uniforms.uA.value) * Math.min(1, dt * 2);
@@ -175,7 +214,7 @@ export function createWorld(G) {
     if (!prompt && G.extraPrompt) prompt = G.extraPrompt();
     G.prompt = prompt;
     const nextGate = st.gates[0];
-    const obj = st.region === 'proving' ? 'Walk the Proving Path.' : st.trial ? 'Trial: defeat the boss.' : LAYOUTS[st.region].boss ? (st.won ? 'Rest at the shrine, or leave through the mist.' : 'Defeat the boss.') : st.gates.length ? 'A mist gate bars the way. Something waits beyond it.' : 'The valley is clear. The rift gate waits beyond the last arena.';
+    const obj = st.region === 'proving' ? 'Walk the Proving Path.' : L_.grid ? (st.levers.every(v => v.done) ? 'The main gate is open. The inner gate is barred.' : 'The main gate is shut. Find another way in.') : st.trial ? 'Trial: defeat the boss.' : LAYOUTS[st.region].boss ? (st.won ? 'Rest at the shrine, or leave through the mist.' : 'Defeat the boss.') : st.gates.length ? 'A mist gate bars the way. Something waits beyond it.' : 'The valley is clear. The rift gate waits beyond the last arena.';
     if (obj !== st.obj) { st.obj = obj; const el = document.getElementById('obj'); if (el) el.textContent = obj; }
     if (prompt && G.input.interact) prompt.act();
   }

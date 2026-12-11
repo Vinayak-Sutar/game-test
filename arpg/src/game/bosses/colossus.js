@@ -29,7 +29,7 @@ function beamUpdate(e, B, dt, X) {
   b.mesh.position.set(e.x, 0.9, e.z); b.mesh.rotation.y = yaw; b.L.set(e.x + Math.sin(yaw) * 6, 1.2, e.z + Math.cos(yaw) * 6);
   if (Math.random() < 0.7) { const q = Math.random() * 15; X.fx.P.fire(e.x + Math.sin(yaw) * q, 0.9, e.z + Math.cos(yaw) * q, 0.5, { n: 1 }); }
   const p = X.G.P, dx = p.x - e.x, dz = p.z - e.z, al = dx * Math.sin(yaw) + dz * Math.cos(yaw), pe = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw));
-  b.tick -= dt; if (b.tick <= 0 && al > 0 && al < 15 && pe < 0.8 && p.y < 0.55) { b.tick = 0.5; X.G.hurtPlayer(32, { x: e.x, z: e.z, kb: 7, red: true, src: e }); }
+  b.tick -= dt; if (b.tick <= 0 && al > 0 && al < 15 && pe < 0.8 && X.G.pAbove() < 0.55) { b.tick = 0.5; X.G.hurtPlayer(32, { x: e.x, z: e.z, kb: 7, red: true, src: e }); }
   if (k >= 1) beamEnd(e, B);
 }
 function beamEnd(e, B) { const b = B.beam; if (b && b.mesh) { b.mesh.parent && b.mesh.parent.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.dispose(); b.L.release(0.3); } B.beam = null; }

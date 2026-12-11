@@ -62,7 +62,7 @@ export function createBossRuntime(X) {
     if (h.shape === 'cone') { fx.slash(o.x, (h.y ?? 1.3) * e.scale, o.z, { yaw, r: h.r, arc: h.arc + 0.1, col, k: 2, dur: 0.26, flip: h.i % 2 === 1, inner: 0.2 }); sfx('swing', 50); fx.shake(0.12 + (h.dmg || 0) / 300); }
     if (h.shape === 'line') { const f = fwd(yaw); fx.slash(o.x + f[0] * h.len * 0.3, 1.2, o.z + f[1] * h.len * 0.3, { yaw, r: h.len * 0.7, arc: 2.0, col, k: 2.2, dur: 0.25, chop: true, flip: true }); fx.P.debris(o.x + f[0] * h.len * 0.5, 0.2, o.z + f[1] * h.len * 0.5, '#5a5046', 10, 5); sfx('swing', 50); fx.shake(0.2); }
     if (h.shape === 'circle') { X.slamFx(o.x, o.z, h.r, red ? '#ff2a1a' : B.D.accent || '#ff7a2a'); }
-    if (h.shape && h.dmg && inside(e, B, h, p.x, p.z) && !(h.ground && p.y > 0.45)) {
+    if (h.shape && h.dmg && inside(e, B, h, p.x, p.z) && Math.abs(p.y - (e.y || 0)) < 1.7 && !(h.ground && G.pAbove() > 0.45)) {
       G.hurtPlayer(Math.round(h.dmg * (B.phase === 2 ? B.D.p2dmg ?? 1.1 : 1)), { x: o.x, z: o.z, kb: h.kb ?? 4, red, src: e, grab: h.grab, ground: h.ground, aoe: h.aoe }); }
     if (h.wave) wave(o.x, o.z, h.wave, h.waveDmg ?? Math.round((h.dmg || 20) * 0.5), h.waveSpeed);
     if (h.fire || B.phase === 2 && B.D.fireTrail && h.shape && h.shape !== 'circle') burn(o.x, o.z, yaw, h.shape === 'line' ? h.len : h.r, h.fireW ?? 1.3, h.fireT ?? 1.8);
@@ -81,7 +81,7 @@ export function createBossRuntime(X) {
     for (let i = H.hazards.length - 1; i >= 0; i--) { const z = H.hazards[i]; z.t -= dt; z.tick -= dt;
       if (Math.random() < dt * 30) { const k = Math.random() * z.len; fx.P.fire(z.x + z.f[0] * k, 0.2, z.z + z.f[1] * k, 0.4, { n: 1 }); }
       const dx = p.x - z.x, dz = p.z - z.z, al = dx * z.f[0] + dz * z.f[1], pe = Math.abs(dx * z.f[1] - dz * z.f[0]);
-      if (z.tick <= 0 && al > 0 && al < z.len && pe < z.w / 2 && p.y < 0.5) { z.tick = 0.4; G.hurtPlayer(6, { x: p.x, z: p.z }); }
+      if (z.tick <= 0 && al > 0 && al < z.len && pe < z.w / 2 && G.pAbove() < 0.5) { z.tick = 0.4; G.hurtPlayer(6, { x: p.x, z: p.z }); }
       if (z.t <= 0) H.hazards.splice(i, 1); }
   }
   X.B = { waves: [], hazards: [] };

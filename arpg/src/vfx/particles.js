@@ -45,12 +45,14 @@ export function createParticles(map, max, blending) {
   function emit(o) {
     if (n >= max) return;   // full: drop (cheaper than evicting, and bursts stay readable)
     const i = n++;
-    x[i] = o.x; y[i] = o.y; z[i] = o.z; vx[i] = o.vx || 0; vy[i] = o.vy || 0; vz[i] = o.vz || 0; t[i] = 0; life[i] = o.life || 1;
+    // heights are above the floor at the emit point (sys.ground, set per region), unless o.abs (world-space sources)
+    const g0_ = sys.ground && !o.abs ? sys.ground(o.x, o.z) : 0;
+    x[i] = o.x; y[i] = o.y + g0_; z[i] = o.z; vx[i] = o.vx || 0; vy[i] = o.vy || 0; vz[i] = o.vz || 0; t[i] = 0; life[i] = o.life || 1;
     s0[i] = o.size ?? 0.3; s1[i] = o.size1 ?? s0[i];
     C.set(o.col ?? '#ffffff'); if (o.k) C.multiplyScalar(o.k); C1.set(o.col1 ?? o.col ?? '#ffffff'); if (o.k1 ?? o.k) C1.multiplyScalar(o.k1 ?? o.k);
     r0[i] = C.r; g0[i] = C.g; b0[i] = C.b; r1[i] = C1.r; g1[i] = C1.g; b1[i] = C1.b;
     a0[i] = o.a ?? 1; grav[i] = o.g || 0; drag[i] = o.drag ?? 1; rot[i] = o.rot ?? Math.random() * 6.28; rotV[i] = o.rotV || 0; tile[i] = o.tile || 0;
-    stretch[i] = o.stretch || 0; turb[i] = o.turb || 0; fadeIn[i] = o.fadeIn ?? 0.06; bounce[i] = o.bounce || 0; floor[i] = o.floor ?? -999;
+    stretch[i] = o.stretch || 0; turb[i] = o.turb || 0; fadeIn[i] = o.fadeIn ?? 0.06; bounce[i] = o.bounce || 0; floor[i] = o.floor != null ? o.floor + g0_ : -999;
     orbit[i] = o.orbit || 0; orbitX[i] = o.ox ?? o.x; orbitZ[i] = o.oz ?? o.z; pull[i] = o.pull || 0;
   }
   function kill(i) {
@@ -81,5 +83,6 @@ export function createParticles(map, max, blending) {
     geo.instanceCount = n;
     for (const k of ['iPos', 'iVel', 'iCol', 'iMisc']) { const a = geo.attributes[k]; a.needsUpdate = true; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); }
   }
-  return { mesh, emit, update, get count() { return n; }, clear() { n = 0; } };
+  const sys = { mesh, emit, update, ground: null, get count() { return n; }, clear() { n = 0; } };
+  return sys;
 }

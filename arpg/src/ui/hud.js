@@ -113,6 +113,7 @@ export function createHUD(G) {
   const nums = $('#nums'), pool = [], live = [];
   const V = new THREE.Vector3();
   function num(x, y, z, val, o = {}) {
+    if (!o.abs && G.level) y += G.level.groundAt(x, z);   // heights are above the floor there
     let d = pool.pop(); if (!d) { d = document.createElement('div'); nums.appendChild(d); }
     d.className = 'dn' + (o.crit ? ' crit' : '') + (o.txt ? ' txt' : '') + (o.heal ? ' heal' : '') + (o.combo ? ' combo' : ''); d.textContent = typeof val === 'number' ? (o.crit ? val + '!' : val) : val; d.style.color = o.col || '#fff'; d.style.display = '';
     d.style.fontSize = o.small ? '12px' : '';
@@ -155,7 +156,7 @@ export function createHUD(G) {
     setBar(mpB, P.mana, P.maxMana, dt, Math.floor(P.mana) + ' / ' + P.maxMana);
     setBar(stB, P.st.v, P.st.max, dt); updArc(dt, camera);
     // an ash cloud (the Ash Ascetic): your view closes in around you for a while
-    if (G.ashT > 0) { G.ashT -= dt; V.set(P.x, 1, P.z).project(camera); const k = Math.min(1, G.ashT / 0.8, (6 - G.ashT) / 1.2 + 0.2);
+    if (G.ashT > 0) { G.ashT -= dt; V.set(P.x, P.y + 1, P.z).project(camera); const k = Math.min(1, G.ashT / 0.8, (6 - G.ashT) / 1.2 + 0.2);
       ashEl.style.setProperty('--ax', (V.x * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ay', (-V.y * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ar', Math.round(190 + (1 - k) * 500) + 'px'); }
     ashEl.classList.toggle('on', G.ashT > 0);
     if ((hk < 0.3) !== shownHp) { shownHp = hk < 0.3; hpB.el.classList.toggle('low', shownHp); }
@@ -185,7 +186,7 @@ export function createHUD(G) {
     const seen = new Set();
     for (const e of G.enemies.list) { if (e.dead || e.boss || e.state === 'spawn' || e.state === 'sleep' && e.hp >= e.maxHp) continue; const stag = e.state === 'stagger'; if (!(e.hp < e.maxHp || e.elite || stag)) continue; seen.add(e);
       let b = bars.get(e); if (!b) { b = document.createElement('div'); b.className = 'ebar' + (e.elite ? ' elite' : ''); b.innerHTML = '<i></i><u></u><em>RIPOSTE</em>'; nums.appendChild(b); bars.set(e, b); }
-      V.set(e.x, e.M.h * e.scale + 0.45, e.z).project(camera); b.style.transform = `translate(${(V.x * 0.5 + 0.5) * w}px,${(-V.y * 0.5 + 0.5) * h}px)`; b.firstChild.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
+      V.set(e.x, (e.y || 0) + e.M.h * e.scale + 0.45, e.z).project(camera); b.style.transform = `translate(${(V.x * 0.5 + 0.5) * w}px,${(-V.y * 0.5 + 0.5) * h}px)`; b.firstChild.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
       b.children[1].style.width = Math.max(0, e.c.poise / e.T.foe.poise * 100) + '%'; b.classList.toggle('stag', stag); }
     for (const [e, b] of bars) if (!seen.has(e)) { b.remove(); bars.delete(e); }
     // boss

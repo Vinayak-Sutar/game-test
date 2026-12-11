@@ -69,6 +69,9 @@ export function createFX(scene, camera) {
   const add = createParticles(atlas, 5000, THREE.AdditiveBlending), alpha = createParticles(atlas, 1400, THREE.NormalBlending);
   scene.add(add.mesh, alpha.mesh);
   const live = [];
+  // the floor under a point (set per region by setGround): every effect's y is a height above it, unless o.abs
+  let gy = null; const G0 = (x, z, o) => (gy && !(o && o.abs) ? gy(x, z) : 0);
+  const setGround = fn => { gy = fn; add.ground = fn; alpha.ground = fn; };
   const U = o => { const u = { uN: { value: noise } }; for (const k in o) u[k] = { value: o[k] }; return u; };
   const shader = (fs, vs, uniforms, blending = THREE.AdditiveBlending, side = THREE.DoubleSide) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: U(uniforms), transparent: true, depthWrite: false, blending, side });
   const run = (obj, dur, fn, onEnd) => { const e = { obj, t: 0, dur, fn, onEnd, dead: false }; if (obj) scene.add(obj); live.push(e); return e; };
@@ -100,7 +103,7 @@ export function createFX(scene, camera) {
   function light(x, y, z, c, i = 20, dist = 10, dur = 0.3, follow = null) {
     const free = LIGHTS.filter(q => !q.hold); if (!free.length) return { l: new THREE.PointLight() };
     const L = free.find(q => q.t >= q.dur) || free.reduce((a, b) => (a.i0 * (1 - a.t / a.dur) < b.i0 * (1 - b.t / b.dur) ? a : b));
-    L.l.color.set(c); L.l.position.set(x, y, z); L.l.distance = dist; L.i0 = i; L.t = 0; L.dur = dur; L.follow = follow; L.hold = false; L.l.intensity = i; return L;
+    L.l.color.set(c); L.l.position.set(x, y + (follow ? 0 : G0(x, z)), z); L.l.distance = dist; L.i0 = i; L.t = 0; L.dur = dur; L.follow = follow; L.hold = false; L.l.intensity = i; return L;
   }
   // a light held until released (projectiles, channels): returns a handle with .set(x,y,z) and .release(fadeTime)
   function heldLight(c, i, dist) { const L = light(0, -50, 0, c, i, dist, 1e9); L.hold = true; return { L, set(x, y, z, k = 1) { L.l.position.set(x, y, z); L.l.intensity = i * k; }, release(fade = 0.15) { L.hold = false; L.i0 = L.l.intensity; L.t = 0; L.dur = fade; } }; }
@@ -108,7 +111,7 @@ export function createFX(scene, camera) {
   /* ---------------------------------------------------------------- screen */
   const screen = { trauma: 0, ripples: [], ab: 0, stop: 0, flashCol: new THREE.Color(), flashA: 0 };
   const shake = a => { screen.trauma = Math.min(1, screen.trauma + a); };
-  const ripple = (x, y, z, str = 0.04, dur = 0.6, size = 0.35) => { screen.ripples.push({ p: new THREE.Vector3(x, y, z), str, dur, size, t: 0 }); if (screen.ripples.length > 4) screen.ripples.shift(); };
+  const ripple = (x, y, z, str = 0.04, dur = 0.6, size = 0.35) => { screen.ripples.push({ p: new THREE.Vector3(x, y + G0(x, z), z), str, dur, size, t: 0 }); if (screen.ripples.length > 4) screen.ripples.shift(); };
   const hitstop = t => { screen.stop = Math.max(screen.stop, t); };
   const aberr = a => { screen.ab = Math.max(screen.ab, a); };
   const tint = (c, a) => { screen.flashCol.set(c); screen.flashA = Math.max(screen.flashA, a); };
@@ -116,7 +119,7 @@ export function createFX(scene, camera) {
   /* ---------------------------------------------------------------- meshes */
   function ring(x, z, o = {}) {
     const R = o.r ?? 4, m = new THREE.Mesh(planeGeo, shader(RING_FS, VS_UV, { uP: 0, uA: 1, uW: o.w ?? 0.12, uSeed: Math.random() * 10, uCol: col(o.col ?? '#ffb060', o.k ?? 3) }));
-    m.position.set(x, (o.y ?? 0) + 0.06, z); m.scale.setScalar(R); m.renderOrder = 6;
+    m.position.set(x, (o.y ?? 0) + 0.06 + G0(x, z, o), z); m.scale.setScalar(R); m.renderOrder = 6;
     if (o.vertical) { m.rotation.set(o.pitch ?? Math.PI / 2, o.yaw ?? 0, 0, 'YXZ'); }
     return run(m, o.dur ?? 0.5, (e, k) => { const u = m.material.uniforms; u.uP.value = (o.ease ?? easeOut)(k); u.uA.value = (1 - k) ** 1.2; });
   }
@@ -124,14 +127,14 @@ export function createFX(scene, camera) {
   function decal(x, z, kind, o = {}) {
     const additive = !!o.add, c0 = col(o.col ?? (additive ? '#ffb050' : '#000000'), o.k ?? 1), c1 = col(o.col1 ?? (additive ? '#ff2a00' : o.col ?? '#000'), o.k1 ?? (additive ? 0.6 : o.k ?? 1));
     const mat = new THREE.MeshBasicMaterial({ map: DECALS[kind], color: c0.clone(), transparent: true, opacity: o.a ?? 0.85, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -2 - Math.random() * 2, toneMapped: !additive ? true : true });
-    const m = new THREE.Mesh(planeGeo, mat); m.position.set(x, 0.03 + Math.random() * 0.01, z); m.rotation.y = o.rot ?? Math.random() * 6.28; m.scale.setScalar(o.r ?? 2); m.renderOrder = additive ? 4 : 2;
+    const m = new THREE.Mesh(planeGeo, mat); m.position.set(x, 0.03 + Math.random() * 0.01 + G0(x, z, o), z); m.rotation.y = o.rot ?? Math.random() * 6.28; m.scale.setScalar(o.r ?? 2); m.renderOrder = additive ? 4 : 2;
     const dur = o.dur ?? 6, fi = o.fadeIn ?? 0.05, grow = o.grow ?? 0;
     return run(m, dur, (e, k, t) => { const a = Math.min(1, t / fi) * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4); mat.opacity = (o.a ?? 0.85) * a; if (additive) mat.color.copy(c0).lerp(c1, Math.min(1, k * 1.4)).multiplyScalar(1 - k * 0.5);
       if (grow) m.scale.setScalar((o.r ?? 2) * (1 + grow * easeOut(Math.min(1, t / 0.3)) - grow)); if (o.spin) m.rotation.y += o.spin * e.dt; });
   }
   function circle(x, z, o = {}) {   // magic circle: spins, flares in, fades
     const mat = new THREE.MeshBasicMaterial({ map: DECALS.circle, color: col(o.col ?? '#ffb060', o.k ?? 2.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-    const m = new THREE.Mesh(planeGeo, mat); m.position.set(x, 0.05, z); m.scale.setScalar(o.r ?? 2); m.renderOrder = 5;
+    const m = new THREE.Mesh(planeGeo, mat); m.position.set(x, 0.05 + G0(x, z, o), z); m.scale.setScalar(o.r ?? 2); m.renderOrder = 5;
     const dur = o.dur ?? 1.2;
     return run(m, dur, (e, k, t) => { const inn = Math.min(1, t / 0.15), out = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1; mat.opacity = inn * out; m.rotation.y += (o.spin ?? 1.2) * e.dt; m.scale.setScalar((o.r ?? 2) * (0.6 + 0.4 * easeOutBack(inn))); if (o.follow) { m.position.x = o.follow.x; m.position.z = o.follow.z; } });
   }
@@ -143,7 +146,7 @@ export function createFX(scene, camera) {
   function slash(x, y, z, o = {}) {
     const arc = o.arc ?? 2.6, r1 = o.r ?? 2.6, r0 = r1 * (o.inner ?? 0.45), g = arcGeo(r0, r1, arc);
     const m = new THREE.Mesh(g, shader(SLASH_FS, VS_UV, { uP: 0, uA: 1, uSeed: Math.random() * 10, uCol: col(o.col ?? '#ffe0b0', o.k ?? 2.5) }));
-    const piv = new THREE.Group(); piv.position.set(x, y, z); piv.rotation.order = 'YXZ'; piv.rotation.y = (o.yaw ?? 0); piv.rotation.z = o.roll ?? 0; piv.rotation.x = o.pitch ?? 0; piv.add(m);
+    const piv = new THREE.Group(); piv.position.set(x, y + G0(x, z, o), z); piv.rotation.order = 'YXZ'; piv.rotation.y = (o.yaw ?? 0); piv.rotation.z = o.roll ?? 0; piv.rotation.x = o.pitch ?? 0; piv.add(m);
     // chop: an overhead swing in the vertical plane of the facing (from above and behind, down to the ground in front)
     if (o.chop) { piv.rotation.z = Math.PI / 2; piv.rotation.x = o.tilt ?? -0.75; }
     // a0: swing start relative to the facing (sweeping clockwise when flip)
@@ -154,14 +157,14 @@ export function createFX(scene, camera) {
   const pillarGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true); pillarGeo.translate(0, 0.5, 0);
   function pillar(x, z, o = {}) {
     const m = new THREE.Mesh(pillarGeo, shader(PILLAR_FS, VS_RIM, { uT: 0, uA: 0, uSeed: Math.random() * 10, uSpeed: o.speed ?? 1.2, uCol: col(o.col ?? '#ffb060', o.k ?? 2.5) }));
-    const r = o.r ?? 1, h = o.h ?? 6; m.position.set(x, o.y ?? 0, z); m.scale.set(r, h, r); m.renderOrder = 7;
+    const r = o.r ?? 1, h = o.h ?? 6; m.position.set(x, (o.y ?? 0) + G0(x, z, o), z); m.scale.set(r, h, r); m.renderOrder = 7;
     const dur = o.dur ?? 0.8;
     return run(m, dur, (e, k, t) => { const u = m.material.uniforms; u.uT.value = t; const inn = Math.min(1, t / (o.rise ?? 0.08)); u.uA.value = inn * (1 - k) ** (o.fall ?? 1.4);
       m.scale.set(r * (o.squeeze ? 1 - 0.7 * k : 1 + (o.widen ?? 0.2) * k), h * (o.grow ? easeOut(inn) : 1), r * (o.squeeze ? 1 - 0.7 * k : 1 + (o.widen ?? 0.2) * k)); });
   }
   function vortex(x, z, o = {}) {
     const m = new THREE.Mesh(planeGeo, shader(VORTEX_FS, VS_UV, { uT: 0, uA: 0, uSpin: o.spin ?? 3, uCol: col(o.col ?? '#b05aff', o.k ?? 2.4), uCol2: col(o.col2 ?? '#ffffff', 1.5) }));
-    m.position.set(x, (o.y ?? 0) + 0.08, z); m.scale.setScalar(o.r ?? 3); m.renderOrder = 6;
+    m.position.set(x, (o.y ?? 0) + 0.08 + G0(x, z, o), z); m.scale.setScalar(o.r ?? 3); m.renderOrder = 6;
     const dur = o.dur ?? 2;
     return run(m, dur, (e, k, t) => { const u = m.material.uniforms; u.uT.value = t; u.uA.value = Math.min(1, t / 0.2) * (k > 0.85 ? 1 - (k - 0.85) / 0.15 : 1); if (o.follow) { m.position.x = o.follow.x; m.position.z = o.follow.z; } });
   }
@@ -229,8 +232,8 @@ export function createFX(scene, camera) {
   // a crystal that bursts up (ease-out-back), holds, then shatters into shards
   function spike(x, z, o = {}) {
     const m = new THREE.Mesh(spikeGeos[Math.floor(Math.random() * 3)], iceMat); m.castShadow = true;
-    const s = o.s ?? 1, hold = o.hold ?? 1.0, tilt = o.tilt ?? 0.35; m.position.set(x, 0, z); m.rotation.set(rnd(-tilt, tilt), Math.random() * 6.28, rnd(-tilt, tilt));
-    if (o.away) { m.rotation.x = 0; m.rotation.z = 0; m.lookAt(x + o.away[0], 1.6, z + o.away[1]); m.rotateX(Math.PI / 2 - 0.5); }
+    const s = o.s ?? 1, hold = o.hold ?? 1.0, tilt = o.tilt ?? 0.35, sg = G0(x, z, o); m.position.set(x, sg, z); m.rotation.set(rnd(-tilt, tilt), Math.random() * 6.28, rnd(-tilt, tilt));
+    if (o.away) { m.rotation.x = 0; m.rotation.z = 0; m.lookAt(x + o.away[0], 1.6 + sg, z + o.away[1]); m.rotateX(Math.PI / 2 - 0.5); }
     const rise = o.rise ?? 0.12; let shattered = false;
     return run(m, rise + hold + 0.01, (e, k, t) => { const u = Math.min(1, t / rise); m.scale.set(s * (0.5 + 0.5 * u), s * easeOutBack(u), s * (0.5 + 0.5 * u));
       if (!shattered && t >= rise + hold) { shattered = true; } },
@@ -252,5 +255,5 @@ export function createFX(scene, camera) {
     for (let i = screen.ripples.length - 1; i >= 0; i--) { const r = screen.ripples[i]; r.t += dt; if (r.t >= r.dur) screen.ripples.splice(i, 1); }
     screen.ab = Math.max(0, screen.ab - dt * 2.5); screen.flashA = Math.max(0, screen.flashA - dt * 3);
   }
-  return { P, ring, decal, circle, slash, pillar, vortex, core, beam, trail, spike, light, heldLight, every, update, shake, ripple, hitstop, aberr, tint, screen, noise, atlas, get count() { return add.count + alpha.count + live.length; } };
+  return { setGround, gy: (x, z) => G0(x, z), P, ring, decal, circle, slash, pillar, vortex, core, beam, trail, spike, light, heldLight, every, update, shake, ripple, hitstop, aberr, tint, screen, noise, atlas, get count() { return add.count + alpha.count + live.length; } };
 }

@@ -134,11 +134,37 @@ function shieldModel(accent) {
   return { g, body, mats, legs, arms, head, shield, h: 2.05 };
 }
 
+// castle foes: a soldier (sword and buckler) and an archer (a bow, posted on walls)
+function soldierModel(accent) {
+  const { g, body, m, mats } = kit(); const mail = enemyMat('#56524e', { metalness: 0.3, roughness: 0.6 }), cloth = enemyMat('#4a3430'), dark = enemyMat('#262224'), steel = enemyMat('#9a9a9e', { metalness: 0.6, roughness: 0.4 }), eye = glowMat(accent, 4);
+  const torso = m(ico(0.4), mail, 0, 1.12, 0); torso.scale.set(1.05, 1.25, 0.8);
+  const tab = m(new THREE.BoxGeometry(0.55, 0.6, 0.06), cloth, 0, 0.95, 0.3); tab.rotation.x = -0.08;
+  const head = m(ico(0.24), dark, 0, 1.66, 0.04); const helm = m(cyl(0.2, 0.27, 0.32, 6), mail, 0, 1.74, 0.02); m(new THREE.BoxGeometry(0.26, 0.04, 0.05), eye, 0, 1.68, 0.25);
+  const legs = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * 0.18, 0.66, 0); body.add(p); m(cyl(0.08, 0.11, 0.66, 5), dark, 0, -0.33, 0, p); return p; });
+  const arms = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * 0.46, 1.38, 0.05); body.add(p); m(cyl(0.06, 0.09, 0.66, 5), mail, 0, -0.3, 0, p); return p; });
+  const buck = new THREE.Group(); buck.position.set(0.02, -0.55, 0.18); arms[0].add(buck); m(cyl(0.3, 0.3, 0.07, 8), steel, 0, 0, 0, buck).rotation.x = Math.PI / 2; m(ico(0.08), dark, 0, 0, 0.05, buck);
+  const blade = m(new THREE.BoxGeometry(0.06, 0.05, 0.9), steel, 0, -0.66, 0.45, arms[1]); m(new THREE.BoxGeometry(0.25, 0.05, 0.05), dark, 0, -0.66, 0.02, arms[1]);
+  return { g, body, mats, legs, arms, head, h: 1.95 };
+}
+function archerModel(accent) {
+  const { g, body, m, mats } = kit(); const leather = enemyMat('#4e4034'), hood = enemyMat('#33302c'), dark = enemyMat('#1e1c1e'), wood = enemyMat('#5e4630'), eye = glowMat(accent, 4);
+  const torso = m(ico(0.36), leather, 0, 1.1, 0); torso.scale.set(1, 1.3, 0.78);
+  const head = m(new THREE.ConeGeometry(0.27, 0.55, 6), hood, 0, 1.75, -0.02); m(ico(0.17), dark, 0, 1.62, 0.07);
+  m(new THREE.OctahedronGeometry(0.04), eye, -0.06, 1.64, 0.22); m(new THREE.OctahedronGeometry(0.04), eye, 0.06, 1.64, 0.22);
+  const quiver = m(cyl(0.09, 0.09, 0.7, 5), wood, -0.14, 1.3, -0.3); quiver.rotation.z = 0.4;
+  const legs = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * 0.16, 0.64, 0); body.add(p); m(cyl(0.07, 0.1, 0.64, 5), dark, 0, -0.32, 0, p); return p; });
+  const arms = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * 0.42, 1.36, 0.05); body.add(p); m(cyl(0.05, 0.08, 0.62, 5), leather, 0, -0.3, 0, p); return p; });
+  const bow = m(new THREE.TorusGeometry(0.62, 0.03, 4, 12, Math.PI * 0.9), wood, 0, -0.6, 0.2, arms[0]); bow.rotation.set(0, Math.PI / 2, Math.PI / 2 + Math.PI * 0.05);
+  return { g, body, mats, legs, arms, head, orb: null, h: 1.95 };
+}
+
 export const TYPES = {
   husk: { name: 'Husk', model: huskModel, accent: '#ff6a2a', hp: 90, speed: 3.0, r: 0.5, xp: 12, mass: 1, keep: 1.7, foe: { poise: 30, weak: { fire: 1.5 } }, moves: ['claw', 'lunge'] },
   skitter: { name: 'Skitter', model: skitterModel, accent: '#ffbf3a', hp: 30, speed: 5.0, r: 0.38, xp: 4, mass: 0.6, keep: 1.0, foe: { poise: 8, weak: { fire: 1.5 } }, moves: ['bite'] },
   shield: { name: 'Shieldbearer', model: shieldModel, accent: '#ffb84a', hp: 170, speed: 2.4, r: 0.6, xp: 30, mass: 2, keep: 1.9, foe: { poise: 70, blockArc: 2.1, weak: { light: 1.4 } }, moves: ['bash', 'overhead'], guard: true },
   brute: { name: 'Brute', model: bruteModel, accent: '#ff4a2a', hp: 380, speed: 2.2, r: 1.0, xp: 60, mass: 3, elite: true, keep: 2.6, foe: { poise: 140, weak: { cold: 1.4 }, resist: { fire: 0.6 }, rootK: 0.5, burnDps: 12 }, moves: ['sweep', 'slam', 'grab'] },
+  soldier: { name: 'Bastion Soldier', model: soldierModel, accent: '#ffb070', hp: 120, speed: 3.2, r: 0.5, xp: 18, mass: 1.2, keep: 1.8, foe: { poise: 42, weak: { light: 1.25 } }, moves: ['sCut', 'sThrust'] },
+  archer: { name: 'Bastion Archer', model: archerModel, accent: '#ffd08a', hp: 70, speed: 3.0, r: 0.45, xp: 16, mass: 0.9, ranged: true, keep: 11, foe: { poise: 18, weak: { fire: 1.3 } }, moves: ['arrow', 'arrow', 'volley'] },
   wisp: { name: 'Hollow Wisp', model: wispModel, accent: '#9a6aff', hp: 70, speed: 3.0, r: 0.45, xp: 16, mass: 0.8, ranged: true, keep: 8, foe: { poise: 20, noRoot: true, weak: { light: 1.5 } }, moves: ['orbs', 'blink'] },
   // training foes (the Proving Path)
   dummy: { name: 'Training Dummy', model: dummyModel, accent: '#ffd27a', hp: 160, speed: 0, r: 0.45, xp: 0, mass: 60, keep: 0, still: true, immortal: true, foe: { poise: 45 }, moves: [] },
@@ -157,6 +183,14 @@ export const MOVES = {
   sweep: { id: 'sweep', kind: 'gold', wind: 1.0, range: 3.8, dmg: 36, kb: 7, shape: 'cone', r: 4.1, arc: 2.6, rec: 1.0 },
   slam: { id: 'slam', kind: 'n', wind: 1.1, range: 3.3, dmg: 30, kb: 6, shape: 'circle', r: 2.4, off: 1.9, rec: 1.1, wave: 6.5 },
   grab: { id: 'grab', kind: 'red', wind: 0.75, range: 4.3, minR: 1.6, dmg: 45, kb: 12, shape: 'line', len: 4.8, w: 1.4, rec: 1.2 },
+  // the soldier: a quick cut, a second, then (sometimes) a held third: a delayed thrust that punishes rolling early
+  sCut: { id: 'sCut', kind: 'n', wind: 0.45, range: 2.4, dmg: 15, shape: 'cone', r: 2.6, arc: 1.6, rec: 0.42, step: 5, chain: 'sCut2', chainP: 0.75 },
+  sCut2: { id: 'sCut2', kind: 'n', wind: 0.32, range: 3.2, dmg: 15, shape: 'cone', r: 2.6, arc: 1.6, rec: 0.5, step: 5, noPick: true, chain: 'sHeld', chainP: 0.6 },
+  sHeld: { id: 'sHeld', kind: 'gold', wind: 1.05, range: 4, dmg: 24, shape: 'line', len: 3.6, w: 1.3, rec: 0.95, step: 9, noPick: true },
+  sThrust: { id: 'sThrust', kind: 'gold', wind: 0.75, range: 5, minR: 2.6, dmg: 22, shape: 'line', len: 4.6, w: 1.3, rec: 0.85, dash: 14, dashT: 0.26 },
+  // the archer: an aimed shot (fast), and a three-arrow volley
+  arrow: { id: 'arrow', kind: 'n', wind: 0.85, range: 20, minR: 2, dmg: 14, rec: 0.55, shots: 1, speed: 19, life: 1.6, arrow: true },
+  volley: { id: 'volley', kind: 'n', wind: 1.1, range: 16, minR: 3, dmg: 11, rec: 0.9, shots: 3, speed: 15, life: 1.5, arrow: true },
   orbs: { id: 'orbs', kind: 'n', wind: 0.7, range: 12, minR: 3.4, dmg: 14, rec: 0.6, shots: 3 },
   // training moves: slow, light, long recovery
   tClaw: { id: 'tClaw', kind: 'n', wind: 0.85, range: 2.4, dmg: 10, shape: 'cone', r: 2.6, arc: 1.5, rec: 1.3, step: 4 },
@@ -177,6 +211,9 @@ TYPES.witchDecoy = { name: 'The Lantern Witch', accent: '#ffd27a', hp: 1, speed:
   model: a => witch.model(a, H) };
 // gold is a warm amber: a pale yellow reads as lime once it glows over green grass
 const KIND_COL = { n: '#ff5a2a', gold: '#ff9a1e', red: '#ff1020' };
+// one floor: things this close in height share a floor (hits, separation, targeting); a body part stands on its owner's floor
+export const SAME = 1.7;
+const floorOf = e => (e.part ? e.owner.y || 0 : e.y || 0);
 
 export function createEnemies(G) {
   const { scene, fx } = G, list = [], shots = [], teles = [];
@@ -184,7 +221,7 @@ export function createEnemies(G) {
 
   /* ---------------- telegraphs: circle / cone / line, rim + growing fill */
   function tele(x, z, o) {
-    const g = new THREE.Group(); g.position.set(x, 0.05, z); g.rotation.y = o.yaw || 0; scene.add(g);
+    const fy = G.level.groundAt(x, z), g = new THREE.Group(); g.position.set(x, fy + 0.05, z); g.rotation.y = o.yaw || 0; scene.add(g);
     const red = new THREE.Color(o.col ?? '#ff2a14');
     let rim, fill;
     const mat = (k, op) => new THREE.MeshBasicMaterial({ color: red.clone().multiplyScalar(k), transparent: true, opacity: op, depthWrite: false });   // normal blending: true colour over grass
@@ -201,17 +238,18 @@ export function createEnemies(G) {
       rim.scale.setScalar(o.r);
     }
     rim.renderOrder = fill.renderOrder = 4; g.add(rim, fill);
-    const T = { g, t: 0, dur: o.dur, o, fill, rim, x, z, follow: o.follow };
+    const T = { g, t: 0, dur: o.dur, o, fill, rim, x, z, y: fy, follow: o.follow };
     teles.push(T); return T;
   }
   function updTeles(dt) {
     for (let i = teles.length - 1; i >= 0; i--) { const T = teles[i]; T.t += dt; const k = Math.min(1, T.t / T.dur), o = T.o;
-      if (T.follow) { T.g.position.x = T.follow.x; T.g.position.z = T.follow.z; }
+      if (T.follow) { T.g.position.x = T.follow.x; T.g.position.z = T.follow.z; T.y = T.follow.y ?? T.y; T.g.position.y = T.y + 0.05; }
       if (o.shape === 'cone') { T.fill.scale.set(o.r * k, 1, -o.r * k); } else if (o.shape === 'line') { T.fill.scale.z = o.len * k; } else T.fill.scale.setScalar(o.r * k);
       T.rim.material.opacity = (o.shape === 'circle' || !o.shape ? 1 : 0.28) * (0.7 + 0.3 * Math.sin(T.t * 20));
       if (T.t >= T.dur + 0.05 || T.cancel) { scene.remove(T.g); T.g.traverse(c => { if (c.material) c.material.dispose(); if (c.geometry && c.geometry !== ringGeo) c.geometry.dispose(); }); teles.splice(i, 1); } }
   }
   function inShape(T, px, pz, pad = 0.4) {
+    if (Math.abs(G.P.y - (T.y ?? 0)) > SAME) return false;   // a blow lands only on its own floor (a jump does not lift you out of it)
     const o = T.o, dx = px - T.g.position.x, dz = pz - T.g.position.z, d = Math.hypot(dx, dz);
     if (o.shape === 'cone') return d < o.r + pad && Math.abs(angDiff(Math.atan2(dx, dz), o.yaw)) < o.arc / 2 + 0.1;
     if (o.shape === 'line') { const fx_ = Math.sin(o.yaw), fz = Math.cos(o.yaw), along = dx * fx_ + dz * fz, across = Math.abs(dx * fz - dz * fx_); return along > -pad && along < o.len + pad && across < o.w / 2 + pad; }
@@ -221,11 +259,12 @@ export function createEnemies(G) {
   /* ---------------- spawning */
   function spawn(type, x, z, o = {}) {
     const T = TYPES[type], M = T.model(o.accent || T.accent);
-    const e = { type, T, M, x, z, y: 0, yaw: o.yaw ?? Math.random() * 6.28, hp: T.hp * (o.hpK || 1), maxHp: T.hp * (o.hpK || 1), state: o.sleep ? 'sleep' : 'spawn', t: 0, cd: rnd(0.6, 1.4),
+    const e = { type, T, M, x, z, y: G.level.groundAt(x, z), yaw: o.yaw ?? Math.random() * 6.28, hp: T.hp * (o.hpK || 1), maxHp: T.hp * (o.hpK || 1), state: o.sleep ? 'sleep' : 'spawn', t: 0, cd: rnd(0.6, 1.4),
       kx: 0, kz: 0, flash: 0, dead: false, diss: 0, walk: Math.random() * 6, room: o.room, pack: o.pack, scale: o.scale || 1, elite: T.elite || o.elite, boss: T.boss, lastHit: -9, hitEl: 'phys', hurtT: 0,
       c: createFoe(T.foe), home: { x, z, yaw: o.yaw ?? 0 }, strafe: Math.random() < 0.5 ? 1 : -1, mv: null, tele: null, teles: [], immortal: o.immortal ?? T.immortal, script: o.script, si: 0 };
-    M.g.position.set(x, 0, z); M.g.scale.setScalar(e.scale); M.g.rotation.y = e.yaw; scene.add(M.g);
-    if (e.state === 'spawn') { e.spawnT = 0.6; M.g.position.y = -M.h * e.scale; fx.P.debris(x, 0.2, z, '#5a5046', 8, 3); fx.P.smoke(x, 0.2, z, '#2a2420', 4, { size: 0.7 }); }
+    M.g.position.set(x, e.y, z); M.g.scale.setScalar(e.scale); M.g.rotation.y = e.yaw; scene.add(M.g);
+    if (o.drop) { e.state = 'spawn'; e.spawnT = 0.6; e.dropH = o.drop; e.dropV = 0; M.g.position.y = e.y + o.drop; }   // leaping down from a ledge above
+    else if (e.state === 'spawn') { e.spawnT = 0.6; M.g.position.y = e.y - M.h * e.scale; fx.P.debris(x, 0.2, z, '#5a5046', 8, 3); fx.P.smoke(x, 0.2, z, '#2a2420', 4, { size: 0.7 }); }
     list.push(e); return e;
   }
   // back to the start (on the player's respawn): the living return home, full health, asleep
@@ -391,27 +430,32 @@ export function createEnemies(G) {
 
   /* ---------------- enemy projectiles (wisp orbs: a perfect Ward sends them back) */
   function shoot(x, y, z, dx, dz, o) {
-    const s = { x, y, z, vx: dx * o.speed, vz: dz * o.speed, t: 0, life: o.life ?? 2.2, dmg: o.dmg, col: o.col, done: false, r: o.r ?? 0.45, src: o.src, friendly: false, red: !!o.red, near: 99,
+    y += o.abs ? 0 : G.level.groundAt(x, z);   // y comes in as a height above the shooter's floor
+    const s = { x, y, z, vx: dx * o.speed, vz: dz * o.speed, vy: 0, t: 0, life: o.life ?? 2.2, dmg: o.dmg, col: o.col, done: false, r: o.r ?? 0.45, src: o.src, friendly: false, red: !!o.red, near: 99,
       delay: o.delay || 0, speed: o.speed, aimed: o.aimed ?? (dx === 0 && dz === 0) };
-    s.core = fx.core(s, { col: o.col, k: 1.3, r: 0.22, hot: o.col, hk: 2.0 }); s.trail = fx.trail(s, { col: o.col, w: 0.28, life: 0.16, k: 1.0, core: 0.6 }); s.light = fx.heldLight(o.col, 2.2, 4);
-    shots.push(s); sfx('spit');
+    if (o.arrow) { s.core = fx.core(s, { col: o.col, k: 0.9, r: 0.07, hot: '#ffffff', hk: 1.4 }); s.trail = fx.trail(s, { col: o.col, w: 0.07, life: 0.12, k: 1.3, core: 0.9 }); s.light = fx.heldLight(o.col, 0.6, 2); s.arrow = true; }   // a thin bright streak
+    else { s.core = fx.core(s, { col: o.col, k: 1.3, r: 0.22, hot: o.col, hk: 2.0 }); s.trail = fx.trail(s, { col: o.col, w: 0.28, life: 0.16, k: 1.0, core: 0.6 }); s.light = fx.heldLight(o.col, 2.2, 4); }
+    if (!s.aimed && s.delay <= 0) aimY(s); shots.push(s); sfx(o.arrow ? 'swing' : 'spit', o.arrow ? 120 : undefined);
   }
+  // a shot drops or climbs toward the knight's chest (archers on a wall, casters below a terrace)
+  function aimY(s) { const P = G.P, d = Math.hypot(P.x - s.x, P.z - s.z), sp = Math.hypot(s.vx, s.vz) || 1, dy = P.y + 1.1 - s.y; s.vy = Math.abs(dy) < 0.6 ? 0 : dy / Math.max(0.15, d / sp); }
+  const ry = s => s.y - G.level.groundAt(s.x, s.z);   // a shot's height above the floor under it (for effects)
   function updShots(dt) {
     const P = G.P;
     for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i];
-      if (s.delay > 0) { s.delay -= dt; s.light.set(s.x, s.y + Math.sin(G.time * 8 + i) * 0.08, s.z); if (Math.random() < 0.4) fx.P.add({ x: s.x, y: s.y, z: s.z, life: 0.3, size: 0.25, size1: 0.02, tile: 0, col: s.col, k: 2.5 });
-        if (s.delay <= 0 && s.aimed) { const a = Math.atan2(P.x - s.x, P.z - s.z); s.vx = Math.sin(a) * s.speed; s.vz = Math.cos(a) * s.speed; sfx('spit', 40); } continue; }
-      s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.light.set(s.x, s.y, s.z);
-      if (Math.random() < 0.6) fx.P.add({ x: s.x, y: s.y, z: s.z, vx: rnd(-0.5, 0.5), vy: rnd(-0.5, 0.5), vz: rnd(-0.5, 0.5), life: 0.35, size: 0.22, size1: 0.02, tile: 0, col: s.friendly ? '#ffe8b0' : s.col, k: 2.5 });
-      const wall = G.level.sdf(s.x, s.z) > 0.5; let end = wall || s.t > s.life;
-      if (s.friendly) { const e = nearest(s.x, s.z, 0.5); if (e) { hit(e, { amt: s.dmg * 2.5, el: 'phys', poise: 30, kb: 4, fromX: s.x - s.vx * 0.05, fromZ: s.z - s.vz * 0.05 }); end = true; } }
-      else if ((s.near = Math.min(s.near, Math.hypot(s.x - P.x, s.z - P.z))) < s.r + 0.4 && !P.dead && P.y < 1.6) {
+      if (s.delay > 0) { s.delay -= dt; s.light.set(s.x, s.y + Math.sin(G.time * 8 + i) * 0.08, s.z); if (Math.random() < 0.4) fx.P.add({ x: s.x, y: s.y, z: s.z, abs: true, life: 0.3, size: 0.25, size1: 0.02, tile: 0, col: s.col, k: 2.5 });
+        if (s.delay <= 0) { if (s.aimed) { const a = Math.atan2(P.x - s.x, P.z - s.z); s.vx = Math.sin(a) * s.speed; s.vz = Math.cos(a) * s.speed; sfx('spit', 40); } aimY(s); } continue; }
+      s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.y += s.vy * dt; s.light.set(s.x, s.y, s.z);
+      if (Math.random() < 0.6) fx.P.add({ x: s.x, y: s.y, z: s.z, abs: true, vx: rnd(-0.5, 0.5), vy: rnd(-0.5, 0.5), vz: rnd(-0.5, 0.5), life: 0.35, size: 0.22, size1: 0.02, tile: 0, col: s.friendly ? '#ffe8b0' : s.col, k: 2.5 });
+      const wall = G.level.solidAt(s.x, s.y, s.z); let end = wall || s.t > s.life;
+      if (s.friendly) { const e = nearest(s.x, s.z, 0.5, null, s.y - 1); if (e) { hit(e, { amt: s.dmg * 2.5, el: 'phys', poise: 30, kb: 4, fromX: s.x - s.vx * 0.05, fromZ: s.z - s.vz * 0.05 }); end = true; } }
+      else if ((s.near = Math.min(s.near, Math.hypot(s.x - P.x, s.z - P.z))) < s.r + 0.4 && !P.dead && s.y > P.y - 0.4 && s.y < P.y + 2.0) {
         const res = G.hurtPlayer(s.dmg, { x: s.x, z: s.z, shot: true, src: s.src, red: s.red }); if (!res && s.red && P.inv > 0) G.ev && G.ev('redDodged');
         if (res && res.reflect) { const sp = Math.hypot(s.vx, s.vz) * 1.4, tg = s.src && !s.src.dead ? s.src : nearest(s.x, s.z, 20); const a = tg ? Math.atan2(tg.x - s.x, tg.z - s.z) : Math.atan2(-s.vx, -s.vz);
-          s.vx = Math.sin(a) * sp; s.vz = Math.cos(a) * sp; s.friendly = true; s.t = 0; fx.P.flash(s.x, s.y, s.z, '#ffe8b0', 1.4, 0.15); sfx('zap', 40); }
+          s.vx = Math.sin(a) * sp; s.vz = Math.cos(a) * sp; s.vy = tg ? ((tg.y || 0) + 1.2 - s.y) / Math.max(0.15, Math.hypot(tg.x - s.x, tg.z - s.z) / sp) : 0; s.friendly = true; s.t = 0; fx.P.flash(s.x, ry(s), s.z, '#ffe8b0', 1.4, 0.15); sfx('zap', 40); }
         else end = true; }
       if (end && s.red && !s.friendly && s.near >= s.r + 0.4 && s.near < 2.2) G.ev && G.ev('redDodged');
-      if (end) { s.done = true; s.light.release(0.2); fx.P.flash(s.x, s.y, s.z, s.col, 0.9); fx.P.sparks(s.x, s.y, s.z, s.col, 12, 5, { size: 0.05 }); shots.splice(i, 1); } }
+      if (end) { s.done = true; s.light.release(0.2); fx.P.flash(s.x, ry(s), s.z, s.col, 0.9); fx.P.sparks(s.x, ry(s), s.z, s.col, 12, 5, { size: 0.05 }); shots.splice(i, 1); } }
   }
 
   /* ---------------- AI */
@@ -434,8 +478,10 @@ export function createEnemies(G) {
   function step(e, dt) {
     const T = e.T, c = e.c, p = G.P, dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz);
     e.t += dt;
-    if (e.state === 'sleep') { if (d < (e.boss ? 18 : 11) && !p.dead) wake(e); return 0; }
-    if (e.state === 'spawn') { e.spawnT -= dt; e.M.g.position.y = -e.M.h * e.scale * Math.max(0, e.spawnT / 0.6); if (e.spawnT <= 0) { e.state = 'chase'; e.M.g.position.y = 0; } return 0; }
+    if (e.state === 'sleep') { if (d < (e.boss ? 18 : T.ranged ? 16 : 11) && !p.dead && (d < 4 && Math.abs(p.y - e.y) < SAME || G.level.los(e.x, e.y + 1.4, e.z, p.x, p.y + 1.4, p.z))) wake(e); return 0; }
+    if (e.state === 'spawn' && e.dropH > 0) { e.dropV += 26 * dt; e.dropH = Math.max(0, e.dropH - e.dropV * dt); e.M.g.position.y = e.y + e.dropH;
+      if (!e.dropH) { e.state = 'chase'; fx.P.debris(e.x, 0.1, e.z, '#5a5046', 8, 3); fx.ring(e.x, e.z, { r: 1.6, col: '#a89878', k: 1.2, dur: 0.3 }); sfx('land', 0); } return 0; }
+    if (e.state === 'spawn') { e.spawnT -= dt; e.M.g.position.y = e.y - e.M.h * e.scale * Math.max(0, e.spawnT / 0.6); if (e.spawnT <= 0) { e.state = 'chase'; e.M.g.position.y = e.y; } return 0; }
     if (!canAct(c)) { if (e.state === 'wind' || e.state === 'act') cancelWind(e); const s = c.stagger > 0 ? 'stagger' : 'stun'; if (e.state !== s) e.t = 0; e.state = s; return 0; }
     if (e.state === 'stagger' || e.state === 'stun') { e.state = 'chase'; e.cd = 0.6; }
     if (e.armorT > 0) e.armorT -= dt;
@@ -452,6 +498,8 @@ export function createEnemies(G) {
       else if (d > T.keep + 0.3 + (e.waitT > 0 ? 1.4 : 0)) mv = 1; else if (e.waitT > 0 && d < T.keep + 1.0) { mv = -0.5; strafe = e.strafe * 0.6; } else if (e.cd > 0.35) strafe = e.strafe * 0.6;
       if (e.waitT > 0) e.waitT -= dt;
       if (Math.random() < dt * 0.35) e.strafe *= -1;
+      if (e.cd <= 0 && !T.ranged && Math.abs(p.y - e.y) > SAME) e.cd = 0.4;
+      if (e.cd <= 0 && T.ranged && !G.level.los(e.x, e.y + 1.5, e.z, p.x, p.y + 1.2, p.z)) { e.cd = 0.4; mv = d > 4 ? 1 : 0; strafe = e.strafe; }   // no line: move to find one
       if (e.cd <= 0) { if (!e.script && attackers(e) >= MAX_ATK) { e.cd = rnd(0.3, 0.7); e.waitT = 0.9; }
         else { const M = pickMove(e, d); if (M) startMove(e, M); else if (T.ranged && d > T.keep + 2) e.cd = 0.3; } }
     } else if (e.state === 'wind') {
@@ -480,7 +528,7 @@ export function createEnemies(G) {
   function actMove(e, d, toP) {
     const T = e.T, M = e.mv, p = G.P, src = e, red = M.kind === 'red';
     if (M.shots) { const sx = e.x + Math.sin(e.yaw) * 0.6, sz = e.z + Math.cos(e.yaw) * 0.6, sy = M.shots === 1 ? Math.min(1.5, e.M.h * 0.6) : 1.5;
-      for (const off of M.shots === 1 ? [0] : [-0.2, 0, 0.2]) shoot(sx, sy, sz, Math.sin(toP + off), Math.cos(toP + off), { speed: M.speed || 9, life: M.life, dmg: M.dmg, col: red ? '#ff3a1a' : T.accent, src, red }); return; }
+      for (const off of M.shots === 1 ? [0] : [-0.2, 0, 0.2]) shoot(sx, sy, sz, Math.sin(toP + off), Math.cos(toP + off), { speed: M.speed || 9, life: M.life, dmg: M.dmg, col: red ? '#ff3a1a' : T.accent, src, red, arrow: M.arrow }); return; }
     if (M.blink) { for (let k = 0; k < 8; k++) { const a = toP + Math.PI + rnd(-1.2, 1.2), x = e.x + Math.sin(a) * 5.5, z = e.z + Math.cos(a) * 5.5; if (G.level.walkable(x, z, 0.6)) { fx.P.smoke(e.x, 0.8, e.z, '#2a2a3a', 6, { size: 0.7 }); fx.P.flash(e.x, 1.4, e.z, T.accent, 1.2, 0.2); e.x = x; e.z = z; fx.P.flash(x, 1.4, z, T.accent, 1.2, 0.2); sfx('blink', 60); break; } } return; }
     const T2 = e.tele, hp0 = p.hp;
     if (G.ev && !M.dash) queueMicrotask(() => G.ev('foeMove', { e, kind: M.kind, hit: p.hp < hp0, near: d < M.range + 1.5 }));
@@ -570,9 +618,9 @@ export function createEnemies(G) {
       const mv = step(e, dt);
       // knockback, separation, walls
       e.x += e.kx * dt; e.z += e.kz * dt; const kd = Math.exp(-8 * dt); e.kx *= kd; e.kz *= kd;
-      if (canMove(c) && !e.anchor) for (const o of list) { if (o === e || o.dead || o.part) continue; const dx = e.x - o.x, dz = e.z - o.z, l = Math.hypot(dx, dz), m = (e.T.r + o.T.r) * 0.9; if (l < m && l > 1e-4) { const push = (m - l) * 0.5 * (o.T.mass / (e.T.mass + o.T.mass)) * 2; e.x += dx / l * push; e.z += dz / l * push; } }
-      { const p = G.P, dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz), m = e.T.r + 0.4; if (l < m && l > 1e-4 && !p.ghost && p.y < 1 && canMove(c) && !e.anchor) { e.x = p.x + dx / l * m; e.z = p.z + dz / l * m; } }
-      if (!e.anchor) { tmpP.x = e.x; tmpP.z = e.z; G.level.push(tmpP, e.T.r * 0.8); e.x = tmpP.x; e.z = tmpP.z; }
+      if (canMove(c) && !e.anchor) for (const o of list) { if (o === e || o.dead || o.part || Math.abs(floorOf(o) - e.y) > SAME) continue; const dx = e.x - o.x, dz = e.z - o.z, l = Math.hypot(dx, dz), m = (e.T.r + o.T.r) * 0.9; if (l < m && l > 1e-4) { const push = (m - l) * 0.5 * (o.T.mass / (e.T.mass + o.T.mass)) * 2; e.x += dx / l * push; e.z += dz / l * push; } }
+      { const p = G.P, dx = e.x - p.x, dz = e.z - p.z, l = Math.hypot(dx, dz), m = e.T.r + 0.4; if (l < m && l > 1e-4 && !p.ghost && Math.abs(p.y - e.y) < 1 && canMove(c) && !e.anchor) { e.x = p.x + dx / l * m; e.z = p.z + dz / l * m; } }
+      if (!e.anchor) { tmpP.x = e.x; tmpP.z = e.z; G.level.push(tmpP, e.T.r * 0.8, e.y, true); e.x = tmpP.x; e.z = tmpP.z; e.y = G.level.groundAt(e.x, e.z); }
       // animate: hit flash, or the windup's gold / red glow
       e.flash = Math.max(0, e.flash - dt * 7); e.hurtT = Math.max(0, e.hurtT - dt);
       const kind = e.state === 'wind' && e.mv ? e.mv.kind : null;
@@ -590,7 +638,7 @@ export function createEnemies(G) {
       M.body.rotation.x = stag ? 0.55 : e.state === 'flinch' ? -0.42 * Math.sin(Math.min(1, e.t / e.flinchD) * Math.PI) - 0.1 : (e.hurtT > 0 ? -0.25 * e.hurtT / 0.18 : 0) + wk * (e.boss ? -0.15 : -0.2) + ak * 0.35 + (stun ? -0.2 : 0);
       if (stag && Math.random() < 0.4) { const a = G.time * 5 + Math.random(), H = head(e); fx.P.add({ x: e.x + Math.cos(a) * 0.5 * e.scale, y: H * 0.85, z: e.z + Math.sin(a) * 0.5 * e.scale, life: 0.4, size: 0.1, tile: 3, col: '#ffd860', k: 3 }); }
       const bob = M.float ? Math.sin(G.time * 2 + i) * 0.15 + 0.35 : stag ? -0.2 * e.scale * M.h * 0.15 : Math.abs(Math.sin(e.walk)) * 0.06 * (mv ? 1 : 0);
-      if (e.state !== 'spawn') M.g.position.set(e.x, bob, e.z); else M.g.position.x = e.x, M.g.position.z = e.z;
+      if (e.state !== 'spawn') M.g.position.set(e.x, e.y + bob, e.z); else M.g.position.x = e.x, M.g.position.z = e.z;
       M.g.rotation.y = e.yaw;
       const sq = 1 + e.flash * 0.08; M.body.scale.set(sq, 2 - sq, sq);
       if (M.core) { const k = 0.7 + Math.sin(G.time * 4) * 0.3; M.core.scale.setScalar(k); }
@@ -599,8 +647,8 @@ export function createEnemies(G) {
     }
   }
   const alive = () => list.filter(e => !e.dead);
-  function nearest(x, z, maxD = 1e9, skip) { let best = null, bd = maxD; for (const e of list) { if (e.dead || e.hidden || e.untargetable || e.state === 'spawn' || skip && skip.has(e)) continue; const d = Math.hypot(e.x - x, e.z - z) - e.T.r * e.scale; if (d < bd) { bd = d; best = e; } } return best; }
-  function inRadius(x, z, r) { return list.filter(e => !e.dead && !e.hidden && !e.untargetable && e.state !== 'spawn' && Math.hypot(e.x - x, e.z - z) < r + e.T.r * e.scale); }
+  function nearest(x, z, maxD = 1e9, skip, y) { let best = null, bd = maxD; for (const e of list) { if (e.dead || e.hidden || e.untargetable || e.state === 'spawn' || skip && skip.has(e) || y != null && Math.abs(floorOf(e) - y) > SAME) continue; const d = Math.hypot(e.x - x, e.z - z) - e.T.r * e.scale; if (d < bd) { bd = d; best = e; } } return best; }
+  function inRadius(x, z, r, y) { return list.filter(e => !e.dead && !e.hidden && !e.untargetable && e.state !== 'spawn' && (y == null || Math.abs(floorOf(e) - y) <= SAME) && Math.hypot(e.x - x, e.z - z) < r + e.T.r * e.scale); }
   function clear() { G.pickups && G.pickups.clear(); for (const e of list) scene.remove(e.M.g); list.length = 0; for (const T of teles) T.cancel = true; for (const s of shots) { s.done = true; s.light.release(0); } shots.length = 0; }
   const BX = { G, fx, tele, shoot, spawn, slamFx, face, KIND_COL, sfx, canMove, speedK, head, inShape, meteorRock, list, glint, spawnParts };
   const BR = createBossRuntime(BX); BX.rt = BR; H.fx = fx; H.G = G;

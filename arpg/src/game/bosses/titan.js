@@ -100,7 +100,7 @@ export const titan = {
       // floods: hurt while standing in them, then drain
       const p = H.G.P;
       for (let i = B.floods.length - 1; i >= 0; i--) { const f = B.floods[i]; f.t -= dt; f.tick -= dt; f.mesh.material.opacity = Math.min(0.75, (6 - f.t) * 2, f.t * 0.8);
-        if (f.tick <= 0 && f.t > 0.4 && Math.hypot(p.x - f.x, p.z - f.z) < f.r && p.y < 0.4) { f.tick = 0.5; H.G.hurtPlayer(8, { x: f.x, z: f.z, aoe: true }); }
+        if (f.tick <= 0 && f.t > 0.4 && Math.hypot(p.x - f.x, p.z - f.z) < f.r && H.G.pAbove() < 0.4) { f.tick = 0.5; H.G.hurtPlayer(8, { x: f.x, z: f.z, aoe: true }); }
         if (f.t <= 0) { f.mesh.parent && f.mesh.parent.remove(f.mesh); f.mesh.geometry.dispose(); f.mesh.material.dispose(); B.floods.splice(i, 1); } }
       if (e.dead) return;
       rise += (1 - rise) * Math.min(1, dt * 0.8); pivot.position.y = -6 * (1 - rise) + Math.sin(t * 0.9) * 0.15;

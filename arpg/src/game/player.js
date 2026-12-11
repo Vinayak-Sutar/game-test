@@ -33,6 +33,10 @@ export function createPlayer(G, spawn) {
   G.P = P;
   const lp = { x: 0, z: 0 }, V = new THREE.Vector3();
   const enemies = () => G.enemies, spells = () => G.spells;
+  // heights: P.y is the world height of the feet; the floor under a point comes from the level
+  const gAt = (x, z) => G.level.groundAt(x, z);
+  G.pAbove = () => P.y - gAt(P.x, P.z);   // how high the feet are above the floor (jumps, falls)
+  const FALL_SAFE = 4, FALL_DEATH = -12;   // drops above 4 m hurt; falling below the world (a chasm) kills
 
   /* ---------------- the Ward's barrier: a glowing disc in front of the seal */
   const wardMat = new THREE.MeshBasicMaterial({ map: DECALS.circle, color: new THREE.Color('#ffd27a').multiplyScalar(1.6), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -40,7 +44,7 @@ export function createPlayer(G, spawn) {
 
   /* ---------------- helpers */
   const softTarget = () => (G.lock && !G.lock.dead ? G.lock : G.hover && !G.hover.dead ? G.hover : null);
-  const hitArc = (x, z, yaw, r, arc) => enemies().inRadius(x, z, r).filter(e => Math.abs(angDiff(Math.atan2(e.x - x, e.z - z), yaw)) < arc / 2 || Math.hypot(e.x - x, e.z - z) < e.T.r * e.scale + 0.6);
+  const hitArc = (x, z, yaw, r, arc) => enemies().inRadius(x, z, r, P.y).filter(e => Math.abs(angDiff(Math.atan2(e.x - x, e.z - z), yaw)) < arc / 2 || Math.hypot(e.x - x, e.z - z) < e.T.r * e.scale + 0.6);
   const busy = () => P.action && P.action.t < P.action.lockT;
   // Ward can cut into a sword swing's recovery (after the blade has landed), not into its windup
   const guardFree = () => !P.action || P.action.t >= (P.action.guardT ?? P.action.lockT);
@@ -93,7 +97,7 @@ export function createPlayer(G, spawn) {
     P.action = { t: 0, dur: 99, lockT: 99, guardT: 0, moveK: 0.25, heavy: true, trailCol: '#ffe0b0',
       atk: t => strikeT < 0 ? { kind: 3, ph: Math.min(0.95, t / 0.25), charge: k, glow: 0.4 + k, trail: false } : { kind: 3, ph: phase(t - strikeT, 0.001, 0.1, 0.04, 0.45), charge: k, glow: 1, trail: t - strikeT < 0.16 },
       update(dt, t) {
-        if (strikeT < 0) { k = clamp((t - 0.1) / 0.8, 0, 1); yaw = faceYaw(); P.yaw = yaw; G.knight.bladeTip.getWorldPosition(V); if (Math.random() < 0.3 + k) fx.P.gather(V.x, V.y, V.z, '#ffd8a0', 0.6, 1);
+        if (strikeT < 0) { k = clamp((t - 0.1) / 0.8, 0, 1); yaw = faceYaw(); P.yaw = yaw; G.knight.bladeTip.getWorldPosition(V); V.y -= gAt(V.x, V.z); if (Math.random() < 0.3 + k) fx.P.gather(V.x, V.y, V.z, '#ffd8a0', 0.6, 1);
           if (k >= 1 && !this.full) { this.full = true; fx.P.flash(V.x, V.y, V.z, '#ffd8a0', 1.2, 0.2); sfx('ward', 0); }
           if (!input.down[0] || t > 1.6) { strikeT = t; spendStamina(P.st, STAM.heavy); sfx('swing'); this.lockT = t + 0.18 + 0.2; this.guardT = t + 0.2; this.dur = t + 0.6; this.moveK = 0; this.lunge = 3; this.lungeT = t; } }
         else if (!released && t - strikeT >= 0.08) { released = true; strikeArc(HS, yaw, true, k); }
@@ -111,7 +115,7 @@ export function createPlayer(G, spawn) {
           fx.slash(e.x, H, e.z, { yaw: yaw + 1.2, r: 2.4, arc: 2.6, col: '#ffe8a0', k: 3.4, dur: 0.3 }); fx.light(e.x, 2, e.z, '#ffd860', 40, 10, 0.4);
           fx.hitstop(0.16); fx.shake(0.45); fx.aberr(0.5); sfx('riposte'); G.addMana(MANA.riposte); G.ev && G.ev('riposte'); G.snapCam && G.snapCam(0.3); } } };
   }
-  const ripTarget = () => { for (const e of enemies().inRadius(P.x, P.z, 2.6)) if (e.state === 'stagger' && Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), faceYaw())) < 1.3) return e; return null; };
+  const ripTarget = () => { for (const e of enemies().inRadius(P.x, P.z, 2.6, P.y)) if (e.state === 'stagger' && Math.abs(angDiff(Math.atan2(e.x - P.x, e.z - P.z), faceYaw())) < 1.3) return e; return null; };
   // which way an attack goes: the locked foe, else the cursor
   function faceYaw() { const t = G.lock && !G.lock.dead ? G.lock : null, a = t || G.aim; return Math.atan2(a.x - P.x, a.z - P.z); }
 
@@ -156,7 +160,7 @@ export function createPlayer(G, spawn) {
     if (P.aiming) { const A = P.aiming, S = SPELLS[A.id]; A.t += dt; const ap = aimPoint(A.slot, S), short = (G.cds[A.id] || 0) > 0 || P.mana < S.cost;
       if (S.shape === 'circle') G.reticle.circle({ x: ap.x, z: ap.z, r: S.r, col: short ? '#6a7a8a' : '#9fdcff', fill: 0, ok: !short });
       else { const ch = S.chargeT ? clamp(A.t / S.chargeT, 0, 1) : 0; G.reticle.line({ x: P.x, z: P.z, yaw: ap.yaw, len: S.range, w: 0.7 + ch * 0.9, fill: ch, col: short ? '#6a6a7a' : '#ffb070', col2: '#ff7a2a' });
-        const h = (knight.handL(V), V); if (Math.random() < 0.3 + ch) fx.P.gather(h.x, h.y, h.z, '#ff9a3a', 0.5 + ch * 0.4, 1); if (ch >= 1 && !A.full) { A.full = true; fx.P.flash(h.x, h.y, h.z, '#ffb050', 1, 0.2); sfx('ward', 0); } }
+        const h = (knight.handL(V), V.y -= gAt(V.x, V.z), V); if (Math.random() < 0.3 + ch) fx.P.gather(h.x, h.y, h.z, '#ff9a3a', 0.5 + ch * 0.4, 1); if (ch >= 1 && !A.full) { A.full = true; fx.P.flash(h.x, h.y, h.z, '#ffb050', 1, 0.2); sfx('ward', 0); } }
       P.yaw += angDiff(ap.yaw, P.yaw) * (1 - Math.exp(-14 * dt));
     } else G.reticle.hide();
   }
@@ -181,7 +185,7 @@ export function createPlayer(G, spawn) {
     if (P.dead || P.ghost) return null;
     // a perfect dodge: dashing through a real attack (not burning ground) refunds mana and stamina, once per dash
     if (P.inv > 0) { if (P.dodgeWin > 0 && !P.dodgeGot && (o.src || o.shot || o.ground)) perfectDodge(); return null; }
-    if (o.ground && P.y > 0.45) { say('JUMPED', '#ffe0a0'); return null; }   // shockwaves along the ground pass under a jump
+    if (o.ground && G.pAbove() > 0.45) { say('JUMPED', '#ffe0a0'); return null; }   // shockwaves along the ground pass under a jump
     const sx = o.src && !o.src.dead && !o.shot ? o.src.x : o.x, sz = o.src && !o.src.dead && !o.shot ? o.src.z : o.z;
     const off = sx != null ? Math.abs(angDiff(Math.atan2(sx - P.x, sz - P.z), P.yaw)) : null;
     // Ward stops what a shield could: not red attacks, ground waves or area hazards (anything with no attacker)
@@ -232,7 +236,7 @@ export function createPlayer(G, spawn) {
   function updDash(dt) {
     const u = 1 - P.dashT / DASH_T, f = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3 * 0.7, v = DASH_D / DASH_T / 0.895 * f;
     P.vx = P.dashX * v; P.vz = P.dashZ * v; P.x += P.vx * dt; P.z += P.vz * dt;
-    lp.x = P.x; lp.z = P.z; G.level.push(lp, 0.45); P.x = lp.x; P.z = lp.z; P.speed = v;
+    lp.x = P.x; lp.z = P.z; G.level.push(lp, 0.45, P.y); P.x = lp.x; P.z = lp.z; P.speed = v; followFloor();
     if (P.air) P.vy = Math.max(P.vy, 0) * 0.9;
     P.ghostT -= dt; if (P.ghostT <= 0) { knight.afterimage(); P.ghostT = 0.05; }
     if (Math.random() < 0.6 && !P.air) fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 1, { size: 0.4, life: 0.4 });
@@ -242,9 +246,20 @@ export function createPlayer(G, spawn) {
   function updAir(dt) {
     P.landT = Math.max(0, P.landT - dt);
     if (!P.air) return;
-    P.airT += dt; if (P.dashT <= 0) P.vy -= (P.vy > 0 ? 26 : 34) * dt; P.y += P.vy * dt;
-    if (P.y <= 0 && P.vy <= 0) { const impact = -P.vy; P.y = 0; P.vy = 0; P.air = false; P.landT = 0.34; P.landV = impact;
-      sfx('land', 60); fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 6, { size: 0.6, life: 0.5 }); fx.ring(P.x, P.z, { r: 1.4, col: '#d8c8a8', k: 0.7, dur: 0.25 }); }
+    P.airT += dt; if (P.dashT <= 0) P.vy -= (P.vy > 0 ? 26 : 34) * dt; P.y += P.vy * dt; P.airTop = Math.max(P.airTop ?? P.y, P.y);
+    const g = gAt(P.x, P.z);
+    if (P.y <= g && P.vy <= 0) { const impact = -P.vy, drop = (P.airTop ?? g) - g; P.y = g; P.vy = 0; P.air = false; P.airTop = null; P.landT = 0.34; P.landV = Math.min(impact, 14);
+      sfx('land', 60); fx.P.smoke(P.x, 0.1, P.z, '#8a8478', 6, { size: 0.6, life: 0.5 }); fx.ring(P.x, P.z, { r: 1.4, col: '#d8c8a8', k: 0.7, dur: 0.25 });
+      if (drop > FALL_SAFE && !P.dead) { const dmg = Math.round((drop - FALL_SAFE) * 14 + 10); P.hp -= dmg; P.hurtT = 0.35; P.stunT = Math.max(P.stunT, 0.5); fx.shake(0.35); sfx('hurt', 80);
+        G.num(P.x, 2.2, P.z, dmg, { col: '#ff5a4a' }); say('FALL', '#ff8a5a', { small: true }); if (P.hp <= 0) G.die(); } }
+    else if (P.y < FALL_DEATH && !P.dead) { P.hp = 0; say('FELL', '#ff5a4a'); G.die(); }
+  }
+
+  // on the ground: ride the floor up stairs and small steps; past a ledge, start to fall
+  function followFloor() {
+    if (P.air) return; const g = gAt(P.x, P.z);
+    if (g < P.y - 0.6) { P.air = true; P.vy = 0; P.airT = 0; P.airTop = P.y; P.jumpRun = clamp(P.speed / SPEED, 0, 1.5); }
+    else { P.y = g; if (g > -5) { P.safeX = P.x; P.safeZ = P.z; } }   // the last solid ground (a death drop over a chasm lands here)
   }
 
   /* ---------------- per frame */
@@ -296,8 +311,9 @@ export function createPlayer(G, spawn) {
     const tx = wx * SPEED * speedK * mag, tz = wz * SPEED * speedK * mag, acc = 1 - Math.exp(-(P.air ? 5 : mag > 0 ? 16 : 12) * dt);
     P.vx += (tx - P.vx) * acc; P.vz += (tz - P.vz) * acc;
     P.x += P.vx * dt; P.z += P.vz * dt;
-    lp.x = P.x; lp.z = P.z; G.level.push(lp, 0.45); P.x = lp.x; P.z = lp.z;
+    lp.x = P.x; lp.z = P.z; G.level.push(lp, 0.45, P.y); P.x = lp.x; P.z = lp.z;
     P.speed = Math.hypot(P.vx, P.vz);
+    followFloor();
     updAir(dt);
     // facing: warding faces the threat (lock, else cursor); free movement faces the way you walk
     if (P.wardT != null) P.yaw += angDiff(wardYaw(), P.yaw) * (1 - Math.exp(-18 * dt));
@@ -317,9 +333,9 @@ export function createPlayer(G, spawn) {
   }
   function respawn() {
     P.dead = false; P.hp = P.maxHp; P.mana = P.maxMana; P.st = createStamina(P.st.max); P.flask.hp = P.flask.hpMax; P.flask.mp = P.flask.mpMax;
-    P.x = P.checkpoint.x; P.z = P.checkpoint.z; P.vx = P.vz = 0; P.y = P.vy = 0; P.air = false; P.dashT = 0; P.action = null; P.aiming = null; P.wardT = null; P.stunT = 0; P.inv = 1;
+    P.x = P.checkpoint.x; P.z = P.checkpoint.z; P.vx = P.vz = 0; P.vy = 0; P.y = gAt(P.x, P.z); P.airTop = null; P.air = false; P.dashT = 0; P.action = null; P.aiming = null; P.wardT = null; P.stunT = 0; P.inv = 1;
   }
-  G.placePlayer = (x, z) => { P.x = x; P.z = z; P.vx = P.vz = 0; P.y = P.vy = 0; P.air = false; P.dashT = 0; P.action = null; P.aiming = null; P.wardT = null; P.inv = Math.max(P.inv, 0.5); P.combatT = 99; };
+  G.placePlayer = (x, z) => { P.x = x; P.z = z; P.vx = P.vz = 0; P.vy = 0; P.y = G.level ? gAt(x, z) : 0; P.airTop = null; P.air = false; P.dashT = 0; P.action = null; P.aiming = null; P.wardT = null; P.inv = Math.max(P.inv, 0.5); P.combatT = 99; };
   G.castSpell = castSpell; G.tapCtx = tapCtx;   // (also used by the headless checks)
   return { P, update, pose, respawn, SPEED, DASH_T, endAction };
 }

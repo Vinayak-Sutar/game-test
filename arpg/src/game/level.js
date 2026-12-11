@@ -163,6 +163,8 @@ export function createLevel(sceneRoot, fx, L) {
   }
   const spawn = W(...(L.spawn || [rooms[0].u, rooms[0].v]));
   function dispose() { sceneRoot.remove(scene); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== mat && o.material.dispose) o.material.dispose(); }); mat.dispose(); }
-  return { sdf, push, walkable, roomOf, rooms, colliders, update, spawn, gate, lake, layout: L, groundMat: mat, mat, toward: TOWARD_CAM, W, addWall, dispose, scene };
+  // the height API (see castle.js): these regions are flat at y = 0, have no walls that hide, and keep their old rules
+  const groundAt = () => 0, solidAt = (x, y, z, th = 0.5) => sdf(x, z) > th, los = () => true;
+  return { sdf, push, walkable, canStand: walkable, roomOf, rooms, colliders, update, spawn, gate, lake, layout: L, groundMat: mat, mat, toward: TOWARD_CAM, W, addWall, dispose, scene, groundAt, solidAt, los, flat: true };
 }
 function rnd(a, b, r) { return a + r() * (b - a); }
