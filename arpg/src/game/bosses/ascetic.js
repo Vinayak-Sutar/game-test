@@ -17,8 +17,8 @@ function spot(X, x, z, dmin, dmax) {   // a walkable spot dmin..dmax from (x, z)
   return null;
 }
 function blink(e, X, to) {
-  if (!to) return; X.fx.P.smoke(e.x, 0.6, e.z, '#3a3634', 14, { size: 1.4, a: 0.5 });
-  e.x = to.x; e.z = to.z; X.fx.P.smoke(e.x, 0.6, e.z, '#3a3634', 14, { size: 1.4, a: 0.5 }); X.sfx('blink', 60);
+  if (!to) return; X.fx.P.smoke(e.x, 0.6, e.z, '#3a3634', 8, { size: 1.0, a: 0.35 });
+  e.x = to.x; e.z = to.z; X.fx.P.smoke(e.x, 0.6, e.z, '#3a3634', 6, { size: 0.8, a: 0.3 }); X.sfx('blink', 60);
 }
 function bolts(e, B, X) {
   const p = X.G.P, a0 = Math.atan2(p.x - e.x, p.z - e.z), n = B.phase === 2 ? 5 : 3;
@@ -27,14 +27,14 @@ function bolts(e, B, X) {
 }
 function drum(phase, rand) {
   const n = phase === 2 ? 5 : 4, hits = []; let t = 0;
-  for (let i = 0; i < n; i++) { hits.push({ t, pose: i % 2 ? 'drumL' : 'drumR', fn: (e, B, X) => { X.rt.wave(e.x, e.z, 13, 14, 9); X.sfx('slam', 40); X.fx.ring(e.x, e.z, { r: 2.2, col: EMBER, k: 1.4, dur: 0.3 }); } });
+  for (let i = 0; i < n; i++) { hits.push({ t, pose: i % 2 ? 'drumL' : 'drumR', fn: (e, B, X) => { X.rt.wave(e.x, e.z, 13, 14, 9, { k: 0.6, col: '#e88a58' }); X.sfx('slam', 40); X.fx.P.smoke(e.x, 0.2, e.z, '#3a3634', 3, { size: 0.8, a: 0.3 }); } });   // dim rings: several overlap
     t += i === n - 2 && phase === 2 ? 0.95 : 0.62; }   // phase 2: the last beat comes late
   return { hits };
 }
 function summon(e, B, X) {
   const alive = X.list.filter(o => o.ashAdd && !o.dead).length;
   for (let i = 0; i < Math.min(2, 3 - alive); i++) { const s = spot(X, e.x, e.z, 2, 4); if (!s) continue;
-    const w = X.spawn('husk', s.x, s.z, { accent: '#d8cfc0', hpK: 0.6 }); w.ashAdd = true; X.fx.P.smoke(s.x, 0.4, s.z, '#3a3634', 10, { size: 1 }); }
+    const w = X.spawn('husk', s.x, s.z, { accent: '#d8cfc0', hpK: 0.6, scale: 0.85 }); w.ashAdd = true; X.fx.P.smoke(s.x, 0.4, s.z, '#3a3634', 10, { size: 1 }); }
   X.G.num(e.x, X.head(e) + 0.6, e.z, 'ASH WRAITHS', { txt: true, col: '#d8cfc0', small: true });
 }
 // phase 2: a ring of fire closes in from the edge of the steps; outside it, you burn
@@ -67,7 +67,7 @@ export const ascetic = {
     { id: 'turn', read: 'behind', range: [0, 5], cd: 5, windup: 0.4, track: 14, lockAt: 0.12, pose: 'sweep', hits: [{ t: 0, shape: 'cone', r: 3.2, arc: 3.2, dmg: 16, kb: 8 }], rec: 0.5 },
     { id: 'pyre', phase: 2, range: [0, 40], weight: 2.6, cd: 14, windup: 1.0, track: 0, pose: 'chant', hits: [{ t: 0, fn: pyre }], rec: 0.8 },
     { id: 'smokestep', phase: 2, range: [0, 30], weight: 2.4, cd: 5, windup: 0.3, track: 0, pose: 'cast',
-      start: (e, B, X) => { X.fx.P.smoke(e.x, 0.8, e.z, '#3a3634', 18, { size: 1.6, a: 0.55 }); e.M.g.visible = false; e.untargetable = true; },
+      start: (e, B, X) => { X.fx.P.smoke(e.x, 0.8, e.z, '#3a3634', 10, { size: 1.2, a: 0.4 }); e.M.g.visible = false; e.untargetable = true; },
       end: (e) => { e.M.g.visible = true; e.untargetable = false; },
       hits: [{ t: 0.6, fn: (e, B, X) => { const p = X.G.P, a = p.yaw + Math.PI, x = p.x + Math.sin(a) * 2.2, z = p.z + Math.cos(a) * 2.2; blink(e, X, X.G.level.walkable(x, z, 0.8) ? { x, z } : spot(X, p.x, p.z, 2, 3));
           e.yaw = Math.atan2(p.x - e.x, p.z - e.z); e.M.g.visible = true; e.untargetable = false; } },

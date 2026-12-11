@@ -69,7 +69,7 @@ export function createBossRuntime(X) {
     h.fn && h.fn(e, B, X, h);
   }
   // an expanding ring along the ground: jump it
-  function wave(x, z, R, dmg, speed = 8) { fx.ring(x, z, { r: R, col: '#ffa060', k: 1.7, dur: R / speed, w: Math.min(0.05, 0.7 / R), ease: k => k }); fx.ripple(x, 0, z, 0.04, 0.5, 0.3); X.B.waves.push({ x, z, R, dmg, speed, r: 0, hit: false }); }
+  function wave(x, z, R, dmg, speed = 8, o = {}) { fx.ring(x, z, { r: R, col: o.col ?? '#ffa060', k: o.k ?? 1.7, dur: R / speed, w: Math.min(0.05, 0.7 / R), ease: k => k }); fx.ripple(x, 0, z, 0.04, 0.5, 0.3); X.B.waves.push({ x, z, R, dmg, speed, r: 0, hit: false }); }
   // burning ground along a line (the Gatekeeper's lit blade)
   function burn(x, z, yaw, len, w, t) { const f = fwd(yaw); X.B.hazards.push({ x, z, f, len, w, t, tick: 0 });
     for (let k = 0; k < len; k += 1.2) fx.decal(x + f[0] * k, z + f[1] * k, 'scorch', { r: 1.1, a: 0.6, dur: t + 1 }); }

@@ -52,6 +52,8 @@ window.__G = G;
 
 // the Knight, dressed as the active saved character (from the main game, same device), sword in the right hand and a seal in the left
 const knight = buildKnight(); knight.setBaseScale(1.12); G.knight = knight;
+const meRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f0dcae', transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false }));
+meRing.renderOrder = 3; scene.add(meRing);
 scene.add(knight.root, knight.capeMesh, knight.trailMesh, knight.ghostGroup, knight.shadow);
 let charName = 'Knight';
 try { const ch = activeChar(loadRoster()); charName = ch.name; knight.equip(ch.look); knight.setAppearance(ch.ap);
@@ -127,6 +129,11 @@ function updKnight(dt) {
   const A = P.action;
   knight.root.position.set(P.x, P.y, P.z);
   const atk = player.pose(), dash = P.dashT > 0 ? 1 - P.dashT / player.DASH_T : 0;
+  knight.setSilhouette(!P.dead);   // the knight shows through whatever stands in front of him (foes, pillars)
+  { // the knight's ground ring: faint alone, stronger when foes crowd him, so he can always be found in a scrum
+    let near = 0; for (const o of G.enemies.list) if (!o.dead && !o.part && Math.hypot(o.x - P.x, o.z - P.z) < 3.5 + o.T.r) near++;
+    const want = (near >= 2 ? 0.55 : 0.18) * (P.dead ? 0 : 1); meRing.material.opacity += (want - meRing.material.opacity) * Math.min(1, dt * 6);
+    meRing.position.set(P.x, 0.035, P.z); }
   knight.update({ dt, ground: 0, air: P.air ? { vy: P.vy, t: P.airT, h: P.y, run: P.jumpRun, jumped: true } : null, land: P.landT > 0 ? { k: P.landT / 0.34, v: P.landV, moving: Math.min(1, P.speed / player.SPEED) } : null,
     move: P.air ? 0 : P.speed > 0.3 ? Math.min(1, P.speed / player.SPEED) : 0, speed: P.air || atk && !atk.upper ? 0 : P.speed, aim: false, aimYaw: P.yaw, yaw: P.yaw, draw: 0, perfect: false,
     dashT: 0, roll: 0, dash, dashRel: 0, throwK: 0, rel: 0, hurt: P.hurtT > 0 ? P.hurtT / 0.35 : 0, atk, lift: 0, trailLife: A && A.trailLife || (A ? 0.2 : undefined), plunge: null, charges: 0,

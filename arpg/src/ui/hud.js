@@ -156,7 +156,7 @@ export function createHUD(G) {
     setBar(stB, P.st.v, P.st.max, dt); updArc(dt, camera);
     // an ash cloud (the Ash Ascetic): your view closes in around you for a while
     if (G.ashT > 0) { G.ashT -= dt; V.set(P.x, 1, P.z).project(camera); const k = Math.min(1, G.ashT / 0.8, (6 - G.ashT) / 1.2 + 0.2);
-      ashEl.style.setProperty('--ax', (V.x * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ay', (-V.y * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ar', Math.round(150 + (1 - k) * 500) + 'px'); }
+      ashEl.style.setProperty('--ax', (V.x * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ay', (-V.y * 0.5 + 0.5) * 100 + '%'); ashEl.style.setProperty('--ar', Math.round(190 + (1 - k) * 500) + 'px'); }
     ashEl.classList.toggle('on', G.ashT > 0);
     if ((hk < 0.3) !== shownHp) { shownHp = hk < 0.3; hpB.el.classList.toggle('low', shownHp); }
     if (G.save) { const L = levelOf(G.save.attrs); xpI.style.width = Math.min(100, G.save.shards / levelCost(L) * 100) + '%'; lvl.textContent = 'Level ' + L; plvl.textContent = 'Level ' + L; }

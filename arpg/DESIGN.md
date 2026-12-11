@@ -195,6 +195,11 @@ Not in Milestone 1: shrines, death currency, levelling choices, the Tab spell wh
     rider lowered and within sword reach.
   - Phase 2 is the dismount: the elephant model is detached to the scene and walks off. The boss becomes the rider:
     targetable, with a smaller radius and the foot moveset.
+- **Keeping the knight visible** (a playtest found him lost in the Ascetic fight):
+  - a faint warm ring under him that strengthens when two or more foes are close;
+  - the x-ray outline (`knight.setSilhouette`) is now on, so he shows through anything in front of him;
+  - small foes glint smaller and dimmer than bosses and elites;
+  - the drum's rings and the Ascetic's smoke are dimmer, and the ash circle is wider.
 - **Region 2**: a last stretch past the Vanara gate (the Burning Steps, the High Plateau) with two shrines and two
   gates.
 

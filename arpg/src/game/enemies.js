@@ -296,7 +296,8 @@ export function createEnemies(G) {
   function glint(e, kind) {
     const H = head(e), f = (e.T.r * 0.8 + 0.3) * e.scale, x = e.x + Math.sin(e.yaw) * f, z = e.z + Math.cos(e.yaw) * f, y = H * 0.78;
     const col = kind === 'red' ? '#ff5a3a' : kind === 'gold' ? '#ffd27a' : '#ffffff';
-    fx.P.add({ x, y, z, life: 0.22, size: 0.3, size1: 1.5 * Math.sqrt(e.scale), tile: 3, col, k: 4, fadeIn: 0.03, rot: Math.random() * 6 }); fx.P.flash(x, y, z, col, 0.9, 0.14);
+    const big = e.boss || e.elite, gk = big ? 1 : 0.6;   // small foes glint smaller: three of them at once must not white out the knight
+    fx.P.add({ x, y, z, life: 0.22, size: 0.3 * gk, size1: 1.5 * gk * Math.sqrt(e.scale), tile: 3, col, k: big ? 4 : 2.4, fadeIn: 0.03, rot: Math.random() * 6 }); fx.P.flash(x, y, z, col, big ? 0.9 : 0.35, 0.14);
   }
   // attack turns: at most two melee foes (and two casters) wind up at once; the rest circle and wait
   const MAX_ATK = 2;
